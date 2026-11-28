@@ -24,6 +24,7 @@ import {
   assertImportAssetWithinLimits,
   normalizeSpreadsheetMatrixForImport,
 } from "../../../utils/import-file-guards";
+import { parseCsvRows, parseStudentImportMatrix, type ParsedStudentImport } from "../application/student-import-file";
 import { loadXlsx } from "../../../utils/load-xlsx";
 
 type StudentsImportModalProps = {
@@ -34,10 +35,7 @@ type StudentsImportModalProps = {
   onImportApplied?: () => void;
 };
 
-type LoadedImportFile = {
-  sourceFilename: string;
-  rows: StudentImportRow[];
-};
+type LoadedImportFile = ParsedStudentImport & { sourceFilename: string };
 
 const FLAG_DETAILS: Record<string, { title: string; hint: string }> = {
   BIRTHDATE_CONFLICT: {
@@ -84,6 +82,13 @@ const FLAG_DETAILS: Record<string, { title: string; hint: string }> = {
     title: "CPF do responsável em conflito",
     hint: "CPF do responsável diverge do cadastro atual.",
   },
+  DOCUMENT_INVALID: { title: "Documento a conferir", hint: "Confira o tipo e os dígitos na ficha original." },
+  DOCUMENT_ROLE_CONFLICT: { title: "Titular do documento incerto", hint: "Confira qual documento pertence ao atleta e qual pertence ao responsável." },
+  DOCUMENT_IDENTITY_REVIEW: { title: "Identidade a conferir", hint: "Confira a correspondência com uma única ficha do Go Atleta." },
+  DOCUMENT_HOLDER_REVIEW: { title: "Responsável a conferir", hint: "Confira o responsável da planilha e da ficha." },
+  DOCUMENT_VALUE_CONFLICT: { title: "Documento divergente", hint: "Confira o documento já registrado na ficha." },
+  DUPLICATE_INPUT: { title: "Mais de uma linha para a ficha", hint: "Confira as linhas que podem identificar o mesmo atleta." },
+  NO_DOCUMENT: { title: "Linha sem documento", hint: "Confira o documento na planilha." },
   GUARDIAN_NAME_CONFLICT: {
     title: "Nome do responsável em conflito",
     hint: "Nome do responsável diverge do cadastro atual.",
@@ -146,106 +151,6 @@ const RESOLUTION_OPTIONS: {
 
 const INTERNAL_IMPORT_POLICY: ImportPolicy = "misto";
 
-const HEADER_ALIASES: Record<string, string[]> = {
-  externalId: ["externalid", "external_id", "id externo", "id_externo", "id legado"],
-  name: ["nome", "name", "aluno", "atleta", "nome aluno"],
-  ra: ["ra", "r a", "registro academico", "matricula", "matricula aluno"],
-  birthDate: [
-    "nascimento",
-    "data nasc",
-    "data nascimento",
-    "dt nascimento",
-    "birthdate",
-    "birth_date",
-  ],
-  rg: ["rg", "rg aluno", "doc", "documento"],
-  classId: ["classid", "class_id", "id turma", "id_turma"],
-  className: ["turma", "nome turma", "categoria", "classname", "class_name"],
-  unit: ["unidade", "polo", "local", "unit"],
-  guardianName: ["responsavel", "nome responsavel", "guardianname", "guardian_name"],
-  guardianPhone: [
-    "telefone responsavel",
-    "fone responsavel",
-    "celular responsavel",
-    "guardianphone",
-    "guardian_phone",
-  ],
-  guardianCpf: ["cpf responsavel", "cpf mae", "cpf pai", "guardiancpf", "guardian_cpf"],
-  phone: ["telefone", "celular", "phone"],
-  loginEmail: ["email", "e-mail", "email aluno", "loginemail", "login_email"],
-};
-
-const normalizeHeader = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-const normalizeDate = (value: string) => {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
-  return raw;
-};
-
-const detectCsvDelimiter = (value: string) => {
-  const firstLine =
-    value
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find(Boolean) ?? "";
-  const semicolonCount = (firstLine.match(/;/g) ?? []).length;
-  const commaCount = (firstLine.match(/,/g) ?? []).length;
-  return semicolonCount > commaCount ? ";" : ",";
-};
-
-const parseDelimitedRows = (value: string, delimiter: "," | ";"): string[][] => {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < value.length; i += 1) {
-    const char = value[i];
-    if (inQuotes) {
-      if (char === '"' && value[i + 1] === '"') {
-        field += '"';
-        i += 1;
-      } else if (char === '"') {
-        inQuotes = false;
-      } else {
-        field += char;
-      }
-      continue;
-    }
-
-    if (char === '"') {
-      inQuotes = true;
-    } else if (char === delimiter) {
-      row.push(field);
-      field = "";
-    } else if (char === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else if (char !== "\r") {
-      field += char;
-    }
-  }
-
-  if (field.length || row.length) {
-    row.push(field);
-    rows.push(row);
-  }
-
-  return rows;
-};
-
 type ImportRowForPreview = {
   rowNumber: number;
   studentLabel: string;
@@ -260,9 +165,6 @@ type ClassImpact = {
   skip: number;
   error: number;
 };
-
-const parseCsvRows = (value: string): string[][] =>
-  parseDelimitedRows(value, detectCsvDelimiter(value));
 
 const parseSpreadsheetRows = (value: unknown[][]): string[][] =>
   value.map((row) =>
@@ -311,7 +213,7 @@ const readWebAssetText = async (asset: DocumentPicker.DocumentPickerAsset): Prom
     return asset.file.text();
   }
   if (asset.base64) {
-    return atob(asset.base64);
+    return new TextDecoder("utf-8").decode(dataUriBase64ToArrayBuffer(asset.base64));
   }
   if (asset.uri.startsWith("data:")) {
     const buffer = dataUriBase64ToArrayBuffer(asset.uri);
@@ -337,8 +239,8 @@ const parseImportedFileSource = async (source: ImportSourceReader): Promise<Load
   const isSpreadsheet =
     lowerName.endsWith(".xlsx") ||
     lowerName.endsWith(".xls") ||
-    source.sourceMimeType?.includes("spreadsheet") ||
-    source.sourceMimeType?.includes("excel");
+    (!lowerName.endsWith(".csv") && (source.sourceMimeType?.includes("spreadsheet") ||
+    source.sourceMimeType?.includes("excel")));
 
   let rowsMatrix: string[][] = [];
   if (isSpreadsheet) {
@@ -358,10 +260,10 @@ const parseImportedFileSource = async (source: ImportSourceReader): Promise<Load
     rowsMatrix = parseCsvRows(await source.readText());
   }
 
-  const rows = mapRawRowsToImport(rowsMatrix);
-  if (!rows.length) throw new Error("Nenhuma linha valida encontrada no arquivo.");
+  const parsed = parseStudentImportMatrix(rowsMatrix);
+  if (!parsed.rows.length) throw new Error("Nenhuma linha valida encontrada no arquivo.");
 
-  return { sourceFilename, rows };
+  return { sourceFilename, ...parsed };
 };
 
 const createImportedSourceReaderFromPickerAsset = (
@@ -387,65 +289,6 @@ const createImportedSourceReaderFromBrowserFile = (file: File): ImportSourceRead
   readText: () => file.text(),
 });
 
-const resolveCanonicalKey = (value: string): keyof StudentImportRow | "" => {
-  const header = normalizeHeader(value);
-  for (const [canonical, aliases] of Object.entries(HEADER_ALIASES)) {
-    if (aliases.includes(header)) return canonical as keyof StudentImportRow;
-  }
-  return "";
-};
-
-const hasHeader = (firstRow: string[]) => {
-  const resolved = firstRow.map(resolveCanonicalKey).filter(Boolean);
-  return resolved.length >= 2;
-};
-
-const mapRawRowsToImport = (rawRows: string[][]): StudentImportRow[] => {
-  const parsedRows = rawRows.filter((row) =>
-    row.some((cell) => String(cell ?? "").trim().length > 0)
-  );
-  if (!parsedRows.length) return [];
-
-  const firstRow = parsedRows[0] ?? [];
-  const usesHeader = hasHeader(firstRow);
-  const dataRows = usesHeader ? parsedRows.slice(1) : parsedRows;
-  const headerKeys = usesHeader ? firstRow.map(resolveCanonicalKey) : [];
-
-  return dataRows
-    .map((cells, rowIndex) => {
-      const base: StudentImportRow = {
-        sourceRowNumber: rowIndex + 1,
-      };
-      if (usesHeader) {
-        headerKeys.forEach((key, index) => {
-          if (!key) return;
-          const raw = String(cells[index] ?? "").trim();
-          if (!raw) return;
-          if (key === "birthDate") {
-            base.birthDate = normalizeDate(raw);
-            return;
-          }
-          (base as Record<string, string | number | undefined>)[key] = raw;
-        });
-      } else {
-        base.name = String(cells[0] ?? "").trim();
-        base.ra = String(cells[1] ?? "").trim();
-        base.birthDate = normalizeDate(String(cells[2] ?? "").trim());
-        base.rg = String(cells[3] ?? "").trim();
-        base.className = String(cells[4] ?? "").trim();
-        base.unit = String(cells[5] ?? "").trim();
-        base.guardianName = String(cells[6] ?? "").trim();
-        base.guardianPhone = String(cells[7] ?? "").trim();
-        base.guardianCpf = String(cells[8] ?? "").trim();
-        base.phone = String(cells[9] ?? "").trim();
-        base.loginEmail = String(cells[10] ?? "").trim();
-      }
-      if (!base.name) return null;
-      return base;
-    })
-    .filter((item): item is StudentImportRow => Boolean(item));
-};
-
 const pickImportFileRows = async (): Promise<LoadedImportFile | null> => {
   const result = await DocumentPicker.getDocumentAsync({
     copyToCacheDirectory: true,
@@ -466,7 +309,11 @@ const pickImportFileRows = async (): Promise<LoadedImportFile | null> => {
   return parseImportedFileSource(createImportedSourceReaderFromPickerAsset(asset));
 };
 
-export function StudentsImportModal({
+export function StudentsImportModal(props: StudentsImportModalProps) {
+  return props.visible ? <OrganizationImportModal key={props.organizationId} {...props} /> : null;
+}
+
+function OrganizationImportModal({
   visible,
   organizationId,
   onClose,
@@ -483,6 +330,9 @@ export function StudentsImportModal({
 
   const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
   const [fileInfo, setFileInfo] = useState<LoadedImportFile | null>(null);
+  const [includeNew, setIncludeNew] = useState(false);
+  const [visibleConflicts, setVisibleConflicts] = useState(10);
+  const documentsOnly = fileInfo?.mode === "documents" || (fileInfo?.mode === "choice" && !includeNew);
   const [previewResult, setPreviewResult] = useState<StudentImportFunctionResult | null>(null);
   const [applyLoading, setApplyLoading] = useState(false);
   const [flowError, setFlowError] = useState<string | null>(null);
@@ -490,14 +340,11 @@ export function StudentsImportModal({
   const [isDragActive, setIsDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragZoneRef = useRef<HTMLDivElement | null>(null);
+  const active = useRef(true);
 
-  const resetState = useCallback(() => {
-    setLoadingMessage(null);
-    setFileInfo(null);
-    setPreviewResult(null);
-    setApplyLoading(false);
-    setFlowError(null);
-    setConflictResolutions({});
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
   }, []);
 
   const handleImportError = useCallback(
@@ -522,16 +369,18 @@ export function StudentsImportModal({
   );
 
   const generatePreview = useCallback(
-    async (selected: LoadedImportFile) => {
+    async (selected: LoadedImportFile, isCurrent: () => boolean) => {
       if (!organizationId) return;
       try {
         setLoadingMessage("Lendo os alunos da planilha...");
         const preview = await previewStudentsSync({
           organizationId,
+          documentsOnly,
           policy: INTERNAL_IMPORT_POLICY,
           sourceFilename: selected.sourceFilename,
           rows: selected.rows,
         });
+        if (!isCurrent()) return;
         setPreviewResult(preview);
         const defaults: Record<number, ConflictResolutionMode> = {};
         for (const row of preview.rows) {
@@ -542,11 +391,12 @@ export function StudentsImportModal({
         setConflictResolutions(defaults);
         setLoadingMessage(null);
       } catch (error) {
+        if (!isCurrent()) return;
         await handleImportError(error);
         setLoadingMessage(null);
       }
     },
-    [handleImportError, organizationId]
+    [documentsOnly, handleImportError, organizationId]
   );
 
   const loadParsedImport = useCallback(
@@ -558,6 +408,8 @@ export function StudentsImportModal({
         return;
       }
       setFileInfo(parsed);
+      setIncludeNew(false);
+      setVisibleConflicts(10);
       setPreviewResult(null);
       setLoadingMessage(null);
     },
@@ -667,16 +519,12 @@ export function StudentsImportModal({
 
   useEffect(() => {
     if (!visible || !fileInfo || !organizationId) return;
-    void generatePreview(fileInfo);
+    let current = true;
+    setPreviewResult(null);
+    setFlowError(null);
+    void generatePreview(fileInfo, () => current);
+    return () => { current = false; };
   }, [generatePreview, fileInfo, organizationId, visible]);
-
-  useEffect(() => {
-    if (!visible) {
-      Promise.resolve().then(() => {
-        resetState();
-      });
-    }
-  }, [resetState, visible]);
 
   const summary = previewResult?.summary ?? null;
   const conflictRows = useMemo(
@@ -705,7 +553,7 @@ export function StudentsImportModal({
     for (const row of previewResult.rows) {
       const sourceRow = sourceRowsByNumber.get(row.rowNumber);
       byAction[row.action] = byAction[row.action] ?? [];
-      const className = String(row.className ?? sourceRow?.className ?? row.matchedBy ?? "Sem turma");
+      const className = String(row.className ?? sourceRow?.className ?? "Sem turma");
       byAction[row.action].push({
         rowNumber: row.rowNumber,
         studentLabel: sourceRow?.name || `Linha ${row.rowNumber}`,
@@ -793,9 +641,10 @@ export function StudentsImportModal({
       .sort((a, b) => Number(b[1]) - Number(a[1]))
       .slice(0, 2);
   }, [computedFlagTotals, summary]);
-  const canApply = Boolean(summary && estimatedApplyCount > 0 && !hasUnresolvedConflicts);
+  const canApply = Boolean(summary && estimatedApplyCount > 0 && !hasUnresolvedConflicts &&
+    Boolean(previewResult?.documentsOnly) === documentsOnly);
   const confirmApply = useCallback(async () => {
-    if (!organizationId || !fileInfo || !previewResult) return;
+    if (!organizationId || !fileInfo || !previewResult || !canApply) return;
     if (hasUnresolvedConflicts) {
       Alert.alert(
         "Importacao",
@@ -806,22 +655,26 @@ export function StudentsImportModal({
 
     const shouldApply = await confirmDialog({
       title: "Importar lista de alunos",
-      message: `A lista adicionará ${summary?.create ?? 0} alunos e completará ${summary?.update ?? 0} cadastros. Deseja aplicar essas alterações?`,
+      message: documentsOnly
+        ? `Atualizar os documentos de ${summary?.update ?? 0} cadastros existentes? Os casos em revisão ficam pendentes.`
+        : `A lista adicionará ${summary?.create ?? 0} alunos e completará ${summary?.update ?? 0} cadastros. Deseja aplicar essas alterações?`,
       confirmLabel: "Importar lista",
       cancelLabel: "Cancelar",
       tone: "default",
       onConfirm: async () => {},
     });
-    if (!shouldApply) return;
+    if (!shouldApply || !active.current) return;
 
     setApplyLoading(true);
     try {
       const result = await applyStudentsSync({
         organizationId,
         policy: INTERNAL_IMPORT_POLICY,
+        documentsOnly,
+        rows: documentsOnly ? fileInfo.rows : undefined,
         sourceFilename: fileInfo.sourceFilename,
         runId: previewResult.runId,
-        resolutions: conflictRows.reduce<Record<string, ConflictResolutionMode>>((acc, row) => {
+        resolutions: documentsOnly ? undefined : conflictRows.reduce<Record<string, ConflictResolutionMode>>((acc, row) => {
           acc[String(row.rowNumber)] = conflictResolutions[row.rowNumber] ?? "KEEP_EXISTING";
           return acc;
         }, {}),
@@ -842,6 +695,8 @@ export function StudentsImportModal({
     }
   }, [
     confirmDialog,
+    canApply,
+    documentsOnly,
     fileInfo,
     handleImportError,
     onClose,
@@ -921,6 +776,13 @@ export function StudentsImportModal({
             </View>
           ) : null}
 
+          {fileInfo?.mode === "choice" && !applyLoading ? (
+            <Button
+              label={includeNew ? "Atualizar apenas documentos" : "Usar importação de alunos e turmas"}
+              variant="outline"
+              onPress={() => { setPreviewResult(null); setIncludeNew(!includeNew); }}
+            />
+          ) : null}
           {!loadingMessage && !previewResult ? (
             <View style={{ gap: 8 }}>
               {Platform.OS === "web" ? (
@@ -1046,7 +908,7 @@ export function StudentsImportModal({
                     {fileInfo.sourceFilename}
                   </Text>
                   <Text style={{ color: colors.muted, fontSize: 11 }}>
-                    {fileInfo.rows.length} alunos encontrados na planilha
+                    {documentsOnly ? "Atualizar documentos de cadastros existentes" : `${fileInfo.rows.length} alunos encontrados na planilha`}
                   </Text>
                 </View>
                 <Button label="Trocar arquivo" variant="outline" onPress={() => void openFileInput()} />
@@ -1119,7 +981,7 @@ export function StudentsImportModal({
                       key={`sample-update-${item.rowNumber}`}
                       style={{ color: colors.muted, fontSize: 10 }}
                     >
-                      {item.studentLabel} · {item.className} · completar cadastro
+                      {item.studentLabel}{documentsOnly ? "" : ` · ${item.className}`} · completar cadastro
                     </Text>
                   ))}
                   {Math.max(0, previewImpactSamples.create.length - 2) +
@@ -1147,10 +1009,10 @@ export function StudentsImportModal({
                   }}
                 >
                   <Text style={{ color: colors.warningText, fontWeight: "800", fontSize: 12 }}>
-                    {summary.conflict} casos para conferir
+                    {summary.conflict} {summary.conflict === 1 ? "caso" : "casos"} para conferir
                   </Text>
                   <Text style={{ color: colors.warningText, fontSize: 11 }}>
-                    Confira somente estes casos antes de importar. Nenhum cadastro existente será apagado.
+                    {documentsOnly ? "As linhas abaixo ficam pendentes para conferência." : "Confira somente estes casos antes de importar. Nenhum cadastro existente será apagado."}
                   </Text>
                   {topConflictFlags.map(([flag, total]) => {
                     const detail = getFlagDetail(flag);
@@ -1182,7 +1044,7 @@ export function StudentsImportModal({
                   <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>
                     Confira antes de importar
                   </Text>
-                  {conflictRows.slice(0, 10).map((row) => {
+                  {conflictRows.slice(0, visibleConflicts).map((row) => {
                     const decision = conflictResolutions[row.rowNumber] ?? "KEEP_EXISTING";
                     return (
                       <View
@@ -1206,6 +1068,11 @@ export function StudentsImportModal({
                               "Sem turma"
                           )}
                         </Text>
+                        {documentsOnly ? (
+                          <Text style={{ color: colors.muted, fontSize: 11 }}>
+                            {row.flags.map((flag) => getFlagDetail(flag).title).join(" · ")}
+                          </Text>
+                        ) : <>
                         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                           {RESOLUTION_OPTIONS.map((item) => {
                             const selected = decision === item.id;
@@ -1245,13 +1112,13 @@ export function StudentsImportModal({
                         <Text style={{ color: colors.muted, fontSize: 10 }}>
                           {RESOLUTION_OPTIONS.find((item) => item.id === decision)?.description}
                         </Text>
+                        </>}
                       </View>
                     );
                   })}
-                  {conflictRows.length > 10 ? (
-                    <Text style={{ color: colors.muted, fontSize: 10 }}>
-                      Mostrando 10 de {conflictRows.length} conflitos.
-                    </Text>
+                  {conflictRows.length > visibleConflicts ? (
+                    <Button label={`Ver mais casos (${visibleConflicts} de ${conflictRows.length})`}
+                      variant="outline" onPress={() => setVisibleConflicts((n) => n + 10)} />
                   ) : null}
                 </View>
               ) : null}

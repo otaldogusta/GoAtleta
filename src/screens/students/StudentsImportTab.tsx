@@ -1,7 +1,7 @@
 import { compactUiMetrics } from "../../theme/tokens";
 import * as DocumentPicker from "expo-document-picker";
 import { EncodingType, readAsStringAsync } from "expo-file-system/legacy";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
@@ -26,41 +26,13 @@ import {
   assertImportAssetWithinLimits,
   normalizeSpreadsheetMatrixForImport,
 } from "../../utils/import-file-guards";
+import { parseCsvRows, parseStudentImportMatrix, type ImportFileMode } from "./application/student-import-file";
 import { loadXlsx } from "../../utils/load-xlsx";
 
 type Props = {
   organizationId: string | null;
   classes: ClassGroup[];
   onImportApplied?: () => void;
-};
-
-const HEADER_ALIASES: Record<string, string[]> = {
-  externalId: ["externalid", "external_id", "id externo", "id_externo", "id legado"],
-  name: ["nome", "name", "aluno", "atleta", "nome aluno"],
-  ra: ["ra", "r a", "registro academico", "matricula", "matricula aluno"],
-  birthDate: [
-    "nascimento",
-    "data nasc",
-    "data nascimento",
-    "dt nascimento",
-    "birthdate",
-    "birth_date",
-  ],
-  rg: ["rg", "rg aluno", "doc", "documento"],
-  classId: ["classid", "class_id", "id turma", "id_turma"],
-  className: ["turma", "nome turma", "categoria", "classname", "class_name"],
-  unit: ["unidade", "polo", "local", "unit"],
-  guardianName: ["responsavel", "nome responsavel", "guardianname", "guardian_name"],
-  guardianPhone: [
-    "telefone responsavel",
-    "fone responsavel",
-    "celular responsavel",
-    "guardianphone",
-    "guardian_phone",
-  ],
-  guardianCpf: ["cpf responsavel", "cpf mae", "cpf pai", "guardiancpf", "guardian_cpf"],
-  phone: ["telefone", "celular", "phone"],
-  loginEmail: ["email", "e-mail", "email aluno", "loginemail", "login_email"],
 };
 
 const POLICY_OPTIONS: { id: ImportPolicy; label: string; disabled?: boolean }[] = [
@@ -74,134 +46,6 @@ const POLICY_OPTIONS: { id: ImportPolicy; label: string; disabled?: boolean }[] 
   },
   { id: "agressivo", label: "Agressivo (em breve)", disabled: true },
 ];
-
-const normalizeHeader = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-const normalizeDate = (value: string) => {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
-  return raw;
-};
-
-const detectCsvDelimiter = (value: string) => {
-  const firstLine =
-    value
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find(Boolean) ?? "";
-  const semicolonCount = (firstLine.match(/;/g) ?? []).length;
-  const commaCount = (firstLine.match(/,/g) ?? []).length;
-  return semicolonCount > commaCount ? ";" : ",";
-};
-
-const parseDelimitedRows = (value: string, delimiter: "," | ";"): string[][] => {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQuotes = false;
-  for (let i = 0; i < value.length; i += 1) {
-    const char = value[i];
-    if (inQuotes) {
-      if (char === "\"" && value[i + 1] === "\"") {
-        field += "\"";
-        i += 1;
-      } else if (char === "\"") {
-        inQuotes = false;
-      } else {
-        field += char;
-      }
-      continue;
-    }
-    if (char === "\"") {
-      inQuotes = true;
-    } else if (char === delimiter) {
-      row.push(field);
-      field = "";
-    } else if (char === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else if (char !== "\r") {
-      field += char;
-    }
-  }
-  if (field.length || row.length) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
-};
-
-const parseCsvRows = (value: string): string[][] =>
-  parseDelimitedRows(value, detectCsvDelimiter(value));
-
-const resolveCanonicalKey = (value: string): keyof StudentImportRow | "" => {
-  const header = normalizeHeader(value);
-  for (const [canonical, aliases] of Object.entries(HEADER_ALIASES)) {
-    if (aliases.includes(header)) return canonical as keyof StudentImportRow;
-  }
-  return "";
-};
-
-const hasHeader = (firstRow: string[]) => {
-  const resolved = firstRow.map(resolveCanonicalKey).filter(Boolean);
-  return resolved.length >= 2;
-};
-
-const mapRawRowsToImport = (rawRows: string[][]): StudentImportRow[] => {
-  const parsedRows = rawRows.filter((row) =>
-    row.some((cell) => String(cell ?? "").trim().length > 0)
-  );
-  if (!parsedRows.length) return [];
-  const firstRow = parsedRows[0] ?? [];
-  const usesHeader = hasHeader(firstRow);
-  const dataRows = usesHeader ? parsedRows.slice(1) : parsedRows;
-  const headerKeys = usesHeader ? firstRow.map(resolveCanonicalKey) : [];
-
-  return dataRows
-    .map((cells, rowIndex) => {
-      const base: Partial<StudentImportRow> = {
-        sourceRowNumber: rowIndex + 1,
-      };
-      if (usesHeader) {
-        headerKeys.forEach((key, index) => {
-          if (!key) return;
-          const raw = String(cells[index] ?? "").trim();
-          if (!raw) return;
-          if (key === "birthDate") {
-            base.birthDate = normalizeDate(raw);
-            return;
-          }
-          (base as Record<string, string | number | undefined>)[key] = raw;
-        });
-      } else {
-        base.name = String(cells[0] ?? "").trim();
-        base.ra = String(cells[1] ?? "").trim();
-        base.birthDate = normalizeDate(String(cells[2] ?? "").trim());
-        base.rg = String(cells[3] ?? "").trim();
-        base.className = String(cells[4] ?? "").trim();
-        base.unit = String(cells[5] ?? "").trim();
-        base.guardianName = String(cells[6] ?? "").trim();
-        base.guardianPhone = String(cells[7] ?? "").trim();
-        base.guardianCpf = String(cells[8] ?? "").trim();
-        base.phone = String(cells[9] ?? "").trim();
-        base.loginEmail = String(cells[10] ?? "").trim();
-      }
-      if (!base.name) return null;
-      return base as StudentImportRow;
-    })
-    .filter((item): item is StudentImportRow => Boolean(item));
-};
 
 const parseSpreadsheetRows = (value: unknown[][]): string[][] =>
   value.map((row) =>
@@ -220,7 +64,11 @@ const summarizeRun = (run: StudentImportRun) => {
   return `C:${summary.create} U:${summary.update} X:${summary.conflict} S:${summary.skip} E:${summary.error}`;
 };
 
-export function StudentsImportTab({ organizationId, classes, onImportApplied }: Props) {
+export function StudentsImportTab(props: Props) {
+  return <OrganizationImportTab key={props.organizationId} {...props} />;
+}
+
+function OrganizationImportTab({ organizationId, classes, onImportApplied }: Props) {
   const { colors } = useAppTheme();
   const { confirm: confirmDialog } = useConfirmDialog();
   markRender("screen.studentsImport.render.root", {
@@ -230,6 +78,9 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
 
   const [selectedFileName, setSelectedFileName] = useState("");
   const [importRows, setImportRows] = useState<StudentImportRow[]>([]);
+  const [importMode, setImportMode] = useState<ImportFileMode>("standard");
+  const [includeNew, setIncludeNew] = useState(false);
+  const documentsOnly = importMode === "documents" || (importMode === "choice" && !includeNew);
   const [fileLoading, setFileLoading] = useState(false);
   const [policy, setPolicy] = useState<ImportPolicy>("misto");
   const [previewResult, setPreviewResult] = useState<StudentImportFunctionResult | null>(null);
@@ -242,6 +93,11 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
   const [selectedRunLogs, setSelectedRunLogs] = useState<StudentImportLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [selectedFlagFilter, setSelectedFlagFilter] = useState("Todas");
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   const effectiveSourceFilename = useMemo(() => {
     const selected = selectedFileName.trim();
@@ -313,7 +169,7 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
     Promise.resolve().then(() => {
       setSelectedFlagFilter("Todas");
     });
-  }, [importRows, policy, selectedFileName]);
+  }, [importRows, policy, selectedFileName, organizationId, documentsOnly]);
 
   const pickImportFile = useCallback(async () => {
     setFileLoading(true);
@@ -340,8 +196,8 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
       const isSpreadsheet =
         lowerName.endsWith(".xlsx") ||
         lowerName.endsWith(".xls") ||
-        asset.mimeType?.includes("spreadsheet") ||
-        asset.mimeType?.includes("excel");
+        (!lowerName.endsWith(".csv") && (asset.mimeType?.includes("spreadsheet") ||
+        asset.mimeType?.includes("excel")));
 
       let rowsMatrix: string[][] = [];
       if (isSpreadsheet) {
@@ -367,13 +223,15 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
         rowsMatrix = parseCsvRows(text);
       }
 
-      const mappedRows = mapRawRowsToImport(rowsMatrix);
+      const { rows: mappedRows, mode } = parseStudentImportMatrix(rowsMatrix);
       if (!mappedRows.length) {
         throw new Error("Nenhuma linha válida encontrada no arquivo.");
       }
 
       setSelectedFileName(fileName);
       setImportRows(mappedRows);
+      setImportMode(mode);
+      setIncludeNew(false);
       Alert.alert("Importação", `Arquivo carregado: ${fileName} (${mappedRows.length} linhas).`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha ao ler arquivo.";
@@ -396,6 +254,7 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
     try {
       const result = await previewStudentsSync({
         organizationId,
+        documentsOnly,
         policy,
         sourceFilename: effectiveSourceFilename,
         rows: importRows,
@@ -409,11 +268,11 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
     } finally {
       setPreviewLoading(false);
     }
-  }, [effectiveSourceFilename, importRows, loadRuns, organizationId, policy]);
+  }, [documentsOnly, effectiveSourceFilename, importRows, loadRuns, organizationId, policy]);
 
   const runApply = useCallback(async () => {
     if (!organizationId) return;
-    if (!previewResult) {
+    if (!previewResult || Boolean(previewResult.documentsOnly) !== documentsOnly) {
       Alert.alert("Importação", "Gere a prévia antes de aplicar.");
       return;
     }
@@ -429,12 +288,15 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
       cancelLabel: "Cancelar",
       tone: "danger",
       onConfirm: async () => {
+        if (!active.current) return;
         setApplyLoading(true);
         try {
           const result = await applyStudentsSync({
             organizationId,
             policy,
             sourceFilename: effectiveSourceFilename,
+            documentsOnly,
+            rows: documentsOnly ? payloadRows : undefined,
             runId: previewResult.runId,
           });
           setApplyResult(result);
@@ -451,7 +313,7 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
       },
     });
     if (!shouldApply) return;
-  }, [confirmDialog, effectiveSourceFilename, importRows, loadRuns, onImportApplied, organizationId, policy, previewResult]);
+  }, [confirmDialog, documentsOnly, effectiveSourceFilename, importRows, loadRuns, onImportApplied, organizationId, policy, previewResult]);
 
   const currentSummary = applyResult?.summary ?? previewResult?.summary ?? null;
 
@@ -496,6 +358,12 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
         <Text style={{ color: colors.muted, fontSize: 12 }}>
           Linhas válidas para importação: {importRows.length}
         </Text>
+        {documentsOnly ? <Text style={{ color: colors.muted }}>Atualizar documentos de cadastros existentes</Text> : null}
+        {importMode === "choice" ? <Button
+          label={includeNew ? "Atualizar apenas documentos" : "Usar importação de alunos e turmas"}
+          variant="outline"
+          onPress={() => { setPreviewResult(null); setIncludeNew(!includeNew); }}
+        /> : null}
       </View>
 
       <View style={{ gap: 8 }}>
@@ -536,7 +404,8 @@ export function StudentsImportTab({ organizationId, classes, onImportApplied }: 
             label="Aplicar importação"
             variant="success"
             onPress={() => void runApply()}
-            disabled={!previewResult}
+            disabled={!previewResult || Boolean(previewResult.documentsOnly) !== documentsOnly ||
+              (documentsOnly && !previewResult.summary.update)}
             loading={applyLoading}
           />
         </View>

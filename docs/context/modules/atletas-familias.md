@@ -127,6 +127,7 @@ ao pedido de vínculo.
   Não transformar indisponibilidade em uma lista vazia que pareça autorizada.
 - Fotos, importação e exportação precisam preservar organização, privacidade e o
   vínculo existente. Não tratar a importação como autorização de acesso ao aplicativo.
+- A [importação de documentos](../../operations/importacao-documentos-atletas.md) distingue CPF e RG do atleta e CPF do responsável. O modo documental atualiza fichas identificadas e reserva divergências para revisão.
 
 ## Documentação existente e precedência
 

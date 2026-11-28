@@ -18,6 +18,8 @@ export type StudentImportRow = {
   ra?: string;
   birthDate?: string;
   rg?: string;
+  athleteDocument?: string;
+  athleteCpf?: string;
   classId?: string;
   className?: string;
   unit?: string;
@@ -56,6 +58,7 @@ export type StudentImportPlannedRow = {
 };
 
 export type StudentImportFunctionResult = {
+  documentsOnly?: boolean;
   status: "preview" | "applied" | "failed" | "partial";
   mode: ImportMode;
   runId: string;
@@ -128,6 +131,7 @@ export type StudentImportLog = {
 };
 
 export type StudentsImportRequestPayload = {
+  documentsOnly?: boolean;
   organizationId: string;
   mode: ImportMode;
   policy: ImportPolicy;
@@ -138,6 +142,7 @@ export type StudentsImportRequestPayload = {
 };
 
 export type StudentsImportPreviewPayload = {
+  documentsOnly?: boolean;
   organizationId: string;
   policy: ImportPolicy;
   sourceFilename?: string;
@@ -145,6 +150,7 @@ export type StudentsImportPreviewPayload = {
 };
 
 export type StudentsImportApplyPayload = {
+  documentsOnly?: boolean;
   organizationId: string;
   policy: ImportPolicy;
   sourceFilename?: string;
@@ -234,6 +240,29 @@ const callStudentsImport = async (
   const accessToken = await resolveStudentsImportToken(preferredAccessToken);
   if (!accessToken) throw new Error("Sessao invalida. Faca login novamente.");
 
+  // A pre-document server recognizes and logs "rg". Mixed identifiers must only
+  // travel under the dedicated document keys, including on the first preview.
+  const requestPayload = payload.documentsOnly ? {
+    organizationId: payload.organizationId,
+    documentsOnly: true,
+    mode: payload.mode,
+    policy: payload.policy,
+    sourceFilename: payload.sourceFilename,
+    runId: payload.runId,
+    rows: payload.rows?.map((row) => {
+      if (row.athleteDocument && row.rg) {
+        throw new Error("Confira as colunas RG e documento do atleta antes de importar.");
+      }
+      return {
+        sourceRowNumber: row.sourceRowNumber, name: row.name, birthDate: row.birthDate,
+        ra: row.ra, externalId: row.externalId, guardianName: row.guardianName,
+        athleteDocument: row.athleteDocument || row.rg, athleteCpf: row.athleteCpf, guardianCpf: row.guardianCpf,
+      };
+    }),
+  } : payload;
+  if (payload.documentsOnly && payload.mode === "apply" && (!payload.runId || !payload.rows?.length)) {
+    throw new Error("Gere a prévia dos documentos novamente.");
+  }
   const requestWithToken = (accessToken: string) =>
     fetch(`${SUPABASE_URL}/functions/v1/students-import`, {
       method: "POST",
@@ -242,7 +271,7 @@ const callStudentsImport = async (
         Authorization: `Bearer ${accessToken}`,
         apikey: SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(requestPayload),
     });
 
   let response = await requestWithToken(accessToken);
@@ -282,7 +311,16 @@ const callStudentsImport = async (
     throw new Error(message);
   }
 
+  if (payload.documentsOnly && (
+    parsed.documentsOnly !== true || parsed.mode !== payload.mode || !parsed.runId ||
+    (parsed.summary as StudentImportSummary | undefined)?.create !== 0 ||
+    !Array.isArray(parsed.rows) || parsed.rows.some((row) => row?.action === "create")
+  )) {
+    throw new Error("O servidor não confirmou a atualização exclusiva de documentos. Gere uma nova prévia após atualizar o importador.");
+  }
+
   return {
+    documentsOnly: parsed.documentsOnly === true,
     status: String(parsed.status ?? "failed") as StudentImportFunctionResult["status"],
     mode: String(parsed.mode ?? payload.mode) as ImportMode,
     runId: String(parsed.runId ?? ""),
