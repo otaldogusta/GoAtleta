@@ -1100,7 +1100,7 @@ export const StudentsListTab = memo(function StudentsListTab({
                               numberOfLines={1}
                               style={{ color: colors.muted, fontSize: 10 }}
                             >
-                              {student.age || "—"} anos{!showTable ? ` · ${cls?.name ?? "Turma"}` : ""}
+                              {student.age || "—"} anos{!showTable ? ` · ${cls?.name ?? "Sem turma"}` : ""}
                             </Text>
                           ) : null}
                           {canManageFamilyAccess && !showTable && scheduleLabel ? (
@@ -1112,7 +1112,7 @@ export const StudentsListTab = memo(function StudentsListTab({
                                 numberOfLines={1}
                                 style={{ color: colors.muted, fontSize: 10 }}
                               >
-                                {cls?.name ?? "Turma"} · {student.age || "—"} anos
+                                {cls?.name ?? "Sem turma"} · {student.age || "—"} anos
                               </Text>
                             </>
                           ) : null}
@@ -1149,7 +1149,7 @@ export const StudentsListTab = memo(function StudentsListTab({
                                 fontWeight: "700",
                               }}
                             >
-                              {cls?.name ?? "Turma"}
+                              {cls?.name ?? "Sem turma"}
                             </Text>
                             {scheduleLabel ? (
                               <Text

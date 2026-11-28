@@ -72,7 +72,7 @@ describe("student family access integration", () => {
   test("shows schedule below class in the same column at every viewport size", () => {
     expect(studentsListSource).not.toContain("HORÁRIO");
     expect(studentsListSource).not.toContain("directoryStyles.scheduleColumn");
-    expect(studentsListSource).toMatch(/\{cls\?\.name \?\? "Turma"\}[\s\S]*?\{scheduleLabel \? \([\s\S]*?\{scheduleLabel\}[\s\S]*?<\/View>/);
+    expect(studentsListSource).toMatch(/\{cls\?\.name \?\? "Sem turma"\}[\s\S]*?\{scheduleLabel \? \([\s\S]*?\{scheduleLabel\}[\s\S]*?<\/View>/);
     expect(studentsListSource).toContain("<StudentDirectoryStatusBadge");
     expect(studentsListSource).toContain("resolveStudentDirectoryStatus(student, familyAccess?.status)");
   });

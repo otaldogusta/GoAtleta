@@ -2111,6 +2111,26 @@ export async function moveStudentsToClass(
   }
 }
 
+export async function getProfileStudentEnrollments(studentId: string, organizationId: string) {
+  const context = await captureStudentReadContext(organizationId, "getProfileStudentEnrollments");
+  if (!context || !studentId) throw new Error("Aluno ou organização indisponível.");
+  return getAllStudentReadPages<Pick<StudentClassEnrollmentRow, "id" | "class_id" | "status">>(
+    (offset, limit) => `/student_class_enrollments?select=id,class_id,status&student_id=eq.${encodeURIComponent(studentId)}&organization_id=eq.${encodeURIComponent(context.organizationId)}&order=id.asc&offset=${offset}&limit=${limit}`,
+    "matrículas do perfil", context,
+  );
+}
+
+export async function getOwnStudentClassHistory(studentId: string, organizationId: string) {
+  const context = await captureStudentReadContext(organizationId, "getOwnStudentClassHistory");
+  if (!context || !studentId) throw new Error("Aluno ou organização indisponível.");
+  const rows = await supabasePost<{ class_id: string; class_name: string; unit: string | null; status: string }[]>(
+    "/rpc/get_my_student_class_history", { p_student_id: studentId, p_organization_id: context.organizationId },
+    undefined, context.identity,
+  );
+  await context.assertCurrent();
+  return rows;
+}
+
 export async function getStudentClassIds(
   studentId: string,
   options: { organizationId?: string | null } = {}

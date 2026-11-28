@@ -56,6 +56,7 @@ export type PersonProfilePageProps = {
   settingsContent?: ReactNode;
   accessContent?: ReactNode;
   classesContent?: ReactNode;
+  classesTabContent?: ReactNode;
   selectedTab?: string;
   onTabChange?: (tab: string) => void;
   refreshControl?: ScrollViewProps["refreshControl"];
@@ -213,7 +214,7 @@ export function PersonProfilePage(props: PersonProfilePageProps) {
           </View>
         </View>
         <ProfileTabContent tab={activeTab}>{activeTab === "access" ? props.accessContent : activeTab === "settings" ? props.settingsContent : <View style={{ flexDirection: split && activeTab === "overview" ? "row" : "column", gap: sectionGap, alignItems: "flex-start" }}>
-          <View style={{ flex: 1, width: "100%", minWidth: 0, gap: sectionGap }}>{activeTab === "finance" ? props.financeContent : <>{activeTab !== "activity" ? (props.classesContent ?? classesContent) : null}{activeTab === "overview" ? props.overviewContent : null}{activeTab !== "classes" ? activityContent : null}</>}</View>
+          <View style={{ flex: 1, width: "100%", minWidth: 0, gap: sectionGap }}>{activeTab === "finance" ? props.financeContent : <>{activeTab !== "activity" ? (activeTab === "classes" && props.classesTabContent ? props.classesTabContent : props.classesContent ?? classesContent) : null}{activeTab === "overview" ? props.overviewContent : null}{activeTab !== "classes" ? activityContent : null}</>}</View>
           {activeTab === "overview" ? <View style={{ ...card, padding: cardPadding, gap: metrics.gap, width: split ? 300 : "100%" }}><Text style={{ color: colors.text, fontSize: dense ? metrics.bodyFontSize : metrics.titleFontSize, lineHeight: dense ? metrics.bodyLineHeight : undefined, fontWeight: "700" }}>Sobre</Text>{(props.aboutItems ?? [{ label: "Instituição", value: props.organizationName }, { label: "Função", value: props.role }, { label: "Contato", value: props.email }, { label: "Último acesso", value: props.lastAccess }]).filter(item => item.value).map(item => <View key={item.label} style={{ gap: dense ? metrics.smallGap : 5 }}><Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>{item.label}</Text><Text selectable style={{ color: colors.text, fontSize: metrics.bodyFontSize }}>{item.value}</Text></View>)}</View> : null}
         </View>}</ProfileTabContent>
       </View>

@@ -1,8 +1,9 @@
 import type { StudentImportRow } from "../../../api/student-import";
+import type { RedePlanRow } from "../../../api/rede-plan-import";
 import { validateCpf } from "../../../utils/cpf";
 
 export type ImportFileMode = "standard" | "documents" | "choice";
-export type ParsedStudentImport = { rows: StudentImportRow[]; mode: ImportFileMode };
+export type ParsedStudentImport = { rows: StudentImportRow[]; mode: ImportFileMode; planRows?: RedePlanRow[] };
 
 const aliases: Partial<Record<keyof StudentImportRow, string[]>> = {
   externalId: ["externalid", "external id", "id externo", "id legado"],
@@ -121,6 +122,11 @@ export function parseStudentImportMatrix(matrix: string[][]): ParsedStudentImpor
     throw new Error("Mais de uma coluna corresponde ao mesmo campo. Confira os cabeçalhos da planilha.");
   }
   const rows: StudentImportRow[] = [];
+  const planColumn = usesHeader ? headers.indexOf("plano escolhido") : -1;
+  if (planColumn >= 0 && headers.lastIndexOf("plano escolhido") !== planColumn) {
+    throw new Error("Mais de uma coluna de plano escolhido. Confira os cabeçalhos da planilha.");
+  }
+  const planRows: RedePlanRow[] = [];
   for (const [index, cells] of (usesHeader ? nonempty.slice(1) : nonempty).entries()) {
     const row: StudentImportRow = { sourceRowNumber: index + 1 };
     for (const [i, key] of keys.entries()) {
@@ -128,14 +134,18 @@ export function parseStudentImportMatrix(matrix: string[][]): ParsedStudentImpor
       if (key && value) row[key] = key === "birthDate" ? normalizeDate(value) : value;
     }
     rows.push(row);
+    if (planColumn >= 0) planRows.push({
+      row: index + 1, name: row.name ?? "", birthDate: row.birthDate ?? "", plan: cells[planColumn]?.trim() ?? "",
+    });
   }
   const isRedeExport = headers.includes("nome atleta") && headers.includes("data nascimento") &&
     headers.includes("cpf responsavel") && (headers.includes("plano escolhido") || headers.includes("data inicio contrato"));
   if (isRedeExport || (usesHeader && (keys.includes("athleteDocument") || keys.includes("athleteCpf"))) ||
       rows.some((r) => r.rg && needsDocumentReview(r.rg))) {
-    return { mode: "documents", rows };
+    return { mode: "documents", rows, ...(planRows.length ? { planRows } : {}) };
   }
   const hasDocuments = usesHeader ? keys.includes("rg") || keys.includes("guardianCpf")
     : rows.some((r) => r.rg || r.guardianCpf);
-  return { mode: hasDocuments ? "choice" : "standard", rows: hasDocuments ? rows : rows.filter((row) => row.name) };
+  return { mode: hasDocuments ? "choice" : "standard", rows: hasDocuments ? rows : rows.filter((row) => row.name),
+    ...(planRows.length ? { planRows } : {}) };
 }

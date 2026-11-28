@@ -28,8 +28,7 @@ import {
 } from "../../../ui/form-validation-feedback";
 import { ModalSheet } from "../../../ui/ModalSheet";
 import { Pressable } from "../../../ui/Pressable";
-import type { ClassModalityFilterValue } from "../components/ClassModalityFilterChips";
-import { getClassModalityLabel } from "../../../core/class-modality";
+import { StudentSportsParticipations } from "../components/StudentSportsParticipations";
 import { StudentAcademicFields } from "../components/StudentAcademicFields";
 import { StudentClassDropdownList } from "../components/StudentClassDropdownPanel";
 import { StudentDocumentsFields } from "../components/StudentDocumentsFields";
@@ -525,6 +524,7 @@ export type StudentEditModalProps = {
 
     // Delete / Save
     operationalStudent: Student | null;
+    canManageParticipations?: boolean;
     operationalStatusSaving: boolean;
     canManageFinancialStatus: boolean;
     financeIndicator: StudentOperationalIndicator;
@@ -641,6 +641,7 @@ export function StudentEditModal({
     toggleEditPicker,
     showEditGuardianRelationPicker,
     editGuardianSummary,
+    canManageParticipations,
     guardianRelationOptions,
     showEditGuardianRelationPickerContent,
     editGuardianRelationTriggerLayout,
@@ -780,13 +781,6 @@ export function StudentEditModal({
         return () => clearTimeout(timer);
     }, [showEditModal, validationIssue]);
 
-    const [classModalityFilter, setClassModalityFilter] = useState<ClassModalityFilterValue>("all");
-    const [showSportModalityPicker, setShowSportModalityPicker] = useState(false);
-    const sportModalityPickerAnim = useCollapsibleAnimation(showSportModalityPicker, {
-        durationIn: 160,
-        durationOut: 120,
-        translateY: -3,
-    });
     const [showPositionPicker, setShowPositionPicker] = useState(false);
     const positionPickerAnim = useCollapsibleAnimation(showPositionPicker, {
         durationIn: 160,
@@ -800,32 +794,11 @@ export function StudentEditModal({
     const selectedPositionsLabel = selectedPositions.length
         ? selectedPositions.map((position) => VOLLEYBALL_POSITION_OPTIONS.find((option) => option.value === position)?.label ?? position).join(" • ")
         : "Indefinido";
-    const selectedClass = useMemo(
-        () => classOptions.find((item) => item.id === classId) ?? null,
-        [classId, classOptions]
-    );
-    const selectedClassModality = selectedClass?.modality ?? null;
-    const selectedModalityLabel = classModalityFilter !== "all"
-          ? getClassModalityLabel(classModalityFilter)
-          : selectedClassModality
-            ? getClassModalityLabel(selectedClassModality)
-            : "Modalidade não informada";
-    const classModalities = useMemo(
-        () => Array.from(new Set(classOptions.map((item) => item.modality))),
-        [classOptions]
-    );
     const selectedUnitFilterLabel = useMemo(() => {
         if (selectedUnitFilters.length === 0) return "Todas as unidades";
         if (selectedUnitFilters.length === 1) return selectedUnitFilters[0] ?? "Todas as unidades";
         return `${selectedUnitFilters.length} unidades selecionadas`;
     }, [selectedUnitFilters]);
-    const filteredClassOptions = useMemo(
-        () =>
-            classModalityFilter === "all"
-                ? classOptions
-                : classOptions.filter((item) => item.modality === classModalityFilter),
-        [classModalityFilter, classOptions]
-    );
     const editHealthAssessment = useMemo(
         () =>
             deriveStudentHealthAssessment({
@@ -837,23 +810,6 @@ export function StudentEditModal({
             }),
         [healthIssue, healthIssueNotes, healthObservations, medicationNotes, medicationUse]
     );
-
-    useEffect(() => {
-        if (!showEditClassPicker) return;
-        Promise.resolve().then(() => {
-          setClassModalityFilter(selectedClassModality ?? "all");
-        });
-    }, [selectedClassModality, showEditClassPicker]);
-
-    useEffect(() => {
-        if (!showEditClassPicker) return;
-        if (classModalityFilter === "all") return;
-        if (!classModalities.includes(classModalityFilter)) {
-            Promise.resolve().then(() => {
-              setClassModalityFilter(selectedClassModality ?? "all");
-            });
-        }
-    }, [classModalities, classModalityFilter, selectedClassModality, showEditClassPicker]);
 
     return (
         <>
@@ -1425,45 +1381,9 @@ export function StudentEditModal({
                                 {editSportAnim.isVisible ? (
                                     <Animated.View style={[editSportAnim.animatedStyle, { overflow: "hidden" }]}>
                                         <View style={{ gap: 10, padding: 12 }}>
-                                            <View style={{ gap: 4 }}>
-                                                <Text style={{ color: colors.muted, fontSize: 11 }}>Modalidade que pratica</Text>
-                                                <Pressable
-                                                    accessibilityRole="button"
-                                                    accessibilityLabel="Selecionar modalidade esportiva"
-                                                    accessibilityState={{ expanded: showSportModalityPicker }}
-                                                    onPress={() => setShowSportModalityPicker((current) => !current)}
-                                                    style={selectFieldStyle as StyleProp<ViewStyle>}
-                                                >
-                                                    <Text style={{ color: colors.inputText, fontSize: 13, fontWeight: "600" }}>{selectedModalityLabel}</Text>
-                                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showSportModalityPicker ? "180deg" : "0deg" }] }} />
-                                                </Pressable>
-                                                {sportModalityPickerAnim.isVisible ? (
-                                                    <Animated.View style={[sportModalityPickerAnim.animatedStyle, { overflow: "hidden" }]}>
-                                                        <View style={{ maxHeight: 142, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: "hidden" }}>
-                                                            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{ padding: 6, gap: 4 }}>
-                                                                {classModalities.length ? classModalities.map((modality, index) => (
-                                                                    <StudentMultiSelectOption
-                                                                        key={modality}
-                                                                        label={getClassModalityLabel(modality)}
-                                                                        value={modality}
-                                                                        active={classModalityFilter === modality || selectedClassModality === modality}
-                                                                        onToggle={(value) => {
-                                                                            const selectedModality = value as ClassGroup["modality"];
-                                                                            setClassModalityFilter(selectedModality);
-                                                                            const firstCompatibleClass = classOptions.find((item) => item.modality === selectedModality);
-                                                                            if (firstCompatibleClass && selectedClassModality !== selectedModality) handleSelectEditClass(firstCompatibleClass);
-                                                                        }}
-                                                                        isFirst={index === 0}
-                                                                        compact
-                                                                    />
-                                                                )) : (
-                                                                    <Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>Nenhuma modalidade cadastrada.</Text>
-                                                                )}
-                                                            </ScrollView>
-                                                        </View>
-                                                    </Animated.View>
-                                                ) : null}
-                                            </View>
+                                            {showEditModal && openEditSection === "sportProfile" && canManageParticipations && operationalStudent?.organizationId && operationalStudent.id === editingId ? (
+                                                <StudentSportsParticipations organizationId={operationalStudent.organizationId} studentId={operationalStudent.id} editable />
+                                            ) : null}
                                             <View style={{ gap: 4 }}>
                                                 <Text style={{ color: colors.muted, fontSize: 11 }}>Posições que joga</Text>
                                                 <Pressable
@@ -1802,7 +1722,7 @@ export function StudentEditModal({
                                                                     <StudentClassDropdownList
                                                                         colors={colors}
                                                                         classOptions={classOptions}
-                                                                        filteredClassOptions={filteredClassOptions}
+                                                                        filteredClassOptions={classOptions}
                                                                         selectedClassId={classId}
                                                                         onSelectClass={(value) => {
                                                                             onClearValidation?.("unitClass");

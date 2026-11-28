@@ -4,6 +4,8 @@ import type { ClassGroup, Student } from "../../core/models";
 import { useAppTheme } from "../../ui/app-theme";
 import { compactUiMetrics as metrics } from "../../theme/tokens";
 import { PersonProfilePage } from "../profiles/PersonProfilePage";
+import { StudentSportsParticipations } from "./components/StudentSportsParticipations";
+import { StudentClassHistoryTab } from "./StudentClassHistoryTab";
 import { StudentFinanceTab } from "./StudentFinanceTab";
 import { studentProfileAge } from "./application/student-profile";
 import { getStudentMembershipStatusLabel } from "./application/student-operational-status";
@@ -11,9 +13,11 @@ import { getStudentMembershipStatusLabel } from "./application/student-operation
 type Props = {
   student: Student;
   classGroup: ClassGroup | null;
+  visibleClasses: ClassGroup[];
   organizationName: string;
   organizationId: string;
   canViewFinance: boolean;
+  showParticipations?: boolean;
   photoUri: string | null;
   onBack: () => void;
   onEdit: () => void;
@@ -23,7 +27,7 @@ type Props = {
   onOpenFinance?: () => void;
 };
 
-export function StudentProfilePage({ student, classGroup, organizationName, organizationId, canViewFinance, photoUri, onBack, onEdit, onEditPhoto, onMessage, onManageClass, onOpenFinance }: Props) {
+export function StudentProfilePage({ student, classGroup, visibleClasses, organizationName, organizationId, canViewFinance, showParticipations, photoUri, onBack, onEdit, onEditPhoto, onMessage, onManageClass, onOpenFinance }: Props) {
   const { colors } = useAppTheme();
   const age = studentProfileAge(student);
   const status = getStudentMembershipStatusLabel(student.membershipStatus);
@@ -46,6 +50,9 @@ export function StudentProfilePage({ student, classGroup, organizationName, orga
     joinedAt={student.createdAt}
     joinedLabel="Atleta desde"
     classes={classGroup ? [classGroup] : []}
+    classesContent={<StudentClassHistoryTab student={student} organizationId={organizationId} classes={visibleClasses} currentOnly onManage={onManageClass} />}
+    overviewContent={showParticipations ? <StudentSportsParticipations organizationId={organizationId} studentId={student.id} /> : undefined}
+    classesTabContent={<StudentClassHistoryTab student={student} organizationId={organizationId} classes={visibleClasses} onManage={onManageClass} />}
     onBack={onBack}
     onEditProfile={onEdit}
     onEditPhoto={onEditPhoto}

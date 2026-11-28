@@ -7,13 +7,14 @@ import { useAppTheme } from "./app-theme";
 import { GoAtletaIcon } from "./icon-registry";
 
 /** Compact filter trigger, following the selector in Scouting. */
-export function CompactSelect({ label, value, options, onChange, nativeID, testID }: {
+export function CompactSelect({ label, value, options, onChange, nativeID, testID, disabled = false }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   nativeID?: string;
   testID?: string;
+  disabled?: boolean;
 }) {
   const { colors } = useAppTheme();
   const trigger = useRef<View>(null);
@@ -67,7 +68,7 @@ export function CompactSelect({ label, value, options, onChange, nativeID, testI
     <View ref={trigger} collapsable={false} style={{ minWidth: 0, flexShrink: 1 }}>
       <Pressable nativeID={nativeID} testID={testID} accessibilityRole="button"
         accessibilityLabel={`${label}: ${currentLabel}`} aria-haspopup="listbox" aria-controls={open ? listId : undefined} aria-expanded={open}
-        accessibilityState={{ expanded: open }} suppressWebHoverFeedback
+        disabled={disabled} accessibilityState={{ expanded: open, disabled }} suppressWebHoverFeedback
         onPress={() => {
           if (open) close();
           else trigger.current?.measureInWindow((x, y, width, height) => {

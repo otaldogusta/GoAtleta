@@ -1,5 +1,7 @@
 # Atletas, equipe e famílias
 
+O perfil institucional reúne turmas de treino e participações esportivas. Cada participação identifica uma modalidade e, quando houver, sua equipe ou categoria. A coordenação pode ajustar uma ficha ou configurar quais participações um plano da Rede atribui aos atletas vinculados a ele. [Fluxo de conferência dos planos](../../operations/importacao-documentos-atletas.md).
+
 Leitura do código em 05/10/2026, base `d5120cff`. Descreve implementação local;
 evidência de publicação em documentos antigos não foi revalidada neste trabalho.
 

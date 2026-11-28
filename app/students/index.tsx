@@ -2278,6 +2278,8 @@ export default function StudentsScreen() {
             key={`${activeOrganization?.id}:${profile.student.id}`}
             student={profile.student}
             classGroup={profile.classGroup}
+            visibleClasses={classes}
+            showParticipations={!showEditModal && !permissionsLoading && ((activeOrganization?.role_level ?? 0) >= 50 || memberPermissions.students === true)}
             organizationName={activeOrganization?.name ?? ""}
             organizationId={activeOrganization?.id ?? ""}
             canViewFinance={canManageFinancialStatus}
@@ -2886,6 +2888,7 @@ export default function StudentsScreen() {
           </Animated.View>
         ) : null}
         <StudentEditModal
+          canManageParticipations={!permissionsLoading && (activeOrganization?.role_level ?? 0) >= 50}
           showEditModal={showEditModal && operationalStudent !== null}
           requestCloseEditModal={requestCloseEditModal}
           editModalCardStyle={editModalCardStyle}

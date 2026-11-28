@@ -27,6 +27,8 @@ import {
 import { parseCsvRows, parseStudentImportMatrix, type ParsedStudentImport } from "../application/student-import-file";
 import { loadXlsx } from "../../../utils/load-xlsx";
 
+import { RedePlanImportPreview } from "./RedePlanImportPreview";
+
 type StudentsImportModalProps = {
   visible: boolean;
   organizationId: string | null;
@@ -330,6 +332,8 @@ function OrganizationImportModal({
 
   const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
   const [fileInfo, setFileInfo] = useState<LoadedImportFile | null>(null);
+  const [fileRevision, setFileRevision] = useState(0);
+  const [showPlans, setShowPlans] = useState(false);
   const [includeNew, setIncludeNew] = useState(false);
   const [visibleConflicts, setVisibleConflicts] = useState(10);
   const documentsOnly = fileInfo?.mode === "documents" || (fileInfo?.mode === "choice" && !includeNew);
@@ -408,6 +412,8 @@ function OrganizationImportModal({
         return;
       }
       setFileInfo(parsed);
+      setFileRevision(value => value + 1);
+      setShowPlans(Boolean(parsed.planRows?.length));
       setIncludeNew(false);
       setVisibleConflicts(10);
       setPreviewResult(null);
@@ -518,13 +524,13 @@ function OrganizationImportModal({
   }, [handleImportDropFile, visible]);
 
   useEffect(() => {
-    if (!visible || !fileInfo || !organizationId) return;
+    if (!visible || !fileInfo || !organizationId || showPlans) return;
     let current = true;
     setPreviewResult(null);
     setFlowError(null);
     void generatePreview(fileInfo, () => current);
     return () => { current = false; };
-  }, [generatePreview, fileInfo, organizationId, visible]);
+  }, [showPlans, generatePreview, fileInfo, organizationId, visible]);
 
   const summary = previewResult?.summary ?? null;
   const conflictRows = useMemo(
@@ -718,7 +724,7 @@ function OrganizationImportModal({
   };
 
   return (
-    <ModalSheet visible={visible} onClose={onClose} cardStyle={cardStyle} position="center">
+    <ModalSheet visible={visible} onClose={applyLoading ? () => {} : onClose} cardStyle={cardStyle} position="center">
       <View
         style={{
           flexDirection: "row",
@@ -729,13 +735,14 @@ function OrganizationImportModal({
       >
         <View style={{ gap: 2, flex: 1 }}>
           <Text style={{ color: colors.text, fontSize: compactUiMetrics.titleFontSize, fontWeight: "800" }}>
-            Importar alunos
+            {showPlans ? "Atividades pelo plano da Rede" : "Importar alunos"}
           </Text>
           <Text style={{ color: colors.muted, fontSize: 13 }}>
-            Carregue a lista para conferir os alunos antes de importar.
+            {showPlans ? fileInfo?.sourceFilename : "Carregue a lista para conferir os alunos antes de importar."}
           </Text>
         </View>
         <Pressable
+          disabled={applyLoading}
           onPress={onClose}
           style={{
             width: 40,
@@ -752,6 +759,21 @@ function OrganizationImportModal({
         </Pressable>
       </View>
 
+      {Platform.OS === "web" ? (
+                  <input
+                    aria-label="Arquivo de importacao"
+                    accept=".csv,.xlsx,.xls"
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleImportFileInputChange}
+                    style={{ display: "none" }}
+                  />
+      ) : null}
+      {fileInfo?.planRows?.length ? <View style={{ flexDirection: "row", gap: 8, marginVertical: 8 }}>
+        <Button label="Trocar arquivo" variant="outline" disabled={applyLoading} onPress={openFileInput} />
+        <Button label={showPlans ? "Conferir dados cadastrais" : "Atividades pelo plano da Rede"} variant="outline" disabled={applyLoading} onPress={() => { setPreviewResult(null); setShowPlans(!showPlans); }} />
+      </View> : null}
+      {showPlans && fileInfo?.planRows && organizationId ? <RedePlanImportPreview key={fileRevision} organizationId={organizationId} rows={fileInfo.planRows} onApplied={onImportApplied} setApplying={setApplyLoading} /> : (
       <View style={{ marginTop: 10, maxHeight: 440 }}>
         <ScrollView
           showsVerticalScrollIndicator
@@ -826,14 +848,6 @@ function OrganizationImportModal({
                       Solte o arquivo para processar
                     </Text>
                   ) : null}
-                  <input
-                    aria-label="Arquivo de importacao"
-                    accept=".csv,.xlsx,.xls"
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleImportFileInputChange}
-                    style={{ display: "none" }}
-                  />
                 </div>
               ) : (
                 <View
@@ -1156,7 +1170,7 @@ function OrganizationImportModal({
             </View>
           ) : null}
         </ScrollView>
-      </View>
+      </View>)}
     </ModalSheet>
   );
 }

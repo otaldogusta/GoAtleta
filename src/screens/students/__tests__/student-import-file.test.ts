@@ -6,6 +6,7 @@ describe("student import file", () => {
       '"Aluna, Exemplo",04/02/2012,012345678,Responsável Exemplo,00123456789,familia@example.invalid,Tarde';
     expect(parseStudentImportMatrix(parseCsvRows(csv))).toEqual({
       mode: "documents",
+      planRows: [{ row: 1, name: "Aluna, Exemplo", birthDate: "2012-02-04", plan: "Tarde" }],
       rows: [{ sourceRowNumber: 1, name: "Aluna, Exemplo", birthDate: "2012-02-04", rg: "012345678",
         guardianName: "Responsável Exemplo", guardianCpf: "00123456789" }],
     });
