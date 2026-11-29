@@ -2,6 +2,7 @@ import { handlePlanningDiscussion } from "./planning-context-handler.ts";
 import { loadActivityContext } from "./activity-context.ts";
 import { handleClassProfile } from "./class-profile-handler.ts";
 import { resolveAttendanceRanking } from "./attendance-ranking.ts";
+import { parseStudentHistoryQuestion, resolveStudentClassHistory } from "./student-class-history.ts";
 import { streamAssistantResponse } from "./response-stream.ts";
 import { initialGreeting, routeAssistant } from "./model-router.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -1169,6 +1170,21 @@ Deno.serve(createEdgeFunction({
       return createError(403, "FORBIDDEN", "Debug mode not allowed");
     }
 
+    const latestUserMessage = [...messages].reverse().find(message => message.role === "user")?.content ?? "";
+    const historyRequest = !lessonAction && parseStudentHistoryQuestion(latestUserMessage);
+    if (historyRequest) {
+      if (!["coach", "admin"].includes(aiContext.user.role)) {
+        return createError(403, "FORBIDDEN", "A consulta de matrículas requer acesso de professor ou coordenação.");
+      }
+      try {
+        const reply = await resolveStudentClassHistory(supabase, organizationId, historyRequest);
+        return createSuccess({ modelSelection: { ...modelSelection, actual: null }, reply, sources: [], draftTraining: null,
+          confidence: 1, citations: [], assumptions: [], missingData: [], pedagogicalDecisions: [] });
+      } catch {
+        return createError(500, "STUDENT_HISTORY_FAILED", "Não foi possível consultar as matrículas agora. Tente novamente.");
+      }
+    }
+
     // 2. Regulation Resolver
     const regulationDeterministic = await resolveRegulationAssistantResponse({
       token: currentToken,
@@ -1237,10 +1253,6 @@ Deno.serve(createEdgeFunction({
         ai_warnings_count: aiWarnings.length
       })
     );
-
-    const latestUserMessage = [...messages]
-      .reverse()
-      .find((message) => message.role === "user" && typeof message.content === "string")?.content ?? "";
 
     const { data: reportClasses, error: reportClassesError } = await supabase
       .from("classes")

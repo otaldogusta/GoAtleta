@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { videoRange, videoSkillLetters, videoTime, type BallPosition, type VideoContact, type VideoDocument, type VideoRally, type VideoSide } from '../../../core/scouting-video';
 import { StudioAction } from './StudioUI.web';
-import { timelineContactGroups, timelineLegendIndexes } from './timeline-contacts';
+import { contactsInRange, timelineContactGroups, timelineLegendIndexes } from './timeline-contacts';
 import { useTimelineScrub } from './use-timeline-scrub';
 import { useTimelineMarkerDrag } from './use-timeline-marker-drag';
 import { contactOutcomeSummary, contactOutcomeSymbols, contactOutcomeTone } from './video-contact-outcomes';
@@ -63,8 +63,9 @@ export function VideoTimeline({ doc, focus, time, tracking, teams, onSeek, onCon
     const scrub = useTimelineScrub({ time, start, end, scope: `${doc.media.fingerprint}:${focus ?? ''}`, onSeek });
     const displayTime = scrub.time;
     const previewDoc = useMemo(() => draftContact ? { ...doc, contacts: [...doc.contacts.filter(c => c.id !== draftContact.id), draftContact] } : doc, [doc, draftContact]);
-    const contacts = useMemo(() => previewDoc.contacts.filter(c => c.time >= start && c.time < end).sort((a, b) => a.time - b.time), [previewDoc.contacts, start, end]);
-    const visibleDraft = contacts.find(c => c.id === draftContact?.id);
+    const orderedContacts = useMemo(() => [...previewDoc.contacts].sort((a, b) => a.time - b.time), [previewDoc.contacts]);
+    const contacts = useMemo(() => contactsInRange(orderedContacts, start, end), [orderedContacts, start, end]);
+    const visibleDraft = draftContact && contacts.find(c => c.id === draftContact.id);
     const points = useMemo(() => doc.rallies.filter(r => (!focus || r.id === focus) && r.pointTime !== undefined && r.pointTime >= start && r.pointTime < end), [doc.rallies, start, end, focus]);
     const official = useMemo(() => sourceContacts.filter(contact => contact.time !== null && (!focus || contact.rallyId === focus) && contact.time >= start && contact.time < end), [sourceContacts, focus, start, end]);
     const benchGroups = useMemo(() => {
@@ -77,17 +78,18 @@ export function VideoTimeline({ doc, focus, time, tracking, teams, onSeek, onCon
         return timelineContactGroups(events, start, end, width, compactUiMetrics.touchTarget, compactUiMetrics.touchTarget / 2);
     }, [bench, contacts, official, points, focus, start, end, width]);
     const groups = useMemo(() => {
+        if (bench) return [];
         const savedContacts = contacts.filter(c => c.id !== draftContact?.id);
         const saved = focus ? timelineContactGroups(savedContacts, start, end, width, 24)
             : doc.rallies.flatMap(rally => {
                 const [rallyStart, rallyEnd] = rangeResolver(doc, rally.id);
-                const rallyContacts = savedContacts.filter(contact => contact.time >= rallyStart && contact.time < rallyEnd);
+                const rallyContacts = contactsInRange(savedContacts, rallyStart, rallyEnd);
                 return rallyContacts.length ? [{ contacts: rallyContacts, position: ((rallyStart + rallyEnd) / 2 - start) / span }] : [];
             });
         return visibleDraft ? [...saved, { contacts: [visibleDraft], position: (visibleDraft.time - start) / span }] : saved;
-    }, [contacts, draftContact?.id, visibleDraft, start, end, span, width, focus, doc, rangeResolver]);
+    }, [bench, contacts, draftContact?.id, visibleDraft, start, end, span, width, focus, doc, rangeResolver]);
     const chapters = useMemo(() => {
-        if (!focus) return doc.rallies.map((r, i) => { const [from, until] = rangeResolver(doc, r.id); return { id: r.id, start: from, end: until, label: `Rally ${String(i + 1).padStart(2, '0')}`, contacts: previewDoc.contacts.filter(c => c.time >= from && c.time < until).sort((a, b) => a.time - b.time) }; });
+        if (!focus) return doc.rallies.map((r, i) => { const [from, until] = rangeResolver(doc, r.id); return { id: r.id, start: from, end: until, label: `Rally ${String(i + 1).padStart(2, '0')}`, contacts: contactsInRange(orderedContacts, from, until) }; });
         const stages = [
             ...contacts.map(c => ({ id: c.id, start: c.time, label: c.skill as string, contacts: [c] })),
             ...official.map(c => ({ id: `source-${c.id}`, start: c.time!, label: c.skill, contacts: [] as VideoContact[] })),
@@ -95,7 +97,7 @@ export function VideoTimeline({ doc, focus, time, tracking, teams, onSeek, onCon
         ].sort((a, b) => a.start - b.start);
         if (!stages.length || stages[0].start > start) stages.unshift({ id: 'intro', start, label: 'Início do rally', contacts: [] });
         return stages.map((stage, i) => ({ ...stage, end: stages[i + 1]?.start ?? end }));
-    }, [previewDoc, contacts, points, official, focus, start, end, doc, rangeResolver]);
+    }, [orderedContacts, contacts, points, official, focus, start, end, doc, rangeResolver]);
     const current = chapters.findLast(c => c.start <= displayTime + .001) ?? chapters[0];
     const legendWidth = Math.min(96, Math.max(56, width * .14));
     const legendIndexes = timelineLegendIndexes(benchGroups.map(group => group.position), width, legendWidth, 0, benchGroups.findLastIndex(group => group.contacts[0].time <= displayTime + .001));

@@ -134,17 +134,30 @@ test.each([1000, 137])("signal projection preserves complete history and public 
       if (!position) expect(query.has("date")).toBe(false);
       else { const previous = rows[position - 1]; expect(query.get("or")).toBe(`(date.gt."${previous.date}",and(date.eq."${previous.date}",id.gt."${previous.id}"))`); }
       const page = rows.slice(position, position + cap); position += page.length;
-      return columns.includes("classid") ? page : page.map(({ id, studentid, date, status, createdat }) => ({ id, studentid, date, status, createdat }));
+      return columns.includes("note") ? page : page.map(({ id, classid, studentid, date, status, createdat }) => ({ id, classid, studentid, date, status, createdat }));
     });
   };
   install("id,classid,studentid,date,status,note,pain_score,createdat");
   const full = await getAttendanceAll({ organizationId: "org-a" });
-  mockGet.mockClear(); install("id,studentid,date,status,createdat");
+  mockGet.mockClear(); install("id,classid,studentid,date,status,createdat");
   const signals = await getAttendanceSignalRecords({ organizationId: "org-a" });
-  expect(signals).toEqual(full.map(({ id, studentId, date, status, createdAt }) => ({ id, studentId, date, status, createdAt })));
-  expect(Object.keys(signals[0]).sort()).toEqual(["createdAt", "date", "id", "status", "studentId"]);
+  expect(signals).toEqual(full.map(({ id, classId, studentId, date, status, createdAt }) => ({ id, classId, studentId, date, status, createdAt })));
+  expect(Object.keys(signals[0]).sort()).toEqual(["classId", "createdAt", "date", "id", "status", "studentId"]);
   expect(signals.at(-1)?.date).toBe("2026-01-01");
   expect(mockGet).toHaveBeenCalledTimes(Math.ceil(rows.length / cap) + 1);
+});
+
+test("bounds frequency reads by lesson, student and organization on every page", async () => {
+  mockGet.mockResolvedValueOnce([row(0)]).mockResolvedValueOnce([]);
+  await getAttendanceSignalRecords({ ...options, classId: "class-a", studentId: "student-0" });
+  expect(mockGet).toHaveBeenCalledTimes(2);
+  for (const [path] of mockGet.mock.calls) {
+    const query = new URL(path, "https://example.test").searchParams;
+    expect(query.get("organization_id")).toBe("eq.org-a");
+    expect(query.get("classid")).toBe("eq.class-a");
+    expect(query.get("studentid")).toBe("eq.student-0");
+    expect(query.getAll("date")).toContain("lt.2026-10-03");
+  }
 });
 
 test.each(["session", "organization", "generation", "failed page"])("signal projection rejects %s without returning partial records", async change => {

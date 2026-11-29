@@ -1,5 +1,7 @@
 import { scheduleEffectTask } from "../../hooks/schedule-effect-task";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Platform } from "react-native";
+import { rememberAttendanceResumeTarget } from "../../db/attendance-resume";
 
 import { getStudentPhotoAccessUrl } from "../../api/student-photo-storage";
 import type { AttendanceRecord } from "../../core/models";
@@ -29,7 +31,19 @@ type UseEmbeddedClassAttendanceParams = {
   enabled: boolean;
   onGoToday?: (date: string) => void;
   localSnapshot?: NonNullable<Awaited<ReturnType<typeof getCachedAttendanceEditor>>>;
+  localExpiresAt?: number;
 };
+
+// Keep just the latest local timing for each milestone in the Performance timeline.
+function recordAttendanceTiming(name: string, start: number | undefined) {
+  if (start === undefined || !globalThis.performance?.measure) return;
+  try {
+    performance.clearMeasures(name);
+    performance.measure(name, { start, end: performance.now() });
+  } catch {
+    // Some native runtimes only support named marks.
+  }
+}
 
 const emptyStatusMap = (students: EmbeddedAttendanceStudent[]) => Object.fromEntries(students.map((student) => [student.id, undefined])) as Record<string, EmbeddedAttendanceStatus>;
 
@@ -104,12 +118,15 @@ function buildEditorValues(students: EmbeddedAttendanceStudent[], records: Atten
   return { status, details };
 }
 
-export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, localSnapshot }: UseEmbeddedClassAttendanceParams) {
+export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, localSnapshot, localExpiresAt }: UseEmbeddedClassAttendanceParams) {
   const guardDate = useAttendanceDateGuard(classId, date, enabled, onGoToday);
   const isOnline = useIsOnline();
   const latestOnline = useRef(isOnline);
   const loadRequestId = useRef(0);
   const loadedScope = useRef<AttendanceEditorScope | null>(null);
+  const photoController = useRef<AbortController | null>(null);
+  const loadStarted = useRef<number | undefined>(undefined);
+  const markStarted = useRef<number | undefined>(undefined);
   const editorValues = useRef<ReturnType<typeof buildEditorValues>>({ status: {}, details: {} });
   const stopDraftListener = useRef<() => void>(undefined);
   const saving = useRef(false);
@@ -127,10 +144,21 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
   const [draftPendingSync, setDraftPendingSync] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useLayoutEffect(() => {
+    if (!loadedScope.current || isLoading) return;
+    recordAttendanceTiming("attendance.roster.commit", loadStarted.current);
+    loadStarted.current = undefined;
+    recordAttendanceTiming("attendance.mark.commit", markStarted.current);
+    markStarted.current = undefined;
+  }, [students, statusById, isLoading]);
+
   const load = useCallback(async function loadAttendance(): Promise<void> {
     if (!enabled || !classId || !date) return;
     const requestId = loadRequestId.current + 1;
     loadRequestId.current = requestId;
+    loadStarted.current = globalThis.performance?.now?.();
+    markStarted.current = undefined;
+    photoController.current?.abort();
     loadedScope.current = null;
     stopDraftListener.current?.();
     stopDraftListener.current = undefined;
@@ -143,28 +171,26 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       const snapshot = localSnapshot ? { ...localSnapshot, offline: true }
         : await loadEmbeddedAttendance(classId, date, resolveAttendanceStudentsForDate);
       if (loadRequestId.current !== requestId) return;
-      const [studentsWithAccessiblePhotos, draftRead] = await Promise.all([
-        localSnapshot ? snapshot.students : resolveEmbeddedAttendanceStudentPhotos(
-          snapshot.students,
-          (url) => getStudentPhotoAccessUrl(url, { organizationId: snapshot.origin.organizationId }),
-        ),
-        getAttendanceDraft(classId, date).then(
-          (draft) => ({ draft, available: true }),
-          () => ({ draft: null, available: false }),
-        ),
-      ]);
+      const draftRead = await getAttendanceDraft(classId, date).then(
+        (draft) => ({ draft, available: true }),
+        () => ({ draft: null, available: false }),
+      );
       await snapshot.assertCurrent();
       if (loadRequestId.current !== requestId) return;
 
       const { draft, available } = draftRead;
-      const visibleStudentIds = new Set(studentsWithAccessiblePhotos.map(({ id }) => id));
+      if (Platform.OS === "android" && !snapshot.offline) {
+        void rememberAttendanceResumeTarget({ classId, date, origin: snapshot.origin }).catch(() => undefined);
+      }
+      const roster = snapshot.students;
+      const visibleStudentIds = new Set(roster.map(({ id }) => id));
       const activeDraft = draft && draft.origin.userId === snapshot.origin.userId &&
         draft.origin.organizationId === snapshot.origin.organizationId
         ? { ...draft, edits: draft.edits.filter(({ studentId }) => visibleStudentIds.has(studentId)) }
         : null;
-      const baseline = buildEditorValues(studentsWithAccessiblePhotos, snapshot.records);
+      const baseline = buildEditorValues(roster, snapshot.records);
       const effective = activeDraft
-        ? buildEditorValues(studentsWithAccessiblePhotos, applyAttendanceDraftEdits(snapshot.records, activeDraft))
+        ? buildEditorValues(roster, applyAttendanceDraftEdits(snapshot.records, activeDraft))
         : baseline;
       const nextRecordByStudentId = Object.fromEntries(snapshot.records.map((record) => [record.studentId, record]));
       const scope: AttendanceEditorScope = {
@@ -188,7 +214,19 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       }
       editorValues.current = effective;
       setIsDraftDurable(available);
-      setStudents(studentsWithAccessiblePhotos);
+      // Private storage references must never reach Image before authorization.
+      setStudents(roster.map(({ id, name }) => ({ id, name })));
+      if (!localSnapshot && roster.some(student => student.photoUrl?.trim())) {
+        const controller = new AbortController();
+        photoController.current = controller;
+        void resolveEmbeddedAttendanceStudentPhotos(roster, url =>
+          getStudentPhotoAccessUrl(url, { organizationId: snapshot.origin.organizationId, signal: controller.signal }),
+        ).then(async (withPhotos) => {
+          if (controller.signal.aborted) return;
+          await snapshot.assertCurrent();
+          if (loadedScope.current === scope && !controller.signal.aborted) setStudents(withPhotos);
+        }).catch(() => { /* Keep initials if the session changed. */ });
+      }
       setStatusById(effective.status);
       setBaselineStatusById(baseline.status);
       setDetailsById(effective.details);
@@ -219,6 +257,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     const cancelStart = scheduleEffectTask(() => { void load(); });
     return () => {
       cancelStart();
+      photoController.current?.abort();
       loadRequestId.current += 1;
       loadedScope.current = null;
       stopDraftListener.current?.();
@@ -251,6 +290,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
   ) => {
     const scope = loadedScope.current;
     if (!enabled || saving.current || !scope || scope.classId !== classId || scope.date !== date ||
+      (localExpiresAt !== undefined && Date.now() >= localExpiresAt * 1000) ||
       !scope.visibleStudentIds.has(studentId)) return;
     const next = {
       status: { ...editorValues.current.status, [studentId]: status },
@@ -292,12 +332,15 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
         setError(DRAFT_WRITE_FAILED);
       }
     });
-  }, [classId, date, draftConflict, enabled, isOnline, recordByStudentId]);
+  }, [classId, date, draftConflict, enabled, isOnline, localExpiresAt, recordByStudentId]);
 
   const setStudentStatus = useCallback((studentId: string, status: Exclude<EmbeddedAttendanceStatus, undefined>) => {
     const next = editorValues.current.status[studentId] === status ? undefined : status;
     const details = next ? editorValues.current.details[studentId] : undefined;
+    const previous = editorValues.current;
+    const start = globalThis.performance?.now?.();
     editStudent(studentId, next, details ?? { note: "", painScore: 0 });
+    if (editorValues.current !== previous) markStarted.current = start;
   }, [editStudent]);
 
   const setStudentDetails = useCallback((studentId: string, details: EmbeddedAttendanceDetails) => {
@@ -351,6 +394,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     const scope = loadedScope.current;
     if (!enabled || localSnapshot || !scope || scope.classId !== classId || scope.date !== date || isLoading || saving.current || loadFailed) return null;
     saving.current = true;
+    const saveStarted = globalThis.performance?.now?.();
     setIsSaving(true);
     setError(null);
     try {
@@ -406,6 +450,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       );
       const result = await saveAttendanceRecords(classId, date, records, { origin: scope.origin });
       if (scope !== loadedScope.current) return result;
+      if (result.status === "synced") recordAttendanceTiming("attendance.save.confirmed", saveStarted);
       if (draft && draft.origin.userId === scope.origin.userId && draft.origin.organizationId === scope.origin.organizationId) {
         const savedByStudent = new Map(records.map((record) => [record.studentId, record]));
         const submitted = { ...draft, edits: draft.edits.filter(({ studentId, after }) =>

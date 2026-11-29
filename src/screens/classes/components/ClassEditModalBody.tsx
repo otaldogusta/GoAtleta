@@ -138,6 +138,7 @@ type ClassEditModalBodyProps = {
     trainingSpaceOptions?: string[];
     classNameOptions?: string[];
     unitOptions?: string[];
+    organizationId?: string;
   };
   actions: {
     closeAllPickers: () => void;
@@ -1040,7 +1041,7 @@ function ModernClassEditModalBodyBase(props: ClassEditModalBodyProps) {
                 })}
               </AnchoredDropdown>
             </View>
-            <ClassUnitAutocomplete colors={colors} fieldBackgroundColor={fieldBackgroundColor} compact value={fields.editUnit} units={options.unitOptions ?? []} onChangeText={fields.setEditUnit} label="Unidade" placeholder="Digite para buscar ou criar" />
+            <ClassUnitAutocomplete colors={colors} fieldBackgroundColor={fieldBackgroundColor} compact value={fields.editUnit} units={options.unitOptions ?? []} organizationId={options.organizationId} onChangeText={fields.setEditUnit} label="Unidade" placeholder="Digite para buscar ou criar" />
             <ClassUnitAutocomplete colors={colors} fieldBackgroundColor={fieldBackgroundColor} compact value={fields.editTrainingSpace} units={options.trainingSpaceOptions ?? []} onChangeText={fields.setEditTrainingSpace} label="Quadra / espaço" placeholder="Pesquisar ou cadastrar espaço" showValueAsBadge />
             {fields.editModality !== undefined && options.modalityOptions?.length ? renderSelect({
               label: "Modalidade",

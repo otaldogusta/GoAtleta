@@ -7,7 +7,13 @@ passa aos demais jogadores, preservando documento, posições, ações e relógi
 
 - `actor-anatomy.mjs` concentra a anatomia local, com tronco, cabeça, pernas,
   braços, mãos e cinco dedos. Geometrias são reaproveitadas dentro da instância
-  e descartadas com ela. Não há novo asset, dependência ou carregamento remoto.
+  e descartadas com ela. Os perfis da camisa, calção e membros seguem o modelo
+  esportivo do Blender. O tênis usa a mesma malha para os dois pés, espelhada
+  para que os dedões fiquem voltados para dentro. Em escala 1, mede 27,8 cm
+  de comprimento por 11 cm de largura. O calcanhar, a sola e a biqueira
+  determinam a altura de apoio durante a passada e a aterrissagem.
+  A [fonte do tênis](../../scripts/author-court-shoe.py) gera o arquivo
+  editável do Blender e os vértices usados diretamente pelo renderer.
 - `actor-rig.mjs` interpreta as poses já fornecidas por Recepção, Ataque,
   Defesa e ações autorais: preparar, defender, bloquear, atacar, levantar e
   sacar. `previousPose` e `poseBlend` interpolam juntas, sem outro relógio.
@@ -58,13 +64,23 @@ As poses passam pela plantada com braços atrás, subida dos dois braços,
 armação do cotovelo dominante com a mão guia alta, aceleração até a
 extensão de contato, acompanhamento e aterrissagem. A sequência usa o
 mesmo relógio do levantamento e preserva a trajetória da bola.
-O atacante 3D usa a animação da cena editável **Go Atleta - Cortada com
-cotovelo suave**. No quadro 132 o pé sai do chão. No 141 o braço está
+O atacante 3D usa a cena editável **Go Atleta - Cortada com recolhimento do
+braço guia**. A camada de controles de braço pode ser recriada pelo script
+`scripts/refine-court-attack-swing.py` sobre a cena **Go Atleta - Cortada
+com pouso amortecido**. No quadro 132 o pé sai do chão. No 141 o braço está
 armado e no 145 a palma dominante encontra a superfície da bola. O ajuste
 gradual da posição do corpo durante o voo conserva o percurso da mão
 antes e depois da batida. No Ataque, o quadro 159 marca a aterrissagem e
 o 172 encerra a recuperação. Na Defesa, o quadro 145 permanece visível
 enquanto a etapa exibe as opções de direção da cortada.
+
+No modo Ataque, as mãos do levantador se estendem na direção inicial do
+levantamento e descem durante a recuperação. Após a impulsão, o atacante gira
+na direção da cortada. O braço guia recolhe junto ao tronco enquanto o cotovelo
+dominante conduz a mão aberta até a bola. A palma encontra a face oposta à
+direção de saída, e o braço continua o movimento após o contato. O alvo e a
+altura editados pelo professor determinam essa direção antes de qualquer
+desvio no bloqueio.
 Referência de fases: [Reeser et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC3445065/).
 
 A aproximação segue a direção do deslocamento. A plantada termina com
@@ -205,3 +221,124 @@ tempos descrevem o movimento estudado, enquanto a tabela mede o voo da bola.
   A quadra sincroniza o ciclo com os apoios e mantém o pé externo fixo no corte
   para a rede. [CMU Graphics Lab](https://mocap.cs.cmu.edu/) ·
   [Conversão BVH](https://github.com/una-dinosauria/cmu-mocap).
+
+## Gestos com bola na Quadra 3D
+
+Na recepção, o sacador solta a bola com uma mão e golpeia com a outra. No
+flutuante em pé, o destro começa com o pé esquerdo à frente e a bola sobre
+a palma esquerda aberta. O cotovelo direito já está alto, com a mão ao lado
+da cabeça. Após o lançamento curto, o braço-guia baixa e a palma direita
+encontra a face posterior da bola acima do ombro.
+
+No saque com rotação, o destro eleva a bola pela flexão do ombro esquerdo,
+com o cotovelo quase estendido. Avança em três apoios, fecha a passada e
+golpeia com a direita em suspensão. O Blender fornece a trajetória da palma
+até a soltura e o avanço e a elevação do corpo. A marca editável do sacador
+localiza o contato e a aproximação se orienta para o alvo do saque.
+
+O receptor deixa
+espaço à frente do tronco para juntar os antebraços. O levantador usa a direção
+da jogada e o salto da simulação. Na etapa de defesa, os jogadores baixam a base
+quando o adversário corta. O passe e o levantamento de preparação pertencem aos
+dois jogadores de apoio do outro lado da rede.
+
+O [arquivo de autoria](../../scripts/author-court-skill-clips.py) gera a cena
+editável no Blender 4.5 e exporta as articulações em milímetros. O relógio da
+jogada alinha os quadros de lançamento, contato e recuperação ao voo real da
+bola. Arrastar a barra para trás reconstrói a pose daquele instante.
+[Sincronização no editor](../../src/core/court-skill-motion.ts) ·
+[Aplicação no boneco](../../public/visual-court-3d/skill-motion-rig.mjs).
+
+Nos levantamentos à frente, de costas e em suspensão, a cena do Blender
+fornece a base, a articulação e a polpa de cada dedo, além das curvas de
+abertura das mãos e extensão após a soltura. O encaixe em 3D considera
+o raio da bola e a escala do jogador. A comparação local de 24/11 usou
+a mesma câmera na recepção 6×0/P1 antes e depois do ajuste. O Ataque
+permitiu acompanhar também a saída da bola.
+
+No fim da recepção, o oposto, o central e os dois ponteiros soltam os braços,
+orientam o tronco entre o levantador e a rede e assentam um pé à frente do
+outro. A base vem do primeiro quadro da passada de ataque do Blender e se
+espelha para canhotos. Quem recebeu conclui a manchete antes dessa transição.
+O levantador prepara o toque, e o líbero recompõe a cobertura.
+
+Para a manchete, a referência foi a manutenção da plataforma depois do contato.
+Na manchete lateral, a passada termina antes do passe e a sapatilha de
+apoio fica na mesma marca enquanto o quadril recebe o peso. A linha dos
+ombros orienta o passe para o levantador enquanto os braços ajustam o contato.
+Para o saque, foram usadas a armação, a aceleração do braço e a terminação.
+[USA Volleyball](https://usavolleyball.org/resource/5-keys-to-/) ·
+[Reeser e colaboradores](https://pmc.ncbi.nlm.nih.gov/articles/PMC3445065/).
+
+Para conferir o peso do corpo na virada, a revisão acompanhou o pé de apoio
+em coordenadas da quadra. A literatura sobre correção de deslizamento mostra
+como a transição entre o apoio e o balanço afeta a continuidade da passada.
+O estudo de personagens articulados DeepMimic também serviu de referência
+para observar mãos e pés junto com a orientação do tronco. No editor,
+o instante de cada contato vem da jogada e pode ser revisto quadro a quadro.
+[Kovar, Schreiner e Gleicher](https://research.cs.wisc.edu/graphics/Gallery/kovar.vol/Cleanup/) ·
+[Peng e colaboradores](https://xbpeng.github.io/projects/DeepMimic/DeepMimic_2018.pdf).
+
+A caminhada e o ajuste lateral têm ações próprias. Na caminhada, o braço
+contrário acompanha a perna que avança. No ajuste lateral, o pé do lado do
+deslocamento abre a base, o outro aproxima e o peito continua voltado para
+a jogada. O editor usa a distância e o tempo disponíveis para escolher
+o movimento e manter a sola no ponto de apoio durante a troca de peso.
+[Autoria dos ciclos](../../scripts/author-court-travel-clips.py) ·
+[Referência de movimentação defensiva da USA Volleyball](https://usavolleyball.org/resource/five-tips-for-better-backcourt-defense/).
+
+### Referências visuais da infiltração, do passe e do bloqueio
+
+No P1, a infiltração termina com o levantador em condição de ver o passe.
+Em seguida ele muda a orientação dos apoios para distribuir a bola.
+O capítulo da treinadora Erin Virtue traz exemplos de jogo a partir de 3min38s.
+[USA Volleyball no YouTube](https://www.youtube.com/watch?v=FcwnwN1nagg&t=218s).
+
+Na infiltração padrão, o levantador começa com passos curtos, ganha velocidade
+no corredor e freia antes de girar para o passe. A ação do Blender adapta a
+corrida CMU 16_35 ao rig da quadra. Na recuperação, o calcanhar sobe sob o
+quadril e o braço oposto passa junto às costelas. O motor fixa a sola durante
+o apoio e controla a intensidade do ciclo pela velocidade de deslocamento.
+[Autoria da corrida no Blender](../../scripts/author-court-setter-run.py).
+
+A quadra usa essa ação também nos percursos corridos dos outros rodízios,
+como a infiltração do levantador no P4 e a cobertura do líbero depois do
+passe. O comprimento da trajetória e o tempo disponível determinam se o
+atleta corre, caminha ou faz um ajuste lateral. Na aproximação longa do
+bloqueio triplo, as últimas marcas da corrida coincidem com os apoios
+iniciais do fechamento de bloqueio. A passada de ataque usa sua própria ação.
+
+Nas Etapas manuais, o jogador acompanha o traçado do professor. O ritmo dos
+passos depende dos metros percorridos e da duração configurada. Ao assistir
+em 0,5×, o professor vê os mesmos apoios em câmera lenta. Um gesto atribuído
+ao jogador, como bloquear ou levantar, tem prioridade sobre o ciclo de corrida.
+
+Para o passo lateral da recepção, o trecho entre 1min04s e 1min06s da Sikana
+mostra as mãos separadas junto ao quadril durante o ajuste. Os antebraços se
+aproximam na chegada da bola. O ciclo do líbero no Blender incorpora essa
+preparação e a transferência de peso para o pé que abre o deslocamento.
+[Demonstração de recepção](https://www.youtube.com/watch?v=_gADTBWhp9s&t=64s).
+
+No fechamento do bloqueio, a sequência fotográfica P69 mostra a mudança
+de orientação durante a corrida paralela à rede. A ação do central separa o
+giro do quadril, dos ombros e da cabeça. A freada começa no penúltimo apoio
+e os braços já embalam para a subida quando os pés fecham. As curvas foram
+animadas no Blender e ajustadas às distâncias da quadra. No contato, o ombro
+avança para que a palma alcance o ponto previsto na simulação.
+[Sequência P69 da FIVB](https://www.fivb.com/wp-content/uploads/2024/03/FIVB_Coach_Manual_EN.pdf#page=118) ·
+[Autoria do bloqueio](../../scripts/author-court-swing-block.py).
+
+Para encontrar outras demonstrações, o quadro público do The Art of
+Coaching Volleyball no Pinterest reúne exercícios de treino. A publicação
+de Mike Sealy identifica o exercício de swing block. Para rever o movimento
+contínuo, a demonstração de Mark Rosen e o exercício de Jed Stotsenberg
+mostram o trabalho dos bloqueadores junto à rede.
+[Swing Blocking, Mike Sealy, no Pinterest](https://www.pinterest.com/pin/e1_AfqPShwYhInj6Xu7PndQlnxW5WPgf4Yf20RrkDnCQdMD_tIM4Uy0/) ·
+[Mark Rosen](https://www.theartofcoachingvolleyball.com/swing-blocking-footwork-for-beginners/) ·
+[Jed Stotsenberg no YouTube](https://www.youtube.com/watch?v=QRgANLdhOLU).
+## Gestos compartilhados entre os modos
+
+Na Defesa, o atacante adversário usa a passada da captura de cortada e
+alinha o gesto com o contato da bola. O levantador de apoio acompanha
+a direção inicial do levantamento. O bloqueio lateral usa a captura de
+fechamento do Ataque quando o percurso acompanha a rede.

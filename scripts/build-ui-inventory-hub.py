@@ -10,6 +10,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 from urllib.parse import unquote, urlsplit
 
@@ -58,41 +59,82 @@ def validate_link(root, value):
         local_asset(root, value)
 
 
+def current_capture(root, value):
+    if not value:
+        return None
+    capture = {"src": value} if isinstance(value, str) else value
+    filename = Path(urlsplit(capture["src"]).path).name
+    if (capture.get("current") is False or re.match(r"antes\b", filename, re.I)
+            or re.match(r"antes\b", capture.get("label") or "", re.I)):
+        return None
+    result = image(root, value)
+    result.pop("current", None)
+    for key in ("label", "alt"):
+        if result.get(key):
+            label = re.sub(r"\s*\(sem captura antes\)", "", result[key], flags=re.I)
+            label = re.sub(r"^Ver depois (?=no tema)", "Ver ", label, flags=re.I)
+            result[key] = re.sub(r"^depois(?:\s*[:·–—-]\s*|\s+|$)", "", label, flags=re.I).strip()
+    return result
+
+
+def current_items(area):
+    items = {}
+    for item in area["items"]:
+        if item["id"] in items:
+            raise ValueError(f"Duplicate item: {(area['id'], item['id'])}")
+        items[item["id"]] = item
+    redirects = {}
+    for item_id, item in items.items():
+        if "supersededBy" not in item:
+            continue
+        seen = {item_id}
+        target = item["supersededBy"]
+        while True:
+            if not isinstance(target, str) or target not in items:
+                raise ValueError(f"Invalid supersededBy target for {area['id']}/{item_id}: {target!r}")
+            if target in seen:
+                raise ValueError(f"Cyclic supersededBy for {area['id']}/{item_id}")
+            seen.add(target)
+            if "supersededBy" not in items[target]:
+                redirects[item_id] = target
+                break
+            target = items[target]["supersededBy"]
+    area["itemRedirects"] = redirects
+    return [item for item_id, item in items.items() if item_id not in redirects]
+
+
 def prepare(root, catalogue):
     data = copy.deepcopy(catalogue)
     data.setdefault("title", "Inventário de interface")
-    data.setdefault("subtitle", "O app, área por área. Compare as revisões e consulte as evidências.")
-    data.setdefault("scopeNote", "Capturas locais com dados fictícios. A cobertura é por estado observado; não certifica o app inteiro.")
+    data.setdefault("subtitle", "Encontre telas, abas e fluxos do Go Atleta.")
+    data.setdefault("scopeNote", "Capturas locais com dados fictícios. Cada recorte informa seu contexto de validação.")
     data.setdefault("updatedAt", "14 nov 2026")
-    data.setdefault("archive", data.pop("pages", []))
-    area_ids, item_ids = set(), set()
+    data.pop("pages", None)
+    data.pop("archive", None)
+    area_ids = set()
+    item_count = 0
     image_paths = set()
     for area in data["areas"]:
         if area["id"] in area_ids:
             raise ValueError(f"Duplicate area: {area['id']}")
         area_ids.add(area["id"])
         validate_link(root, area.get("preview", {}).get("url"))
+        area["items"] = current_items(area)
+        item_count += len(area["items"])
         for item in area["items"]:
-            key = (area["id"], item["id"])
-            if key in item_ids:
-                raise ValueError(f"Duplicate item: {key}")
-            item_ids.add(key)
             for state in [item, *item.get("variants", [])]:
-                for side in ("before", "after"):
-                    if state.get(side):
-                        state[side] = image(root, state[side])
-                        image_paths.add(state[side]["src"])
-                state["extraImages"] = [image(root, x) for x in state.get("extraImages", [])]
+                capture = state.pop("after", None) or state.get("capture") or state.get("image")
+                for legacy_key in ("before", "beforeLabel", "afterLabel", "comparison", "image"):
+                    state.pop(legacy_key, None)
+                state["capture"] = current_capture(root, capture)
+                if state["capture"]:
+                    image_paths.add(state["capture"]["src"])
+                state["extraImages"] = [extra for value in state.get("extraImages", [])
+                                        if (extra := current_capture(root, value))]
                 image_paths.update(x["src"] for x in state["extraImages"])
             source = item.get("source")
             validate_link(root, source.get("url") if isinstance(source, dict) else source)
             validate_link(root, item.get("preview", {}).get("url"))
-    for entry in data["archive"]:
-        if entry.get("url") == "index.html":
-            entry["url"] = "index-editorial.html"
-        # The original entry point is preserved only after all other inputs pass.
-        if entry.get("url") != "index-editorial.html":
-            validate_link(root, entry.get("url"))
     for entry in data.get("references", []):
         validate_link(root, entry.get("url"))
     for row in data.get("coverage", {}).get("rows", []):
@@ -101,10 +143,9 @@ def prepare(root, catalogue):
         if url and urlsplit(url).path not in {"inventario.html", "index.html"}:
             validate_link(root, url)
     stats = {
-        "areas": len(area_ids), "recortes": len(item_ids),
-        "comparativos": sum(bool(x.get("before") and x.get("after"))
-                            for a in data["areas"] for x in a["items"]),
-        "arquivos_html": len(data["archive"]), "imagens_referenciadas": len(image_paths),
+        "areas": len(area_ids), "recortes": item_count,
+        "recortes_redirecionados": sum(len(a["itemRedirects"]) for a in data["areas"]),
+        "imagens_referenciadas": len(image_paths),
     }
     return data, stats
 
@@ -137,8 +178,6 @@ def main():
         if archive.exists() and archive.read_bytes() != previous.read_bytes():
             raise ValueError("A different archived entry point already exists; preserve both manually")
         archive.write_bytes(previous.read_bytes())
-    if any(x.get("url") == "index-editorial.html" for x in data["archive"]) and not archive.exists():
-        raise ValueError("Archived entry point was not found")
     (root / "inventario.html").write_text(document, encoding="utf-8")
     previous.write_text(document, encoding="utf-8")
     receipt = {

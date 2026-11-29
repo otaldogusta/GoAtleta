@@ -90,6 +90,7 @@ import {
 } from "./application/invite-lifecycle";
 import { useInviteClock } from "./application/use-invite-clock";
 import { StaffProfilePage } from "./StaffProfilePage";
+import { OrganizationProfilePanel } from "./OrganizationProfilePanel";
 import { loadClassAssignmentDetails, type ClassAssignmentDetails } from "./application/class-assignment-details";
 
 type SecondaryModuleKey = "attendance" | "access" | "reports" | "activity";
@@ -1834,6 +1835,7 @@ export function CoordinationPeopleWorkspace({
         items={[
           { value: "team", label: "Equipe", id: "management-team-tab", panelId: "management-team-panel" },
           { value: "overview", label: "Visão geral", id: "management-overview-tab", panelId: "management-overview-panel" },
+          { value: "institution", label: "Instituição", id: "management-institution-tab", panelId: "management-institution-panel" },
         ]}
         style={{ marginHorizontal: 4, marginTop: 4, marginBottom: 12 }}
       />
@@ -1852,6 +1854,7 @@ export function CoordinationPeopleWorkspace({
           />
         }
       >
+      <OrganizationProfilePanel key={JSON.stringify([session?.user.id, organizationId])} organizationId={organizationId} visible={workspaceTab === "institution"} splitLayout={supportsSplitLayout} />
       {workspaceTab === "overview" ? <View
         style={{
           borderBottomWidth: 1,

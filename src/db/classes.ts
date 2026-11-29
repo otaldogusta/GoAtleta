@@ -142,7 +142,8 @@ export const ensureUnit = async (
   if (!name) return null;
   const units = cachedUnits ?? (await safeGetUnits(identity));
   const targetKey = normalizeUnitKey(name);
-  const existing = units.find((unit) => normalizeUnitKey(unit.name) === targetKey);
+  const existing = units.find((unit) => normalizeUnitKey(unit.name) === targetKey)
+    ?? units.find((unit) => normalizeUnitKey(canonicalizeUnitLabel(unit.name)) === targetKey);
   if (existing) {
     if (existing.name !== name && createIfMissing) {
       try {
@@ -189,9 +190,9 @@ export async function seedIfEmpty() {
     const classes: ClassRow[] = [
       { id: "c_re_f_8_11", name: "Feminino (8-11)", unit: "Rede Esperana", modality: "voleibol", ageband: "08-11", gender: "feminino", starttime: "14:00", end_time: computeEndTime("14:00", 60), duration: 60, days: [2, 4], daysperweek: 2, goal: "Fundamentos + jogo reduzido", equipment: "quadra", level: 1, mv_level: "MV1", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
       { id: "c_re_m_8_11", name: "Masculino (8-11)", unit: "Rede Esperana", modality: "voleibol", ageband: "08-11", gender: "masculino", starttime: "15:30", end_time: computeEndTime("15:30", 60), duration: 60, days: [2, 4], daysperweek: 2, goal: "Fundamentos + jogo reduzido", equipment: "quadra", level: 1, mv_level: "MV1", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
-      { id: "c_rp_6_8", name: "6-8 anos", unit: "Rede Esportes Pinhais", modality: "voleibol", ageband: "06-08", gender: "misto", starttime: "09:00", end_time: computeEndTime("09:00", 60), duration: 60, days: [6], daysperweek: 1, goal: "Coordenação + bola + jogo", equipment: "quadra", level: 1, mv_level: "MV1", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
-      { id: "c_rp_9_11", name: "9-11 anos", unit: "Rede Esportes Pinhais", modality: "voleibol", ageband: "09-11", gender: "misto", starttime: "10:00", end_time: computeEndTime("10:00", 60), duration: 60, days: [6], daysperweek: 1, goal: "Fundamentos + continuidade", equipment: "quadra", level: 1, mv_level: "MV1", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
-      { id: "c_rp_12_14", name: "12-14 anos", unit: "Rede Esportes Pinhais", modality: "voleibol", ageband: "12-14", gender: "misto", starttime: "11:00", end_time: computeEndTime("11:00", 60), duration: 60, days: [6], daysperweek: 1, goal: "Fundamentos + jogo + ataque progressivo", equipment: "quadra", level: 2, mv_level: "MV2", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
+      { id: "c_rp_6_8", name: "6-8 anos", unit: "Pinhais", modality: "voleibol", ageband: "06-08", gender: "misto", starttime: "09:00", end_time: computeEndTime("09:00", 60), duration: 60, days: [6], daysperweek: 1, goal: "Coordenação + bola + jogo", equipment: "quadra", level: 1, mv_level: "MV1", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
+      { id: "c_rp_9_11", name: "9-11 anos", unit: "Pinhais", modality: "voleibol", ageband: "09-11", gender: "misto", starttime: "10:00", end_time: computeEndTime("10:00", 60), duration: 60, days: [6], daysperweek: 1, goal: "Fundamentos + continuidade", equipment: "quadra", level: 1, mv_level: "MV1", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
+      { id: "c_rp_12_14", name: "12-14 anos", unit: "Pinhais", modality: "voleibol", ageband: "12-14", gender: "misto", starttime: "11:00", end_time: computeEndTime("11:00", 60), duration: 60, days: [6], daysperweek: 1, goal: "Fundamentos + jogo + ataque progressivo", equipment: "quadra", level: 2, mv_level: "MV2", cycle_start_date: formatIsoDate(new Date()), cycle_length_weeks: 4, created_at: nowIso },
     ];
 
     if (activeOrganizationId) {
@@ -310,7 +311,7 @@ export async function getClasses(options: { organizationId?: string | null } = {
       assertContext();
       const cached = await readCache<ClassGroup[]>(buildClassesCacheKey(activeOrganizationId ?? null));
       assertContext();
-      return (cached ?? []).map(cls => ({ ...cls, pedagogicalProfileUnavailable: true }));
+      return (cached ?? []).map(cls => ({ ...cls, unit: canonicalizeUnitLabel(cls.unit), pedagogicalProfileUnavailable: true }));
     }
     throw error;
   }

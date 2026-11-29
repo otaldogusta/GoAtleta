@@ -59,7 +59,7 @@ export const StudentDocumentsFields = memo(function StudentDocumentsFields({
             keyboardType="numeric"
             style={[
               inputStyle,
-              { paddingRight: 36 },
+              showRevealCpfButton && onRevealCpf ? { paddingRight: 36 } : null,
               errors?.cpf
                 ? {
                     borderColor: colors.dangerText,
@@ -67,24 +67,26 @@ export const StudentDocumentsFields = memo(function StudentDocumentsFields({
                 : null,
             ]}
           />
-          <Pressable
+          {showRevealCpfButton && onRevealCpf ? <Pressable
             onPress={onRevealCpf}
-            disabled={!showRevealCpfButton || !onRevealCpf || revealCpfBusy}
+            disabled={revealCpfBusy}
+            suppressWebHoverFeedback
+            disableWebPressScale
             style={{
               position: "absolute",
               right: 10,
               top: 0,
               bottom: 0,
               justifyContent: "center",
-              opacity: !showRevealCpfButton || !onRevealCpf ? 0 : revealCpfBusy ? 0.7 : 1,
+              opacity: revealCpfBusy ? 0.7 : 1,
             }}
           >
-            {revealCpfBusy ? (
+            {(state) => revealCpfBusy ? (
               <ActivityIndicator size="small" color={colors.muted} />
             ) : (
-              <GoAtletaIcon name={isCpfVisible ? "eyeOff" : "view"} size={18} color={colors.muted} />
+              <GoAtletaIcon name={isCpfVisible ? "eyeOff" : "view"} size={18} color={"hovered" in state && state.hovered ? colors.text : colors.muted} />
             )}
-          </Pressable>
+          </Pressable> : null}
         </View>
         {errors?.cpf ? <Text style={{ color: colors.dangerText, fontSize: 11 }}>{errors.cpf}</Text> : null}
       </View>

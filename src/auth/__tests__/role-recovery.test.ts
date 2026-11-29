@@ -78,3 +78,10 @@ test("does not retry arbitrary programming errors", () => {
   expect(isTransientRoleError(new TypeError("Failed to fetch"))).toBe(true);
   expect(isTransientRoleError(Object.assign(new Error("timeout"), {status:408}))).toBe(true);
 });
+
+test("recognizes the Expo native transport exception while preserving an HTTP denial", () => {
+  const transportError = new Error("fetch failed: unexpected end of stream");
+  expect(isTransientRoleError(transportError)).toBe(true);
+  expect(isTransientRoleError(Object.assign(transportError, { status: 403 }))).toBe(false);
+  expect(isTransientRoleError(new Error("could not decode the profile"))).toBe(false);
+});

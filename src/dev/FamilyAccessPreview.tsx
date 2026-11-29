@@ -72,6 +72,7 @@ export function FamilyAccessPreview() {
             <Text style={{ color: colors.text }}>{child}</Text>
             <Text style={{ color: colors.muted }}>Instituto Exemplo · Responsável</Text>
             <GuardianAthleteInviteView state={{ email, url, busy: false, error: "", copied: false, changeEmail: setEmail,
+              prepareReplacement: () => { setUrl(""); setError(""); },
               create: async () => { setUrl("fixture-only"); }, copy: async () => { setError("Prévia: nenhum convite real foi copiado."); } }} />
           </> : step === "Atleta" ? <>
             <FamilyInviteIdentitySummary organizationName="Instituto Exemplo" studentName="Lucas Ribeiro" relationship="Atleta" />

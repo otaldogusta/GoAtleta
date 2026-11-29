@@ -15,7 +15,11 @@ import { useAuth } from "../auth/auth";
 import { hasVerifiedEmailAccess } from "../auth/email-verification-state";
 import { assertSessionIdentity, forceRefreshAccessToken, getSessionIdentity, isSessionIdentityCurrent } from "../auth/session";
 import { smartSync } from "../core/smart-sync";
-import { ACTIVE_ORG_STORAGE_KEY, clearLocalReadCaches } from "../db/client";
+import { isTransientRoleError } from "../auth/use-role-recovery";
+import type { OrganizationProfile } from "../db/organization-profile";
+import type { OrganizationUnitProfileFields, OrganizationUnitProfileSaveOptions } from "../db/organization-unit-profile";
+import { forgetAttendanceResumeTarget } from "../db/attendance-resume";
+import { ACTIVE_ORG_STORAGE_KEY, clearLocalReadCaches, getActiveOrganizationId, getReadCacheGeneration, supabasePatch } from "../db/client";
 import {
     getDevProfilePreview,
     setDevProfilePreview as persistDevProfilePreview,
@@ -147,6 +151,11 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
   const hasAuthorizedSession = hasVerifiedEmailAccess(session?.user);
   const canPreview = canUseProfilePreview(session?.user?.email);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [membershipsOwnerId, setMembershipsOwnerId] = useState<string | null>(null);
+  const [attendanceMembership, setAttendanceMembership] = useState<{
+    userId: string; result: "unavailable" | "authorized" | "denied";
+  } | null>(null);
+  const [attendanceDeniedScope, setAttendanceDeniedScope] = useState("");
   const [activeOrganizationId, setActiveOrgId] = useState<string | null>(null);
   useMemberPresenceHeartbeat(hasAuthorizedSession ? activeOrganizationId : null, session?.user?.id);
   const [isLoading, setIsLoading] = useState(true);
@@ -158,6 +167,8 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
   const [resolvedPermissionsRequestKey, setResolvedPermissionsRequestKey] = useState("");
   const hasLoadedOrganizationsRef = useRef(false);
   const fetchControllerRef = useRef<AbortController | null>(null);
+  const namesConfirmedDuringFetch = useRef(new Map<string, string>());
+  const renameInFlight = useRef(false);
   const permissionsInFlightRef = useRef<Promise<void> | null>(null);
   const permissionsRequestKeyRef = useRef("");
   const lastFetchTokenRef = useRef("");
@@ -234,6 +245,12 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
           mapped[row.permissionKey] = row.isAllowed;
         });
         setMemberPermissions(mapped);
+        const member = organizations.find(org => org.id === organizationId);
+        if (Platform.OS === "android" && member) {
+          const denied = member.role_level < 50 && mapped.classes !== true;
+          setAttendanceDeniedScope(denied ? requestKey : "");
+          if (denied) await forgetAttendanceResumeTarget(userId, organizationId);
+        }
       } catch (err) {
         if (permissionsRequestKeyRef.current !== requestKey) return;
         if (isExpectedSessionConnectivityError(err)) {
@@ -255,7 +272,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
 
     permissionsInFlightRef.current = requestPromise;
     await requestPromise;
-  }, [activeOrganizationId, hasAuthorizedSession, session]);
+  }, [activeOrganizationId, hasAuthorizedSession, organizations, session]);
 
   useEffect(() => {
     if (!hasAuthorizedSession || !session || !activeOrganizationId) {
@@ -334,6 +351,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
 
     const controller = new AbortController();
     fetchControllerRef.current = controller;
+    namesConfirmedDuringFetch.current.clear();
 
     try {
       const fetchOrganizationsWithToken = async (token: string) =>
@@ -358,6 +376,9 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
         assertSessionIdentity(identity);
         const reason = details?.trim() || `status ${res.status}`;
         if (isMissingOrganizationsRpc(res.status, reason)) {
+          setAttendanceMembership({ userId: identity.userId, result: "denied" });
+          if (Platform.OS === "android") await forgetAttendanceResumeTarget(identity.userId);
+          assertSessionIdentity(identity);
           await AsyncStorage.removeItem(ACTIVE_ORG_STORAGE_KEY);
           assertSessionIdentity(identity);
           setOrganizations([]);
@@ -366,14 +387,21 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
           lastFetchErrorAtRef.current = 0;
           return;
         }
-        throw new Error(`Failed to fetch organizations: ${reason}`);
+        throw Object.assign(new Error(`Failed to fetch organizations: ${reason}`), { status: res.status });
       }
 
       const data = (await res.json()) as Organization[];
       assertSessionIdentity(identity);
-      setOrganizations(data);
+      setMembershipsOwnerId(identity.userId);
+      setOrganizations(data.map((org) => {
+        const name = namesConfirmedDuringFetch.current.get(org.id);
+        return name ? { ...org, name } : org;
+      }));
 
       if (data.length === 0) {
+        setAttendanceMembership({ userId: identity.userId, result: "denied" });
+        if (Platform.OS === "android") await forgetAttendanceResumeTarget(identity.userId);
+        assertSessionIdentity(identity);
         await AsyncStorage.removeItem(ACTIVE_ORG_STORAGE_KEY);
         assertSessionIdentity(identity);
         setActiveOrgId(null);
@@ -385,6 +413,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
         await AsyncStorage.setItem(ACTIVE_ORG_STORAGE_KEY, selected);
         assertSessionIdentity(identity);
         setActiveOrgId(selected);
+        setAttendanceMembership({ userId: identity.userId, result: "authorized" });
       }
       hasLoadedOrganizationsRef.current = true;
       lastFetchErrorAtRef.current = 0;
@@ -393,6 +422,15 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
       if (!isSessionIdentityCurrent(identity)) return;
       if (isRequestCancellationError(err)) {
         return;
+      }
+      const transient = err instanceof Error && isTransientRoleError(err) &&
+        (err as Error & { status?: number }).status !== 429;
+      setAttendanceMembership({ userId: identity.userId, result: transient ? "unavailable" : "denied" });
+      if (Platform.OS === "android" && !transient) {
+        if ((err as { status?: number })?.status === 401 || (err as { status?: number })?.status === 403) {
+          await forgetAttendanceResumeTarget(identity.userId);
+        }
+        if (!isSessionIdentityCurrent(identity)) return;
       }
       if (isExpectedSessionConnectivityError(err)) {
         logExpectedProviderWarning("organizacoes", err);
@@ -432,6 +470,83 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
     setActiveOrgId(orgId);
     smartSync.resumeSync();
   }, [activeOrganizationId]);
+
+  const currentMembership = organizations.find((org) => org.id === activeOrganizationId);
+  const canRenameActiveOrganization = Boolean(hasAuthorizedSession && membershipsOwnerId === session?.user.id &&
+    currentMembership && currentMembership.role_level >= 50);
+  const updateOrganization = useCallback(async <T extends { name: string },>(
+    organizationId: string, persist: (identity: ReturnType<typeof getSessionIdentity>) => Promise<T>,
+  ) => {
+    if (!canRenameActiveOrganization || !currentMembership || currentMembership.id !== organizationId) {
+      throw new Error("Apenas a coordenação da instituição ativa pode alterar o nome.");
+    }
+    if (renameInFlight.current) throw new Error("Aguarde a alteração em andamento.");
+    const identity = getSessionIdentity();
+    const generation = getReadCacheGeneration();
+    const assertCurrent = () => {
+      assertSessionIdentity(identity);
+      if (!identity.userId || identity.userId !== session?.user.id ||
+          organizationsUserIdRef.current !== identity.userId || generation !== getReadCacheGeneration()) {
+        throw new Error("A instituição ou conta ativa mudou. Abra a ficha novamente.");
+      }
+    };
+    assertCurrent();
+    renameInFlight.current = true;
+    try {
+      if (await getActiveOrganizationId() !== organizationId) {
+        throw new Error("A instituição ativa mudou. Abra a ficha novamente.");
+      }
+      assertCurrent();
+      const confirmed = await persist(identity);
+      assertCurrent();
+      const name = confirmed.name;
+      if (fetchControllerRef.current) namesConfirmedDuringFetch.current.set(organizationId, name);
+      setOrganizations((current) => current.map((org) => org.id === organizationId ? { ...org, name } : org));
+      return confirmed;
+    } finally {
+      renameInFlight.current = false;
+    }
+  }, [canRenameActiveOrganization, currentMembership, session?.user.id]);
+
+  const renameOrganization = useCallback(async (organizationId: string, input: string) => {
+    const name = input.trim();
+    if (!name) throw new Error("Informe o nome da instituição.");
+    const confirmed = await updateOrganization(organizationId, async identity => {
+      const rows = await supabasePatch<{ id: string; name: string }[]>(
+        `/organizations?id=eq.${encodeURIComponent(organizationId)}&name=eq.${encodeURIComponent(currentMembership?.name ?? "")}&select=id,name`,
+        { name },
+        { Prefer: "return=representation" },
+        identity,
+      );
+      if (rows.length !== 1 || rows[0].id !== organizationId || rows[0].name !== name) {
+        throw new Error("O servidor não confirmou o novo nome. Atualize a página e tente novamente.");
+      }
+      return rows[0];
+    });
+    return confirmed.name;
+  }, [currentMembership, updateOrganization]);
+
+  const updateOrganizationProfile = useCallback((organizationId: string, profile: OrganizationProfile, expected: OrganizationProfile) =>
+    updateOrganization(organizationId, async identity => {
+      // Load the profile repository only when a coordinator saves this form.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { saveOrganizationProfile } = require("../db/organization-profile") as typeof import("../db/organization-profile");
+      assertSessionIdentity(identity);
+      return saveOrganizationProfile(organizationId, profile, expected);
+    }), [updateOrganization]);
+
+  const updateOrganizationUnitProfile = useCallback((
+    organizationId: string, unitName: string,
+    profile: OrganizationUnitProfileFields,
+    revision: number | null,
+    options: OrganizationUnitProfileSaveOptions & { organizationName: string },
+  ) => updateOrganization(organizationId, async identity => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { saveOrganizationUnitProfile } = require("../db/organization-unit-profile") as typeof import("../db/organization-unit-profile");
+    assertSessionIdentity(identity);
+    const saved = await saveOrganizationUnitProfile(organizationId, unitName, profile, revision, options);
+    return { name: options.organizationName.trim(), saved };
+  }).then(result => result.saved), [updateOrganization]);
 
   const createOrganization = useCallback(async (name: string): Promise<string> => {
       if (!hasAuthorizedSession || !session?.access_token) throw new Error("Not authenticated");
@@ -494,21 +609,34 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
   }, [organizations, activeOrganizationId, devProfilePreview, canPreview]);
 
   const value = useMemo(
+    // The memo exposes these callbacks. Their refs are accessed when invoked by consumers.
+    /* eslint-disable react-hooks/refs */
     () => ({
       organizations,
       activeOrganizationId,
       activeOrganization,
+      attendanceRecoveryMembership: attendanceMembership?.userId === session?.user.id ? attendanceMembership?.result : undefined,
+      attendancePermissionDenied: Boolean(currentPermissionsRequestKey && attendanceDeniedScope === currentPermissionsRequestKey),
       isLoading,
       setActiveOrganizationId,
       fetchOrganizations,
       createOrganization,
+      canRenameActiveOrganization,
+      renameOrganization,
+      updateOrganizationProfile,
+      updateOrganizationUnitProfile,
       devProfilePreview,
       setDevProfilePreview,
       memberPermissions,
       permissionsLoading,
       refreshMemberPermissions,
     }),
+    /* eslint-enable react-hooks/refs */
     [
+      attendanceMembership,
+      attendanceDeniedScope,
+      currentPermissionsRequestKey,
+      session?.user.id,
       organizations,
       activeOrganizationId,
       activeOrganization,
@@ -516,6 +644,10 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
       setActiveOrganizationId,
       fetchOrganizations,
       createOrganization,
+      canRenameActiveOrganization,
+      renameOrganization,
+      updateOrganizationProfile,
+      updateOrganizationUnitProfile,
       devProfilePreview,
       setDevProfilePreview,
       memberPermissions,

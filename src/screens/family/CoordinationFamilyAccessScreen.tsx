@@ -67,7 +67,7 @@ const permissionOptions: {
   { key: "canPay", label: "Pagar" },
 ];
 
-const upcomingPermissionLabels = ["Saúde", "Consentimentos"] as const;
+const upcomingPermissionLabels = ["Consentimentos"] as const;
 
 const todayDate = () => {
   const now = new Date();

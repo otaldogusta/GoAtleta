@@ -1,0 +1,767 @@
+{
+  "format": "goatleta-court",
+  "version": 1,
+  "payload": {
+    "version": 1,
+    "sport": "volleyball_indoor",
+    "court": {
+      "orientation": "vertical",
+      "showZones": false,
+      "layoutMode": "official_volleyball_zones",
+      "labelMode": "official_zones",
+      "courtView": "full_court",
+      "renderStyle": "coach_board"
+    },
+    "actors": [
+      {
+        "id": "height-player",
+        "label": "A",
+        "color": "#19c87b",
+        "role": "outside",
+        "initialPosition": {
+          "x": 0.25,
+          "y": 0.65
+        }
+      },
+      {
+        "id": "circle-player",
+        "label": "B",
+        "color": "#3b82f6",
+        "role": "outside",
+        "initialPosition": {
+          "x": 0.52,
+          "y": 0.2
+        }
+      },
+      {
+        "id": "board_mwe81mmb_i7sa8kdc",
+        "label": "",
+        "color": "#19c87b",
+        "role": "athlete",
+        "initialPosition": {
+          "x": 0.6627463033138352,
+          "y": 0.5502437501398643
+        }
+      },
+      {
+        "id": "board_mwe820yh_46d2dj66",
+        "label": "",
+        "color": "#19c87b",
+        "role": "athlete",
+        "initialPosition": {
+          "x": 0.747331478024773,
+          "y": 0.5467672618423973
+        }
+      },
+      {
+        "id": "board_mwe82nib_o7hqgvly",
+        "label": "A",
+        "color": "#19c87b",
+        "role": "outside",
+        "initialPosition": {
+          "x": 0.32541886012373233,
+          "y": 0.8185368505855657
+        }
+      },
+      {
+        "id": "board_mwe82zw1_2hmbi70q",
+        "label": "A",
+        "color": "#19c87b",
+        "role": "outside",
+        "initialPosition": {
+          "x": 0.5138340655518202,
+          "y": 0.8527562221947568
+        }
+      },
+      {
+        "id": "board_mwe838z8_9ng7sqxw",
+        "label": "A",
+        "color": "#19c87b",
+        "role": "outside",
+        "initialPosition": {
+          "x": 0.5155272803600773,
+          "y": 0.847747126780004
+        }
+      },
+      {
+        "id": "defense-circle-player",
+        "label": "B",
+        "color": "#3b82f6",
+        "role": "outside",
+        "initialPosition": {
+          "x": 0.52,
+          "y": 0.2
+        }
+      },
+      {
+        "id": "simulation_mwea0yfj_fcap6o4k",
+        "label": "Bloq",
+        "color": "#e8757c",
+        "role": "athlete",
+        "initialPosition": {
+          "x": 0.19777777777777783,
+          "y": 0.4861111111111111
+        }
+      },
+      {
+        "id": "simulation_mwea0yfj_x55u1jq5",
+        "label": "Bloq",
+        "color": "#e8757c",
+        "role": "athlete",
+        "initialPosition": {
+          "x": 0.3011111111111111,
+          "y": 0.4861111111111111
+        }
+      }
+    ],
+    "markers": [],
+    "layers": [
+      {
+        "id": "zones",
+        "label": "Zonas",
+        "kind": "zones",
+        "visibleByDefault": true
+      },
+      {
+        "id": "actors",
+        "label": "Atletas",
+        "kind": "actors",
+        "visibleByDefault": true
+      },
+      {
+        "id": "markers",
+        "label": "Materiais",
+        "kind": "markers",
+        "visibleByDefault": true
+      },
+      {
+        "id": "arrows",
+        "label": "Setas",
+        "kind": "arrows",
+        "visibleByDefault": true
+      },
+      {
+        "id": "trajectories",
+        "label": "Trajetórias",
+        "kind": "trajectories",
+        "visibleByDefault": true
+      },
+      {
+        "id": "highlights",
+        "label": "Destaques",
+        "kind": "highlights",
+        "visibleByDefault": true
+      }
+    ],
+    "timeline": {
+      "steps": [
+        {
+          "id": "board_mwe7ojrp_dgwk21ru",
+          "label": "Posição inicial",
+          "note": "",
+          "durationMs": 4400,
+          "actorPositions": {
+            "height-player": {
+              "x": 0.6666666666666666,
+              "y": 0.5444444444444444
+            },
+            "circle-player": {
+              "x": 0.9627325216959379,
+              "y": 0.435773218862502
+            },
+            "board_mwe81mmb_i7sa8kdc": {
+              "x": 0.9030737799733927,
+              "y": 0.5513193038601435
+            },
+            "board_mwe820yh_46d2dj66": {
+              "x": 0.4111111111111111,
+              "y": 0.8527777777777777
+            },
+            "board_mwe82nib_o7hqgvly": {
+              "x": 0.16666666666666669,
+              "y": 0.6666666666666666
+            },
+            "board_mwe82zw1_2hmbi70q": {
+              "x": 0.9733832125476085,
+              "y": 0.8260512342917896
+            },
+            "board_mwe838z8_9ng7sqxw": {
+              "x": 0.17373080139543162,
+              "y": 0.7884892166528749
+            },
+            "defense-circle-player": {
+              "x": 0.09444444444444444,
+              "y": 0.4861111111111111
+            },
+            "simulation_mwea0yfj_fcap6o4k": {
+              "x": 0.19777777777777783,
+              "y": 0.4861111111111111
+            },
+            "simulation_mwea0yfj_x55u1jq5": {
+              "x": 0.3011111111111111,
+              "y": 0.4861111111111111
+            }
+          },
+          "visibleActorIds": [
+            "height-player",
+            "board_mwe820yh_46d2dj66",
+            "board_mwe82nib_o7hqgvly",
+            "defense-circle-player"
+          ],
+          "actorElevations": {
+            "circle-player": 1.006326834602263
+          },
+          "baselineActorPositions": {
+            "height-player": {
+              "x": 0.6666666666666666,
+              "y": 0.5444444444444444
+            },
+            "circle-player": {
+              "x": 0.9627325216959379,
+              "y": 0.435773218862502
+            },
+            "board_mwe81mmb_i7sa8kdc": {
+              "x": 0.9030737799733927,
+              "y": 0.5513193038601435
+            },
+            "board_mwe820yh_46d2dj66": {
+              "x": 0.4111111111111111,
+              "y": 0.8527777777777777
+            },
+            "board_mwe82nib_o7hqgvly": {
+              "x": 0.16666666666666669,
+              "y": 0.6666666666666666
+            },
+            "board_mwe82zw1_2hmbi70q": {
+              "x": 0.9733832125476085,
+              "y": 0.8260512342917896
+            },
+            "board_mwe838z8_9ng7sqxw": {
+              "x": 0.17373080139543162,
+              "y": 0.7884892166528749
+            },
+            "defense-circle-player": {
+              "x": 0.09444444444444444,
+              "y": 0.4861111111111111
+            },
+            "simulation_mwea0yfj_fcap6o4k": {
+              "x": 0.19777777777777783,
+              "y": 0.4861111111111111
+            },
+            "simulation_mwea0yfj_x55u1jq5": {
+              "x": 0.3011111111111111,
+              "y": 0.4861111111111111
+            }
+          },
+          "trajectories": [],
+          "simulation": {
+            "version": 1,
+            "mode": "attack",
+            "system": "5-1",
+            "rotation": 0,
+            "serve": "Float",
+            "seam": "Left",
+            "preset": "4",
+            "format": "Indoor",
+            "layers": {
+              "attack": true,
+              "pass": true,
+              "block": true
+            },
+            "blockers": 1,
+            "landingOverride": null,
+            "attackSettings": {
+              "targetOverride": null,
+              "hitOverride": null,
+              "setHeight": null,
+              "attackArc": null,
+              "passHeight": 2.1,
+              "blockAngle": 0,
+              "blockAngles": {},
+              "manualBlockers": []
+            },
+            "actorIds": [
+              "height-player",
+              "defense-circle-player",
+              "simulation_mwea0yfj_fcap6o4k",
+              "board_mwe82nib_o7hqgvly",
+              "board_mwe820yh_46d2dj66",
+              "simulation_mwea0yfj_x55u1jq5",
+              "circle-player"
+            ],
+            "teamActorIds": [
+              "height-player",
+              "circle-player",
+              "board_mwe81mmb_i7sa8kdc",
+              "board_mwe82nib_o7hqgvly",
+              "board_mwe820yh_46d2dj66",
+              "board_mwe82zw1_2hmbi70q"
+            ],
+            "ballId": "anchor-ball"
+          }
+        },
+        {
+          "id": "defense-zone4",
+          "label": "Defesa · Ataque da 4",
+          "note": "Organização até o contato. As trajetórias mostram alternativas de ataque.",
+          "durationMs": 2600,
+          "actorPositions": {
+            "height-player": {
+              "x": 0.45021318980065,
+              "y": 0.6428772267877533
+            },
+            "board_mwe81mmb_i7sa8kdc": {
+              "x": 0.9030737799733927,
+              "y": 0.5513193038601435
+            },
+            "board_mwe820yh_46d2dj66": {
+              "x": 0.8090148496426253,
+              "y": 0.5507544323011282
+            },
+            "board_mwe82nib_o7hqgvly": {
+              "x": 0.07353581311638646,
+              "y": 0.7039602404746408
+            },
+            "board_mwe82zw1_2hmbi70q": {
+              "x": 0.9733832125476085,
+              "y": 0.8260512342917896
+            },
+            "board_mwe838z8_9ng7sqxw": {
+              "x": 0.2947221656019014,
+              "y": 0.8408940324700445
+            },
+            "defense-circle-player": {
+              "x": 0.9627325216959379,
+              "y": 0.435773218862502
+            }
+          },
+          "visibleActorIds": [
+            "height-player",
+            "board_mwe81mmb_i7sa8kdc",
+            "board_mwe820yh_46d2dj66",
+            "board_mwe82nib_o7hqgvly",
+            "board_mwe82zw1_2hmbi70q",
+            "board_mwe838z8_9ng7sqxw",
+            "defense-circle-player"
+          ],
+          "actorElevations": {
+            "defense-circle-player": 1.006326834602263
+          },
+          "actorActions": {
+            "height-player": "defend",
+            "board_mwe81mmb_i7sa8kdc": "block",
+            "board_mwe820yh_46d2dj66": "block",
+            "board_mwe82nib_o7hqgvly": "defend",
+            "board_mwe82zw1_2hmbi70q": "defend",
+            "board_mwe838z8_9ng7sqxw": "defend",
+            "defense-circle-player": "attack"
+          },
+          "baselineActorPositions": {
+            "height-player": {
+              "x": 0.45021318980065,
+              "y": 0.6428772267877533
+            },
+            "board_mwe81mmb_i7sa8kdc": {
+              "x": 0.9030737799733927,
+              "y": 0.5513193038601435
+            },
+            "board_mwe820yh_46d2dj66": {
+              "x": 0.8090148496426253,
+              "y": 0.5507544323011282
+            },
+            "board_mwe82nib_o7hqgvly": {
+              "x": 0.07353581311638646,
+              "y": 0.7039602404746408
+            },
+            "board_mwe82zw1_2hmbi70q": {
+              "x": 0.9733832125476085,
+              "y": 0.8260512342917896
+            },
+            "board_mwe838z8_9ng7sqxw": {
+              "x": 0.2947221656019014,
+              "y": 0.8408940324700445
+            },
+            "defense-circle-player": {
+              "x": 0.9627325216959379,
+              "y": 0.435773218862502
+            }
+          },
+          "phase": "defense_shape",
+          "trajectories": [],
+          "simulation": {
+            "version": 1,
+            "mode": "defense",
+            "system": "5-1",
+            "rotation": 0,
+            "serve": "Float",
+            "seam": "Left",
+            "preset": "4",
+            "format": "Indoor",
+            "layers": {
+              "attack": false,
+              "pass": false,
+              "block": false
+            },
+            "blockers": 2,
+            "landingOverride": null,
+            "attackSettings": {
+              "targetOverride": null,
+              "hitOverride": null,
+              "setHeight": null,
+              "attackArc": null,
+              "passHeight": 2.1,
+              "blockAngle": 0,
+              "blockAngles": {},
+              "manualBlockers": []
+            },
+            "defenseSettings": {
+              "startPositions": {
+                "height-player": {
+                  "x": 0.17,
+                  "y": 0.8
+                },
+                "board_mwe81mmb_i7sa8kdc": {
+                  "x": 0.83,
+                  "y": 0.55
+                },
+                "board_mwe820yh_46d2dj66": {
+                  "x": 0.5,
+                  "y": 0.55
+                },
+                "board_mwe82nib_o7hqgvly": {
+                  "x": 0.17,
+                  "y": 0.55
+                },
+                "board_mwe82zw1_2hmbi70q": {
+                  "x": 0.83,
+                  "y": 0.8
+                },
+                "board_mwe838z8_9ng7sqxw": {
+                  "x": 0.5,
+                  "y": 0.86
+                },
+                "defense-circle-player": {
+                  "x": 0.88,
+                  "y": 0.3
+                }
+              }
+            },
+            "actorIds": [
+              "height-player",
+              "board_mwe81mmb_i7sa8kdc",
+              "board_mwe820yh_46d2dj66",
+              "board_mwe82nib_o7hqgvly",
+              "board_mwe82zw1_2hmbi70q",
+              "board_mwe838z8_9ng7sqxw",
+              "defense-circle-player"
+            ],
+            "teamActorIds": [
+              "height-player",
+              "board_mwe81mmb_i7sa8kdc",
+              "board_mwe820yh_46d2dj66",
+              "board_mwe82nib_o7hqgvly",
+              "board_mwe82zw1_2hmbi70q",
+              "board_mwe838z8_9ng7sqxw"
+            ],
+            "ballId": "anchor-ball"
+          }
+        }
+      ]
+    },
+    "editor": {
+      "version": 1,
+      "coordinates": "regulation",
+      "title": "Materiais e luz · ensaio fictício",
+      "folder": "",
+      "tags": "",
+      "favorite": false,
+      "actorMeta": {
+        "height-player": {
+          "team": "A",
+          "locked": false
+        },
+        "circle-player": {
+          "team": "A",
+          "locked": false
+        },
+        "board_mwe81mmb_i7sa8kdc": {
+          "team": "A",
+          "locked": false
+        },
+        "board_mwe820yh_46d2dj66": {
+          "team": "A",
+          "locked": false
+        },
+        "board_mwe82nib_o7hqgvly": {
+          "team": "A",
+          "locked": false
+        },
+        "board_mwe82zw1_2hmbi70q": {
+          "team": "A",
+          "locked": false
+        },
+        "board_mwe838z8_9ng7sqxw": {
+          "team": "A",
+          "locked": false
+        },
+        "defense-circle-player": {
+          "team": "B",
+          "locked": false,
+          "hidden": false
+        },
+        "simulation_mwea0yfj_fcap6o4k": {
+          "team": "B",
+          "locked": false
+        },
+        "simulation_mwea0yfj_x55u1jq5": {
+          "team": "B",
+          "locked": false
+        }
+      },
+      "hiddenLayers": [],
+      "drawings": {
+        "board_mwe7ojrp_dgwk21ru": [
+          {
+            "id": "anchor-ball",
+            "kind": "ball",
+            "points": [
+              {
+                "x": 0.3388888888888889,
+                "y": 0.7611111111111111
+              }
+            ],
+            "elevation": 3.03171030377172,
+            "text": "",
+            "color": "#ffdc53",
+            "dashed": false,
+            "size": 32,
+            "rotation": 0,
+            "locked": false
+          }
+        ],
+        "defense-zone4": [
+          {
+            "id": "anchor-arrow-a",
+            "kind": "curve",
+            "points": [
+              {
+                "x": 0.9583664605978616,
+                "y": 0.4653086325634806
+              },
+              {
+                "x": 0.5295220044112865,
+                "y": 0.5682361647926809
+              },
+              {
+                "x": 0.15584921060519963,
+                "y": 0.7055910795585123
+              }
+            ],
+            "curveMode": "through-point",
+            "startBallId": "anchor-ball",
+            "trajectoryHeights": {
+              "start": 3.1517103037717202,
+              "middle": 2.397408025257005,
+              "end": 0
+            },
+            "text": "",
+            "color": "#19c87b",
+            "dashed": true,
+            "size": 32,
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "anchor-arrow-b",
+            "kind": "curve",
+            "points": [
+              {
+                "x": 0.9583664605978616,
+                "y": 0.4653086325634806
+              },
+              {
+                "x": 0.9573625864835735,
+                "y": 0.7025114404340502
+              },
+              {
+                "x": 0.9642285770014172,
+                "y": 0.9190353397630051
+              }
+            ],
+            "curveMode": "through-point",
+            "startBallId": "anchor-ball",
+            "trajectoryHeights": {
+              "start": 3.1517103037717202,
+              "middle": 2.177477463795312,
+              "end": 0.0947764277706944
+            },
+            "text": "",
+            "color": "#ffdc53",
+            "dashed": true,
+            "size": 32,
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "anchor-curve",
+            "kind": "curve",
+            "points": [
+              {
+                "x": 0.9583664605978616,
+                "y": 0.4653086325634806
+              },
+              {
+                "x": 0.6837211316088625,
+                "y": 0.5790819502391473
+              },
+              {
+                "x": 0.2492572839714975,
+                "y": 0.8521711198452275
+              }
+            ],
+            "curveMode": "through-point",
+            "startBallId": "anchor-ball",
+            "trajectoryHeights": {
+              "start": 3.1517103037717202,
+              "middle": 3.7487523157602327,
+              "end": 0.7947476843520818
+            },
+            "text": "",
+            "color": "#fb7185",
+            "dashed": false,
+            "size": 32,
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "anchor-ball",
+            "kind": "ball",
+            "points": [
+              {
+                "x": 0.9583664605978616,
+                "y": 0.4653086325634806
+              }
+            ],
+            "elevation": 3.03171030377172,
+            "text": "",
+            "color": "#ffdc53",
+            "dashed": false,
+            "size": 32,
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "board_mwecn3c3_goz1ka3k",
+            "kind": "area",
+            "points": [
+              {
+                "x": 0.7987396920842208,
+                "y": 0.5000048825183138
+              },
+              {
+                "x": 0.9097133427853547,
+                "y": 0.5008270813153849
+              },
+              {
+                "x": 0.8946150592922364,
+                "y": 1.0028210524962413
+              },
+              {
+                "x": 0.17977923074105917,
+                "y": 0.9986404479665256
+              },
+              {
+                "x": 0.4928243471889229,
+                "y": 0.7470001680538499
+              }
+            ],
+            "text": "",
+            "color": "#f97316",
+            "dashed": true,
+            "size": 32,
+            "rotation": 0,
+            "locked": false
+          }
+        ]
+      },
+      "layerOrder": {
+        "board_mwe7ojrp_dgwk21ru": [
+          {
+            "kind": "drawing",
+            "id": "anchor-ball"
+          },
+          {
+            "kind": "actor",
+            "id": "height-player"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe820yh_46d2dj66"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe82nib_o7hqgvly"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe838z8_9ng7sqxw"
+          },
+          {
+            "kind": "actor",
+            "id": "defense-circle-player"
+          }
+        ],
+        "defense-zone4": [
+          {
+            "kind": "drawing",
+            "id": "anchor-arrow-a"
+          },
+          {
+            "kind": "drawing",
+            "id": "anchor-arrow-b"
+          },
+          {
+            "kind": "drawing",
+            "id": "anchor-curve"
+          },
+          {
+            "kind": "drawing",
+            "id": "anchor-ball"
+          },
+          {
+            "kind": "actor",
+            "id": "height-player"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe81mmb_i7sa8kdc"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe820yh_46d2dj66"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe82nib_o7hqgvly"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe82zw1_2hmbi70q"
+          },
+          {
+            "kind": "actor",
+            "id": "board_mwe838z8_9ng7sqxw"
+          },
+          {
+            "kind": "actor",
+            "id": "defense-circle-player"
+          },
+          {
+            "kind": "drawing",
+            "id": "board_mwecn3c3_goz1ka3k"
+          }
+        ]
+      }
+    }
+  }
+}

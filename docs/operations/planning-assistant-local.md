@@ -8,6 +8,8 @@ Atualização de publicação em 30/09/2026: após autorização do usuário, a 
 
 ## Chat flutuante unificado
 
+No chat geral, professores e coordenação podem consultar “Qual a trajetória de Ana Silva?”. A função consulta as matrículas pelo identificador da pessoa na organização e apresenta as turmas atuais e anteriores às quais o solicitante tem acesso. Quando a identificação é ambígua, a consulta pede o nome completo e a turma atual. Função assistant v98 publicada em 26/11/2026 com verificação de JWT. A conferência no chat autenticado de Turmas confirmou a distinção entre turma atual e anterior.
+
 O controlador de conversa agora vive em `src/assistant/UnifiedAssistantProvider.tsx`, dentro do Copilot global e acima da navegação, isolado por usuário/organização. O planejamento registra sua seleção/rascunho nesse controlador e hospeda o painel na tela ou no modal ativo. A conversa, o modelo escolhido, o texto e o pedido pendente sobrevivem ao fechamento e à navegação interna. Abertura/fechamento é lembrado na sessão por usuário/organização; a posição de leitura é compartilhada entre as superfícies. O botão do chat flutuante fica oculto quando o planejamento já hospeda o mesmo assistente.
 
 Nas outras telas o chatbot reserva 320 px a partir de 1200 px; no tablet abre à direita e no celular como sheet. Reutiliza os contextos operacionais já registrados por cada tela, sem inventar novos dados. O composer é compacto, com o seletor de modelo no cabeçalho.

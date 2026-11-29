@@ -68,3 +68,18 @@ it("preserves the email on failure and clears the error on typing", async () => 
   act(() => result.current.changeEmail("other@example.com"));
   expect(result.current.error).toBe("");
 });
+it("opens a new draft and sends a replacement only on submission", async () => {
+  create.mockResolvedValueOnce({ inviteUrl: "https://example.test/family-invite/old" })
+    .mockResolvedValueOnce({ inviteUrl: "https://example.test/family-invite/new" });
+  const { result } = renderHook(() => useGuardianAthleteInvite("org", "s"));
+  act(() => result.current.changeEmail("child@example.com"));
+  await act(async () => { await result.current.create(); });
+  act(() => result.current.prepareReplacement());
+  expect(result.current.url).toBe("");
+  expect(result.current.email).toBe("child@example.com");
+  expect(create).toHaveBeenCalledTimes(1);
+  act(() => result.current.changeEmail("other@example.com"));
+  await act(async () => { await result.current.create(); });
+  expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ invitedEmail: "other@example.com", studentId: "s" }));
+  expect(result.current.url).toBe("https://example.test/family-invite/new");
+});

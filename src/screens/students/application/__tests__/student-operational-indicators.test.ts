@@ -108,6 +108,26 @@ describe("student operational indicators", () => {
     ], now).lastPaidAt).toBeNull();
   });
 
+  it("shows which class needs follow-up and never merges absences across classes", () => {
+    const records = [
+      attendance("2026-09-02", "presente"),
+      attendance("2026-09-01", "faltou"),
+      { ...attendance("2026-09-01", "faltou"), classId: "class-2" },
+    ];
+    const names = new Map([["class-1", { name: "Manhã" }], ["class-2", { name: "Tarde" }]]);
+    expect(deriveStudentAttendanceIndicator(records, now, names)).toEqual({
+      label: "Acompanhar faltas", detail: "Tarde · 1 falta em 1 chamada", tone: "warning",
+    });
+  });
+
+  it("hides a former class alert after transfer, including when the new class has no attendance yet", () => {
+    const records = ["2026-09-01", "2026-09-02", "2026-09-03"].map(date => attendance(date, "faltou"));
+    expect(deriveStudentAttendanceIndicator(records, now, undefined, new Set(["new"])).label).toBe("Sem chamada");
+    expect(deriveStudentAttendanceIndicator(records, now, undefined, new Set()).label).toBe("Sem matrícula ativa");
+    records.push({ ...attendance("2026-09-03", "presente"), classId: "new" });
+    expect(deriveStudentAttendanceIndicator(records, now, undefined, new Set(["new"])).label).toBe("Com presença");
+  });
+
   it("raises a strong warning for three consecutive absences", () => {
     expect(
       deriveStudentAttendanceIndicator(
@@ -120,13 +140,13 @@ describe("student operational indicators", () => {
         now,
       ),
     ).toEqual({
-      label: "Atenção",
+      label: "Acompanhar faltas",
       detail: "3 faltas seguidas",
       tone: "danger",
     });
   });
 
-  it("warns about isolated recent absences and clears old alerts", () => {
+  it("reports confirmed presence when no recent absence streak needs follow-up", () => {
     expect(
       deriveStudentAttendanceIndicator(
         [
@@ -135,7 +155,7 @@ describe("student operational indicators", () => {
         ],
         now,
       ).label,
-    ).toBe("Acompanhar");
+    ).toBe("Com presença");
     expect(
       deriveStudentAttendanceIndicator(
         [
@@ -144,6 +164,6 @@ describe("student operational indicators", () => {
         ],
         now,
       ).label,
-    ).toBe("Sem alerta");
+    ).toBe("Com presença");
   });
 });

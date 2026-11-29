@@ -22,6 +22,7 @@ export default function FamilyTabsLayout() {
         <Tabs.Screen name="agenda" />
         <Tabs.Screen name="payments" />
         <Tabs.Screen name="profile" />
+        <Tabs.Screen name="athlete" options={{ href: null }} />
       </Tabs>
     </AppShell>
   );

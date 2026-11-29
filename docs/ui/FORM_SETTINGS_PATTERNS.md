@@ -18,6 +18,10 @@ Este documento define comportamento esperado, não certifica que toda a tela ou
 todo o app já o cumpre. Reutilizar componentes após verificar suas limitações.
 Não copiar o arquivo inteiro, estilos locais ou regras específicas do atleta.
 
+## Edição do aluno pelo elenco
+
+Na lista de alunos da turma, tocar no nome abre diretamente o mesmo perfil em leitura usado no diretório de Atletas. **Editar perfil** abre os campos para alteração. No perfil, cada aba apresenta os campos de um assunto. Trocar de aba preserva o rascunho. Os controles de salvar e sair da edição continuam acessíveis em todas as abas.
+
 ## Paridade visual entre campos
 
 Antes de implementar feedback, localizar o equivalente aprovado na própria tela,

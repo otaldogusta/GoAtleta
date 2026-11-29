@@ -1,4 +1,5 @@
 import type { ClassGroup, ClassPlan } from "../../../../core/models";
+import * as calendarEngine from "../../../../core/session-calendar-engine";
 import type { MonthPlanningSummary } from "../../../planning/application/month-planning-summary";
 import {
   buildMonthCyclePresentations,
@@ -49,6 +50,31 @@ const summary: MonthPlanningSummary = {
 };
 
 describe("unified planning view model", () => {
+  it("builds each weekly calendar once for a twelve-month presentation", () => {
+    const weeks = Array.from({ length: 52 }, (_, index) => {
+      const start = new Date(Date.UTC(2026, 0, 7 + index * 7)).toISOString().slice(0, 10);
+      return plan(index + 1, start, "Base", "PSE 4");
+    });
+    const months = Array.from({ length: 12 }, (_, index) => ({
+      ...summary, monthKey: `2026-${String(index + 1).padStart(2, "0")}`,
+    }));
+    const calendars = jest.spyOn(calendarEngine, "buildSessionCalendar");
+    try {
+      const result = buildMonthCyclePresentations({
+        summaries: months, classPlans: weeks, selectedClass,
+        calendarExceptions: [{
+          id: "holiday", organizationId: "org-1", classId: selectedClass.id,
+          kind: "no_training", date: "2026-05-01", reason: "Feriado", createdAt: "2026-01-01",
+        }],
+      });
+      // Week 17 runs from Wednesday April 29 through Tuesday May 5.
+      expect(result.get("2026-04")?.weekNumbers).toContain(17);
+      expect(result.get("2026-05")?.weekNumbers).toContain(17);
+      expect(calendars).toHaveBeenCalledTimes(weeks.length);
+    } finally {
+      calendars.mockRestore();
+    }
+  });
   it("uses the horizontal month context only when the container can hold it", () => {
     expect(resolveUnifiedPlanningContextLayout(679).horizontalContext).toBe(false);
     expect(resolveUnifiedPlanningContextLayout(680).horizontalContext).toBe(true);

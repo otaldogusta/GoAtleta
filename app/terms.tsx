@@ -8,6 +8,7 @@ export default function TermsScreen() {
   return (
     <LegalDocumentScreen
       title="Termos de Uso"
+      updatedOn="26 de novembro de 2026"
       summary="Estes termos definem as condições para usar o Go Atleta como atleta, responsável, professor ou administrador de uma organização."
       sections={[
         {
@@ -19,7 +20,12 @@ export default function TermsScreen() {
         {
           title: "Responsabilidade das organizações",
           paragraphs: [
+            "A busca de locais de unidades utiliza a Places API do Google Maps. Quando ela não está configurada, a ficha usa a Geoapify e dados do OpenStreetMap. Os termos do Google Maps se aplicam à busca e à abertura de locais nesse serviço.",
             "Cada organização é responsável por seus cadastros, convites, decisões esportivas, comunicações e permissões internas. O Go Atleta fornece ferramentas de apoio e não substitui avaliação profissional, médica, jurídica ou contábil.",
+          ],
+          links: [
+            { label: "Termos da Geoapify", href: "https://www.geoapify.com/terms-and-conditions/" },
+            { label: "Termos do Google Maps", href: "https://www.google.com/intl/pt-BR/help/terms_maps/" },
           ],
         },
         {

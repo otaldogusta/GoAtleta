@@ -1,4 +1,4 @@
-import { compactUiMetrics } from "../../src/theme/tokens";
+import { compactUiMetrics, spacing } from "../../src/theme/tokens";
 import { getSessionIdentity, isSessionIdentityCurrent } from "../../src/auth/session";
 import { getReadCacheGeneration } from "../../src/db/client";
 import { calendarReturnRoute } from "../../src/screens/calendar/application/calendar-return-route";
@@ -8,7 +8,7 @@ import { getFriendlyErrorMessage } from "../../src/ui/error-messages";
 import { trainingHistoryTitle } from "../../src/core/training-history-title";
 import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { navigateBackToCalendar, navigateToDetailRoute } from "../../src/navigation/primary-route-navigation";
-import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, ScrollView, TextInput, Vibration, View, useWindowDimensions } from "react-native";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,8 +34,8 @@ import { annualCycleOptions } from "../../src/core/periodization-basics";
 import { normalizeUnitKey } from "../../src/core/unit-key";
 import { smartSync } from "../../src/core/smart-sync";
 import { createTrainingPlanVersion } from "../../src/core/training-plan-factory";
-import { ROSTER_FUNDAMENTALS, buildRosterFundamentalsByDay, buildRosterMonthEntries, getBlockForToday, getSuggestedFundamentalsForClass, type RosterFundamental } from "../../src/core/periodization";
-import { deleteClassCascade, deleteTrainingPlan, deleteTrainingPlansByClassAndDate, getAttendanceByClass, getClassById, getClassCalendarExceptions, getClassPlansByClass, getClasses, getDailyLessonPlanByWeekAndDate, getLatestTrainingPlanByClass, loadEmbeddedAttendance, getSessionLogByDate, getSessionLogsByClass, getStudentsByClass, getTrainingPlans, saveTrainingPlan, updateClass, updateClassColor } from "../../src/db/seed";
+import { ROSTER_FUNDAMENTALS, buildRosterFundamentalsByDay, getBlockForToday, getSuggestedFundamentalsForClass, type RosterFundamental } from "../../src/core/periodization";
+import { deleteClassCascade, deleteTrainingPlan, deleteTrainingPlansByClassAndDate, getAttendanceByClass, getClassById, getClassCalendarExceptions, getClassPlansByClass, getClasses, getDailyLessonPlanByWeekAndDate, getLatestTrainingPlanByClass, loadEmbeddedAttendance, getSessionLogByDate, getSessionLogsByClass, getClassContactRoster, getStudentsByClass, getTrainingPlans, saveTrainingPlan, updateClass, updateClassColor } from "../../src/db/seed";
 import { navigateBackOrReplace } from "../../src/navigation/safe-router";
 import { useTrainerRouteScope } from "../../src/navigation/use-trainer-route-scope";
 import { logAction } from "../../src/observability/breadcrumbs";
@@ -48,6 +48,14 @@ import { getClassEditChangeSet } from "../../src/screens/classes/application/cla
 import { planClassStaffRoleTransition } from "../../src/screens/classes/application/class-staff-role-transition";
 import { getClassScheduleOverlapDays } from "../../src/screens/classes/application/class-schedule-conflicts";
 import { toLocalDateKey } from "../../src/screens/classes/application/class-session-coverage";
+import { getAttendanceExportRecords } from "../../src/db/students";
+import { rosterMonthBounds, rosterPdfAttendance, rosterPdfMonthEntries } from "../../src/screens/classes/application/class-roster-pdf-month";
+import { adjacentClassLesson, resolveAttendanceEntryDate } from "../../src/screens/classes/application/class-lesson-calendar";
+import { useClassLessonCalendar } from "../../src/screens/classes/use-class-lesson-calendar";
+import { ClassLessonDateNavigator } from "../../src/screens/classes/components/ClassLessonDateNavigator";
+import { nationalHoliday } from "../../src/core/holidays";
+import { HolidayMakeupSheet } from "../../src/screens/calendar/HolidayMakeupSheet";
+import { isHolidayLesson } from "../../src/screens/calendar/application/holiday-makeup";
 import { ClassContextStrip, ClassOperationsWorkspace, type ClassOperationalStatus, type ClassRecentTrainingSummary, type ClassWorkspaceSection } from "../../src/screens/classes/components/ClassOperationsWorkspace";
 import { useCopilotLesson } from "../../src/copilot/lesson-context";
 import { ClassAttendanceWorkspacePanel } from "../../src/screens/classes/components/ClassAttendanceWorkspacePanel";
@@ -66,7 +74,7 @@ import { ClassGenderBadge } from "../../src/ui/ClassGenderBadge";
 import { useConfirmDialog } from "../../src/ui/confirm-dialog";
 import { useConfirmUndo } from "../../src/ui/confirm-undo";
 import { ConfirmCloseOverlay } from "../../src/ui/ConfirmCloseOverlay";
-import { AnchoredDropdown } from "../../src/ui/AnchoredDropdown";
+import { UnderlineTabs } from "../../src/ui/UnderlineTabs";
 import { DatePickerModal } from "../../src/ui/DatePickerModal";
 import { ModalSheet } from "../../src/ui/ModalSheet";
 import { useSaveToast } from "../../src/ui/save-toast";
@@ -75,7 +83,8 @@ import { useCollapsibleAnimation } from "../../src/ui/use-collapsible";
 import { useModalCardStyle } from "../../src/ui/use-modal-card-style";
 import { useWhatsAppSettings } from "../../src/ui/whatsapp-settings-context";
 import { useOrganization } from "../../src/providers/organization-context";
-import { listClassStaffIdentitiesByClassIds, replaceClassStaffAssignments, type ClassStaffAssignment } from "../../src/api/class-responsibles";
+import { listClassHeadsByClassIds, listClassStaffIdentitiesByClassIds, replaceClassStaffAssignments, type ClassStaffAssignment } from "../../src/api/class-responsibles";
+import { resolveRosterProfessorNames } from "../../src/screens/classes/application/class-responsible-identity";
 import {
   applyClassStaffAssignmentsWithHistory,
   cancelClassStaffSubstitution,
@@ -93,7 +102,7 @@ import {
 import { listOrgStaffCandidates, mergeOrgStaffCandidates, type OrgMember } from "../../src/api/members";
 import { exportWorkbookXlsx, slugify } from "../../src/utils/export-xlsx";
 import { buildWaMeLink, getContactPhone, getDefaultMessage, openWhatsApp } from "../../src/utils/whatsapp";
-import { WHATSAPP_TEMPLATES, WhatsAppTemplateId, calculateAdjacentClassDate, calculateCurrentOrNextClassDate, calculateCurrentOrPreviousClassDate, calculateNextClassDate, formatNextClassDate, getSuggestedTemplate, renderTemplate } from "../../src/utils/whatsapp-templates";
+import { WHATSAPP_TEMPLATES, WhatsAppTemplateId, calculateCurrentOrNextClassDate, calculateNextClassDate, formatNextClassDate, getSuggestedTemplate, renderTemplate } from "../../src/utils/whatsapp-templates";
 import { buildAutoPlanForCycleDay } from "../../src/screens/session/application/build-auto-plan-for-cycle-day";
 import { buildClassRosterPdfFileName, resolveClassRosterExportStudents } from "../../src/screens/classes/application/attendance-export";
 import { convertPedagogicalPackageToTrainingPlan } from "../../src/screens/session/application/convert-pedagogical-package-to-training-plan";
@@ -139,6 +148,11 @@ const buildRosterExportOptions = (): RosterExportOptions => ({
   includeContact: false,
   includeFundamentals: false,
 });
+
+const ROSTER_EXPORT_TABS = [
+  { value: "lista", label: "Lista", id: "roster-export-tab-lista", panelId: "roster-export-panel-lista" },
+  { value: "configuracoes", label: "Configurações", id: "roster-export-tab-configuracoes", panelId: "roster-export-panel-configuracoes" },
+] as const;
 
 const ROSTER_COLUMN_OPTIONS = [
   {
@@ -244,8 +258,7 @@ export default function ClassDetails() {
     padding: 16,
     radius: 18,
   });
-  const rosterModalHeight = Platform.OS === "web" ? "82%" : "90%";
-  const rosterColumnsHeaderWidth = Math.min(260, Math.max(170, windowWidth * 0.34));
+
   const stackRosterExportActions = windowWidth < 620;
   const isCompactEditModal = windowWidth <= 760;
   const editModalCardStyle = useModalCardStyle({
@@ -304,17 +317,39 @@ export default function ClassDetails() {
   const [editingRosterFundamentalIndex, setEditingRosterFundamentalIndex] = useState<number | null>(null);
   const [editingRosterFundamentalValue, setEditingRosterFundamentalValue] = useState("");
   const [showRosterMonthPicker, setShowRosterMonthPicker] = useState(false);
-  const [showRosterExportModal, setShowRosterExportModal] = useState(false);
-  const [showRosterColumnsPicker, setShowRosterColumnsPicker] = useState(false);
-  const [rosterColumnsTriggerLayout, setRosterColumnsTriggerLayout] = useState<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  } | null>(null);
-  const rosterColumnsTriggerRef = useRef<View>(null);
+  const rosterRouteContext = useMemo(() => ({
+    key: detailDataScope, identity: getSessionIdentity(), cacheGeneration: getReadCacheGeneration(),
+  }), [detailDataScope]);
+  const currentRosterContext = useRef<typeof rosterRouteContext | null>(null);
+  const [openedRosterContext, setOpenedRosterContext] = useState<typeof rosterRouteContext | null>(null);
+  const showRosterExportModal = classRouteFocused && openedRosterContext === rosterRouteContext;
+  useLayoutEffect(() => {
+    currentRosterContext.current = classRouteFocused ? rosterRouteContext : null;
+    return () => { currentRosterContext.current = null; };
+  }, [rosterRouteContext, classRouteFocused]);
+  useEffect(() => {
+    if (!classRouteFocused || openedRosterContext !== rosterRouteContext) setOpenedRosterContext(null);
+  }, [classRouteFocused, openedRosterContext, rosterRouteContext]);
+  const isRosterExportCurrent = () => openedRosterContext === rosterRouteContext &&
+    currentRosterContext.current === rosterRouteContext && isSessionIdentityCurrent(rosterRouteContext.identity) &&
+    getReadCacheGeneration() === rosterRouteContext.cacheGeneration;
+  const [rosterExportTab, setRosterExportTab] = useState<"lista" | "configuracoes">("lista");
+  const [rosterPdfClassName, setRosterPdfClassName] = useState("");
+  const [rosterPdfUnitLabel, setRosterPdfUnitLabel] = useState("");
+  const [rosterPdfBusy, setRosterPdfBusy] = useState(false);
+  useEffect(() => {
+    setRosterFundamentalLabels([...ROSTER_FUNDAMENTALS]);
+    setRosterFundamentalOverrides({});
+    setEditingRosterFundamentalIndex(null);
+    setEditingRosterFundamentalValue("");
+    setShowRosterMonthPicker(false);
+    setRosterPlans([]);
+    setRosterPdfClassName("");
+    setRosterPdfUnitLabel("");
+  }, [detailDataScope]);
   const [cls, setCls] = useState<ClassGroup | null>(null);
   const [loadedDetailDataScope, setLoadedDetailDataScope] = useState<string | null>(null);
+  const [makeupSheetScope, setMakeupSheetScope] = useState<string | null>(null);
   useEffect(() => subscribeClassProfile(profile => {
     setCls(current => current?.id === profile.class_id && current.organizationId === profile.organization_id ? { ...current, pedagogicalProfile: profile } : current);
   }), []);
@@ -355,6 +390,7 @@ export default function ClassDetails() {
   const pendingAttendanceAction = useRef<(() => void) | null>(null);
   const allowAttendanceNavigation = useRef(false);
   const lessonOperationalLoadRequestId = useRef(0);
+  const [attendanceSaveRevision, setAttendanceSaveRevision] = useState(0);
   const recentTrainingLoadRequestId = useRef(0);
   const [lessonOperationalSnapshot, setLessonOperationalSnapshot] = useState<{
     dateKey: string;
@@ -713,13 +749,16 @@ export default function ClassDetails() {
     });
   }, [endTime, parseDurationFromTimeRange, startTime]);
 
+  const operationalClassId = cls?.id ?? String(id ?? "");
+  const operationalOrganizationId = activeOrganization?.id ?? null;
+  const lessonCalendar = useClassLessonCalendar(detailDataScope, operationalOrganizationId, operationalClassId,
+    classRouteFocused && Boolean(cls) && loadedDetailDataScope === detailDataScope);
   const rosterMonthKey = formatMonthKey(rosterMonthValue);
-  const rosterMonthEntries = useMemo(() => (cls ? buildRosterMonthEntries(rosterMonthKey, cls.daysOfWeek) : []), [cls, rosterMonthKey]);
+  const rosterMonthEntries = useMemo(() => cls ? rosterPdfMonthEntries(rosterMonthKey, cls.daysOfWeek, {
+    paused: lessonCalendar.paused, makeupDates: lessonCalendar.makeupDates,
+  }) : [], [cls, rosterMonthKey, lessonCalendar.paused, lessonCalendar.makeupDates]);
   const rosterPreviewDays = useMemo(() => rosterMonthEntries.map((entry) => entry.day), [rosterMonthEntries]);
-  const selectedRosterColumnsLabel =
-    ROSTER_COLUMN_OPTIONS.filter((option) => rosterExportOptions[option.key])
-      .map((option) => option.label)
-      .join(", ") || "Nenhuma coluna selecionada";
+
   const rosterAutoFundamentalsByDay = useMemo(
     () =>
       cls
@@ -777,24 +816,35 @@ export default function ClassDetails() {
   const nextClassLabel = nextClassDate ? formatNextClassDate(nextClassDate) : "Não definida";
   const todayLessonDateKey = toLocalDateKey(new Date());
   const defaultLessonDate = useMemo(() => parseClassWorkspaceRouteDate(todayLessonDateKey), [todayLessonDateKey]);
-  const selectedLessonDate = useMemo(
-    () => resolveClassWorkspaceLessonDate(lessonDate, requestedLessonDate, defaultLessonDate),
-    [lessonDate, requestedLessonDate, defaultLessonDate],
-  );
-  const selectedLessonDateKey = selectedLessonDate ? `${selectedLessonDate.getFullYear()}-${String(selectedLessonDate.getMonth() + 1).padStart(2, "0")}-${String(selectedLessonDate.getDate()).padStart(2, "0")}` : "";
+  const referenceLessonDate = resolveClassWorkspaceLessonDate(lessonDate, requestedLessonDate, defaultLessonDate);
+  const explicitLessonDate = Boolean(lessonDate || requestedLessonDate);
+  const selectedLessonDate = useMemo(() => workspaceSection === "attendance"
+    ? resolveAttendanceEntryDate(referenceLessonDate, explicitLessonDate, classDays, lessonCalendar.paused,
+      lessonCalendar.makeupDates, lessonCalendar.status === "ready")
+    : referenceLessonDate, [classDays, explicitLessonDate, lessonCalendar.paused, lessonCalendar.makeupDates,
+      lessonCalendar.status, referenceLessonDate, workspaceSection]);
+  const selectedLessonDateKey = selectedLessonDate ? toLocalDateKey(selectedLessonDate) : "";
   useCopilotLesson(useMemo(() => cls?.organizationId && selectedLessonDateKey ? ({
     classId: cls.id, organizationId: cls.organizationId, date: selectedLessonDateKey,
     sport: cls.modality ?? "volleyball", className: cls.name,
     currentPlanId: appliedPlan?.id ?? null, onApplied: setAppliedPlan,
     disabled: isGeneratingPlan || isLoadingLessonPlan,
   }) : null, [cls, selectedLessonDateKey, appliedPlan?.id, isGeneratingPlan, isLoadingLessonPlan]));
-  const operationalClassId = cls?.id ?? String(id ?? "");
-  const operationalOrganizationId = activeOrganization?.id ?? null;
+  const selectedDatePaused = lessonCalendar.paused.has(selectedLessonDateKey);
+  const regularOfflineDate = lessonCalendar.offline && selectedLessonDate && classDays.includes(selectedLessonDate.getDay())
+    && !nationalHoliday(selectedLessonDateKey);
+  const attendanceDateBlocked = !selectedLessonDate || selectedDatePaused || (!lessonCalendar.pausesAvailable && !regularOfflineDate);
+  useEffect(() => {
+    if (workspaceSection !== "attendance" || explicitLessonDate || attendanceDateBlocked || !selectedLessonDate ||
+      !classRouteFocused || !cls || loadedDetailDataScope !== detailDataScope) return;
+    router.setParams({ date: selectedLessonDateKey });
+  }, [attendanceDateBlocked, classRouteFocused, cls, detailDataScope, explicitLessonDate, loadedDetailDataScope,
+    router, selectedLessonDate, selectedLessonDateKey, workspaceSection]);
   const loadLessonOperationalSnapshot = useCallback(async () => {
     const requestId = lessonOperationalLoadRequestId.current + 1;
     lessonOperationalLoadRequestId.current = requestId;
 
-    if (!operationalClassId || !operationalOrganizationId || !selectedLessonDateKey) {
+    if (workspaceSection !== "overview" || !operationalClassId || !operationalOrganizationId || !selectedLessonDateKey) {
       setLessonOperationalSnapshot(null);
       setLessonOperationalLoading(false);
       setLessonOperationalUnavailable(false);
@@ -829,13 +879,13 @@ export default function ClassDetails() {
         setLessonOperationalLoading(false);
       }
     }
-  }, [operationalClassId, operationalOrganizationId, selectedLessonDateKey]);
+  }, [operationalClassId, operationalOrganizationId, selectedLessonDateKey, workspaceSection]);
 
   const loadRecentTrainingHistory = useCallback(async () => {
     const requestId = recentTrainingLoadRequestId.current + 1;
     recentTrainingLoadRequestId.current = requestId;
-    if (!operationalClassId) {
-      setRecentSessionLogs([]);
+    if (workspaceSection !== "overview" || !operationalClassId) {
+      setRecentSessionLogs(null);
       return;
     }
 
@@ -852,7 +902,7 @@ export default function ClassDetails() {
         setRecentSessionLogs([]);
       }
     }
-  }, [operationalClassId, operationalOrganizationId]);
+  }, [operationalClassId, operationalOrganizationId, workspaceSection]);
 
   useEffect(() => {
     let cancelled = false;
@@ -864,7 +914,7 @@ export default function ClassDetails() {
       cancelled = true;
       lessonOperationalLoadRequestId.current += 1;
     };
-  }, [loadLessonOperationalSnapshot]);
+  }, [attendanceSaveRevision, loadLessonOperationalSnapshot]);
 
   useEffect(() => {
     let cancelled = false;
@@ -881,7 +931,7 @@ export default function ClassDetails() {
   const embeddedAttendance = useEmbeddedClassAttendance({
     classId: cls?.id ?? String(id ?? ""),
     date: selectedLessonDateKey,
-    enabled: workspaceSection === "attendance" && Boolean(cls) && loadedDetailDataScope === detailDataScope,
+    enabled: workspaceSection === "attendance" && !attendanceDateBlocked && Boolean(cls) && loadedDetailDataScope === detailDataScope,
     onGoToday: (value) => handleLessonDateChange(value),
   });
   useEffect(() => {
@@ -953,10 +1003,10 @@ export default function ClassDetails() {
     lessonOperationalSnapshot.organizationId === operationalOrganizationId
       ? lessonOperationalSnapshot
       : null;
-  const isScheduledLessonDay = selectedLessonDate !== null &&
-    calculateCurrentOrPreviousClassDate(classDays, selectedLessonDate)?.getTime() === selectedLessonDate.getTime();
-  const showSelectedLesson = isScheduledLessonDay || Boolean(appliedPlan) ||
-    Boolean(currentLessonOperationalSnapshot?.markedStudentCount || currentLessonOperationalSnapshot?.hasReport);
+  const isScheduledLessonDay = selectedLessonDate !== null && (classDays.includes(selectedLessonDate.getDay()) ||
+    lessonCalendar.makeupDates.includes(selectedLessonDateKey));
+  const showSelectedLesson = !selectedDatePaused && (isScheduledLessonDay || Boolean(appliedPlan) ||
+    Boolean(currentLessonOperationalSnapshot?.markedStudentCount || currentLessonOperationalSnapshot?.hasReport));
   const attendanceOperationalStatus = useMemo<ClassOperationalStatus>(() => {
     if (!selectedLessonDateKey) {
       return { state: "pending", label: "Pendente", detail: "Selecione a data da aula." };
@@ -1040,12 +1090,12 @@ export default function ClassDetails() {
     (direction: -1 | 1) => {
       requestAttendanceAction(() => {
         const baseDate = selectedLessonDate;
-        if (!baseDate || classDays.length === 0) return;
-        const nextDate = calculateAdjacentClassDate(classDays, baseDate, direction);
+        if (!baseDate) return;
+        const nextDate = adjacentClassLesson(classDays, baseDate, direction, lessonCalendar.paused, lessonCalendar.makeupDates);
         if (nextDate) selectLessonDate(nextDate);
       });
     },
-    [classDays, requestAttendanceAction, selectedLessonDate, selectLessonDate],
+    [classDays, lessonCalendar.paused, lessonCalendar.makeupDates, requestAttendanceAction, selectedLessonDate, selectLessonDate],
   );
   const handleLessonDateChange = (value: string) => {
     requestAttendanceAction(() => {
@@ -1138,7 +1188,7 @@ export default function ClassDetails() {
           setLoading(false);
         }
         if (!isCurrent() || !dataResult) return;
-        void getStudentsByClass(id).catch(() => []).then((students) => {
+        void getClassContactRoster(id, activeOrganization.id).catch(() => []).then((students) => {
           if (!isCurrent()) return;
           setStudentCount(students.length);
           setMissingContactCount(students.filter((student) => getContactPhone(student).status !== "ok").length);
@@ -1287,8 +1337,8 @@ export default function ClassDetails() {
     let alive = true;
     (async () => {
       try {
-        const plans = await getTrainingPlans({ classId: id });
-        if (alive) {
+        const plans = await getTrainingPlans({ classId: id, organizationId: cls.organizationId });
+        if (alive && currentRosterContext.current === rosterRouteContext) {
           setRosterPlans(plans);
         }
       } catch {
@@ -1300,7 +1350,7 @@ export default function ClassDetails() {
     return () => {
       alive = false;
     };
-  }, [cls, id, showRosterExportModal]);
+  }, [cls, id, showRosterExportModal, rosterRouteContext]);
 
   const resetEditFields = useCallback(() => {
     if (!cls) return;
@@ -1870,33 +1920,10 @@ export default function ClassDetails() {
   }, []);
 
   const closeRosterExportModal = useCallback(() => {
-    setShowRosterColumnsPicker(false);
-    setShowRosterExportModal(false);
+    setOpenedRosterContext(null);
   }, []);
 
-  const toggleRosterColumnsPicker = useCallback(() => {
-    if (showRosterColumnsPicker) {
-      setShowRosterColumnsPicker(false);
-      return;
-    }
-
-    const measureTrigger = () => {
-      rosterColumnsTriggerRef.current?.measureInWindow((x, y, width, height) => {
-        setRosterColumnsTriggerLayout({ x, y, width, height });
-        setShowRosterColumnsPicker(true);
-      });
-    };
-
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(measureTrigger);
-      return;
-    }
-
-    measureTrigger();
-  }, [showRosterColumnsPicker]);
-
   const openRosterMonthPicker = () => {
-    setShowRosterColumnsPicker(false);
     setShowRosterMonthPicker(true);
   };
 
@@ -2238,11 +2265,15 @@ export default function ClassDetails() {
     });
   };
 
-  const handleExportRoster = async () => {
-    if (!cls) return;
+  const handleExportRoster = () => {
+    if (!cls || cls.id !== id || cls.organizationId !== activeOrganization?.id ||
+        loadedDetailDataScope !== detailDataScope || currentRosterContext.current !== rosterRouteContext) return;
+    setRosterPlans([]);
     setRosterExportOptions(buildRosterExportOptions());
-    setShowRosterColumnsPicker(false);
-    setShowRosterExportModal(true);
+    setRosterPdfClassName(className);
+    setRosterPdfUnitLabel(unitLabel);
+    setRosterExportTab("lista");
+    setOpenedRosterContext(rosterRouteContext);
   };
 
   const handleSelectClassColor = async (value: string | null) => {
@@ -2262,44 +2293,41 @@ export default function ClassDetails() {
   };
 
   const exportRosterPdf = async (monthValue = rosterMonthValue, options: RosterExportOptions = rosterExportOptions) => {
-    if (!cls) return;
+    if (!cls || !isRosterExportCurrent()) return;
+    if (lessonCalendar.status !== "ready") {
+      if (lessonCalendar.status === "error") lessonCalendar.retry();
+      showSaveToast({ message: "Consultando o calendário da turma. Tente novamente em instantes." });
+      return;
+    }
     try {
-      const [allStudents, records] = await Promise.all([
-        getStudentsByClass(cls.id, { includeInactive: true }),
-        getAttendanceByClass(cls.id),
+      const monthKey = formatMonthKey(monthValue);
+      const { first, next } = rosterMonthBounds(monthKey);
+      const staffScope = { organizationId: cls.organizationId, classIds: [cls.id] };
+      const [allStudents, records, heads, staff] = await Promise.all([
+        getStudentsByClass(cls.id, { organizationId: cls.organizationId, includeInactive: true }),
+        options.includeAttendance
+          ? getAttendanceExportRecords({ organizationId: cls.organizationId, classIds: [cls.id], startIso: first, endIso: next })
+          : [],
+        listClassHeadsByClassIds(staffScope),
+        listClassStaffIdentitiesByClassIds(staffScope),
       ]);
-      const list = resolveClassRosterExportStudents(allStudents, records);
+      if (!isRosterExportCurrent()) return;
+      const list = resolveClassRosterExportStudents(allStudents);
       const exportDate = new Date().toLocaleDateString("pt-BR");
       const timeParts = parseTime(classStartTime);
       const timeLabel = timeParts ? formatTimeRange(timeParts.hour, timeParts.minute, classDuration) : classStartTime;
-      const monthKey = formatMonthKey(monthValue);
       const monthLabel = formatMonthLabel(monthValue);
-      const monthEntries = buildRosterMonthEntries(monthKey, classDays);
-      const monthDays = monthEntries.map((entry) => entry.day);
-      const todayKey = new Date().toISOString().split("T")[0];
-      const attendanceByStudentDay: Record<string, Record<number, "P" | "F">> = {};
-      const firstAttendanceByStudent: Record<string, string> = {};
-      if (options.includeAttendance) {
-        records.forEach((record) => {
-          const firstDate = firstAttendanceByStudent[record.studentId];
-          if (!firstDate || record.date < firstDate) {
-            firstAttendanceByStudent[record.studentId] = record.date;
-          }
-        });
-        records
-          .filter((record) => record.date.startsWith(monthKey))
-          .forEach((record) => {
-            const day = Number(record.date.split("-")[2]);
-            if (!Number.isFinite(day)) return;
-            if (!monthDays.includes(day)) return;
-            if (!attendanceByStudentDay[record.studentId]) {
-              attendanceByStudentDay[record.studentId] = {};
-            }
-            attendanceByStudentDay[record.studentId][day] = record.status === "presente" ? "P" : "F";
-          });
+      const monthEntries = rosterPdfMonthEntries(monthKey, classDays, lessonCalendar, records.map(record => record.date));
+      const monthDays = monthEntries.map(entry => entry.day);
+      const attendanceByStudent = new Map<string, Record<number, "P" | "F">>();
+      for (const record of records) {
+        const marks = attendanceByStudent.get(record.studentId) ?? {};
+        marks[Number(record.date.slice(-2))] = record.status === "presente" ? "P" : "F";
+        attendanceByStudent.set(record.studentId, marks);
       }
       const periodizationLabel = getBlockForToday(cls);
-      const plans = rosterPlans.length ? rosterPlans : await getTrainingPlans({ classId: cls.id });
+      const plans = rosterPlans.length ? rosterPlans : await getTrainingPlans({ classId: cls.id, organizationId: cls.organizationId });
+      if (!isRosterExportCurrent()) return;
       if (!rosterPlans.length) {
         setRosterPlans(plans);
       }
@@ -2328,11 +2356,6 @@ export default function ClassDetails() {
         const contact = getContactPhone(student);
         const contactLabel = contact.status === "ok" ? (contact.source === "guardian" ? "Resp." : "Aluno") : contact.status === "missing" ? "Sem tel" : "Telefone inválido";
         const contactPhone = contact.status === "ok" ? formatPhoneDisplay(contact.phoneDigits) : "";
-        const dayAttendance = options.includeAttendance ? (attendanceByStudentDay[student.id] ?? {}) : undefined;
-        const total = options.includeAttendance ? monthDays.reduce((acc, day) => acc + (dayAttendance?.[day] === "P" ? 1 : 0), 0) : undefined;
-        const studentCreatedAt = student.createdAt?.split("T")[0];
-        const firstAttendanceDate = options.includeAttendance ? firstAttendanceByStudent[student.id] : undefined;
-        const startDateKey = firstAttendanceDate || studentCreatedAt || "";
         return {
           index: index + 1,
           studentName: student.name,
@@ -2340,30 +2363,15 @@ export default function ClassDetails() {
           collegeCourse: options.includeCourse ? (student.collegeCourse ?? "") : "",
           contactLabel: options.includeContact ? contactLabel : "",
           contactPhone: options.includeContact ? contactPhone : "",
-          attendance: options.includeAttendance
-            ? monthDays.reduce<Record<number, "P" | "F" | "-" | "">>((acc, day) => {
-                  const dateKey = `${monthKey}-${String(day).padStart(2, "0")}`;
-                  if (startDateKey && dateKey < startDateKey) {
-                    acc[day] = "-";
-                    return acc;
-                  }
-                  if (todayKey && dateKey > todayKey) {
-                    acc[day] = "";
-                    return acc;
-                  }
-                  acc[day] = dayAttendance?.[day] ?? "-";
-                  return acc;
-              }, {})
-            : undefined,
-          total,
+          ...(options.includeAttendance ? rosterPdfAttendance(monthDays, attendanceByStudent.get(student.id)) : {}),
         };
       });
 
       const data = {
         title: "Lista de chamada",
-        className,
+        className: rosterPdfClassName.trim() || className,
         ageBand: classAgeBand,
-        unitLabel,
+        unitLabel: rosterPdfUnitLabel.trim() || unitLabel,
         daysLabel: formatDays(classDays),
         timeLabel,
         monthLabel,
@@ -2380,7 +2388,7 @@ export default function ClassDetails() {
         includeContact: options.includeContact,
         includeFundamentals: options.includeFundamentals,
         periodizationLabel,
-        coachName: resolvedCoachName?.trim() || "",
+        coachName: resolveRosterProfessorNames(cls, heads, staff),
         rows,
       };
 
@@ -2395,26 +2403,32 @@ export default function ClassDetails() {
       const webDocument = Platform.OS === "web"
         ? await import("../../src/pdf/pdf-runtime").then(({ ClassRosterDocument }) => <ClassRosterDocument data={data} />)
         : undefined;
+      if (!isRosterExportCurrent()) return;
       await exportPdf({
         html: classRosterHtml(data),
         fileName,
         webDocument,
       });
+      if (!isRosterExportCurrent()) return;
       logAction("Exportar lista da turma", {
         classId: cls.id,
         month: monthKey,
         includeAttendance: options.includeAttendance,
       });
     } catch {
-      Alert.alert("Falha ao exportar lista", "Tente novamente.");
+      if (isRosterExportCurrent()) Alert.alert("Falha ao exportar lista", "Tente novamente.");
     }
   };
 
   const exportAttendancePeriodXlsx = async (monthValue = rosterMonthValue) => {
-    if (!cls) return;
+    if (!cls || !isRosterExportCurrent()) return;
     try {
       const monthKey = formatMonthKey(monthValue);
-      const [list, records] = await Promise.all([getStudentsByClass(cls.id, { includeInactive: true }), getAttendanceByClass(cls.id)]);
+      const [list, records] = await Promise.all([
+        getStudentsByClass(cls.id, { organizationId: cls.organizationId, includeInactive: true }),
+        getAttendanceByClass(cls.id, { organizationId: cls.organizationId }),
+      ]);
+      if (!isRosterExportCurrent()) return;
       const studentById = new Map(list.map((student) => [student.id, student]));
       const periodRows = records
         .filter((record) => record.date.startsWith(monthKey))
@@ -2440,11 +2454,13 @@ export default function ClassDetails() {
           },
         ],
       });
+      if (!isRosterExportCurrent()) return;
       showSaveToast({
         message: `${periodRows.length} registro(s) exportado(s) em XLSX.`,
         variant: "success",
       });
     } catch (error) {
+      if (!isRosterExportCurrent()) return;
       showSaveToast({
         error,
         message: "Não foi possível exportar as chamadas em XLSX.",
@@ -2458,7 +2474,6 @@ export default function ClassDetails() {
   };
 
   const shiftRosterMonth = (direction: -1 | 1) => {
-    setShowRosterColumnsPicker(false);
     setRosterMonthValue((current) => {
       const date = parseIsoDate(current) ?? new Date();
       const next = new Date(date.getFullYear(), date.getMonth() + direction, 1);
@@ -2556,18 +2571,11 @@ export default function ClassDetails() {
   const handleSelectWorkspaceSection = (section: ClassWorkspaceSection) => {
     if (section === workspaceSection) return;
     requestAttendanceAction(() => {
-      const attendanceDate = section === "attendance" && !showSelectedLesson
-        ? calculateCurrentOrPreviousClassDate(classDays, selectedLessonDate ?? undefined)
-        : selectedLessonDate;
-      setLessonDate(section === "overview" ? (Platform.OS === "web" ? null : defaultLessonDate) : attendanceDate);
+      // Leave an implicit entry unresolved until the scoped schedule confirms the date.
+      const attendanceDate = explicitLessonDate || showSelectedLesson || selectedDatePaused ? selectedLessonDate : null;
+      setLessonDate(section === "overview" ? null : attendanceDate);
       setWorkspaceSection(section);
-      if (Platform.OS === "web") {
-        if (section === "attendance") {
-          router.setParams({ section, date: attendanceDate ? toLocalDateKey(attendanceDate) : undefined });
-        } else if (workspaceSection === "attendance") {
-          router.setParams({ section: "overview", date: undefined });
-        }
-      }
+      router.setParams({ section, date: section === "attendance" && attendanceDate ? toLocalDateKey(attendanceDate) : undefined });
     });
   };
 
@@ -2627,7 +2635,7 @@ export default function ClassDetails() {
       const result = await embeddedAttendance.save();
       if (!result) return;
       if (result.status === "queued") smartSync.scheduleSyncAfterWrite();
-      await loadLessonOperationalSnapshot();
+      setAttendanceSaveRevision(revision => revision + 1);
       showSaveToast({
         message: result.status === "queued" ? "Chamada salva no dispositivo. Será enviada quando a internet voltar." : "Chamada sincronizada.",
         variant: result.status === "queued" ? "warning" : "success",
@@ -2654,8 +2662,36 @@ export default function ClassDetails() {
     router.push({ pathname: "/class/[id]/students", params: { id } });
   };
 
+  const makeupFromDate = lessonCalendar.makeups.find(row => row.originalDate === selectedLessonDateKey);
+  const makeupOnDate = lessonCalendar.makeups.find(row => row.date === selectedLessonDateKey);
+  const canScheduleMakeup = (activeOrganization?.role_level ?? 0) >= 50 && Boolean(activeOrganization?.id)
+    && lessonCalendar.status === "ready" && (Boolean(makeupFromDate) || isHolidayLesson(cls, selectedLessonDateKey, selectedDatePaused
+      ? { class_id: cls.id, date: selectedLessonDateKey, reason: lessonCalendar.paused.get(selectedLessonDateKey) } : undefined));
+  const sheetScope = detailDataScope + selectedLessonDateKey;
+  const makeupDetail = makeupOnDate
+    ? <Text style={{ color: colors.muted }}>Reposição de {formatShortDate(makeupOnDate.originalDate)} · {makeupOnDate.startTime}</Text>
+    : makeupFromDate || canScheduleMakeup ? (
+      <View style={{ gap: spacing.xs, alignItems: "flex-start" }}>
+        {makeupFromDate ? <Text style={{ color: colors.muted }}>Feriado · Reposição em {formatShortDate(makeupFromDate.date)} às {makeupFromDate.startTime}</Text> : null}
+        {canScheduleMakeup ? <Button variant="outline" label={makeupFromDate ? "Ver reposição" : "Agendar reposição"}
+          onPress={() => setMakeupSheetScope(sheetScope)} /> : null}
+      </View>
+    ) : null;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      {canScheduleMakeup && activeOrganization && classRouteFocused && makeupSheetScope === sheetScope ?
+        <HolidayMakeupSheet key={sheetScope} organizationId={activeOrganization.id} classes={[cls]} initialClassId={cls.id}
+          originalDate={selectedLessonDateKey} onClose={() => setMakeupSheetScope(null)}
+          onSaved={() => { setMakeupSheetScope(null); lessonCalendar.retry(); showSaveToast({ message: "Reposição agendada.", variant: "success" }); }}
+          onOpenAttendance={row => {
+            setMakeupSheetScope(null);
+            requestAttendanceAction(() => {
+              setLessonDate(parseClassWorkspaceRouteDate(row.date));
+              setWorkspaceSection("attendance");
+              router.setParams({ section: "attendance", date: row.date });
+            });
+          }} /> : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScreenPageHeader
           title={className}
@@ -2716,7 +2752,18 @@ export default function ClassDetails() {
           showCompactNavigationFab={false}
           activeSection={workspaceSection}
           onSelectSection={handleSelectWorkspaceSection}
-          attendanceContent={({ dense }) => (
+          attendanceContent={({ dense }) => attendanceDateBlocked ? (
+            <View style={{ gap: spacing.md }}>
+              <ClassLessonDateNavigator colors={colors} dateLabel={lessonDateLabel}
+                onPrevious={() => handleShiftLessonDate(-1)} onNext={() => handleShiftLessonDate(1)}
+                onOpenCalendar={() => setShowLessonDatePicker(true)} calendarAccessibilityLabel="Selecionar data da chamada" />
+              <Text style={{ color: colors.muted }} accessibilityLiveRegion="polite">
+                {selectedDatePaused || lessonCalendar.status === "ready" ? "Sem aula nesta data." : lessonCalendar.status === "error" ? "Não foi possível consultar o calendário da turma." : "Consultando calendário…"}
+              </Text>
+              {!selectedDatePaused && lessonCalendar.status === "error" ? <Button label="Tentar novamente" onPress={lessonCalendar.retry} /> : null}
+              {makeupDetail}
+            </View>
+          ) : (
             <ClassAttendanceWorkspacePanel
               colors={colors}
               compact={compactClassWorkspace}
@@ -2750,6 +2797,7 @@ export default function ClassDetails() {
           )}
           scheduleLabel={scheduleLabel}
           lessonDateLabel={lessonDateLabel}
+          lessonCalendarDetail={makeupDetail}
           isPastLessonDate={Boolean(selectedLessonDateKey) && selectedLessonDateKey < todayLessonDateKey}
           showSelectedLesson={showSelectedLesson}
           showLessonOperations={selectedLessonDateKey <= todayLessonDateKey}
@@ -2780,7 +2828,7 @@ export default function ClassDetails() {
       </ScrollView>
 
         <FloatingSaveBar
-          visible={workspaceSection === "attendance" && embeddedAttendance.hasChanges && !embeddedAttendance.draftPendingSync}
+          visible={workspaceSection === "attendance" && !attendanceDateBlocked && embeddedAttendance.hasChanges && !embeddedAttendance.draftPendingSync}
           label="Salvar chamada"
           loading={embeddedAttendance.isSaving}
           loadingLabel="Salvando chamada..."
@@ -3099,6 +3147,7 @@ export default function ClassDetails() {
                 goalOptions,
                 classNameOptions: allClasses.filter((item) => item.id !== cls?.id).map((item) => item.name),
                 unitOptions: allClasses.map((item) => item.unit),
+                organizationId: activeOrganization?.id,
                 trainingSpaceOptions: allClasses.map((item) => item.trainingSpace ?? ""),
                   customOptionLabel: "Personalizar",
               }}
@@ -3311,16 +3360,9 @@ export default function ClassDetails() {
           }
         }}
         position="center"
-        cardStyle={[
-          rosterModalCardStyle,
-          {
-            height: rosterModalHeight,
-            minHeight: 560,
-            overflow: "hidden",
-          },
-        ]}
+        cardStyle={[rosterModalCardStyle, { overflow: "hidden" }]}
       >
-        <View style={{ flex: 1, minHeight: 0 }}>
+        <View style={{ flexShrink: 1, minHeight: 0 }}>
           <View
             style={{
               flexDirection: "row",
@@ -3336,48 +3378,15 @@ export default function ClassDetails() {
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>Exportar lista de chamada</Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View ref={rosterColumnsTriggerRef} style={{ width: rosterColumnsHeaderWidth }}>
-                <Pressable
-                  onPress={toggleRosterColumnsPicker}
-                  accessibilityRole="button"
-                  accessibilityLabel="Selecionar colunas do PDF"
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                gap: 8,
-                    paddingVertical: 8,
-                    paddingHorizontal: 10,
-                borderRadius: 12,
-                borderWidth: 1,
-                    borderColor: showRosterColumnsPicker ? colors.primaryBg : colors.border,
-                backgroundColor: colors.inputBg,
-                  }}
-                >
-                  <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <Text
-                      style={{
-                        color: colors.text,
-                        fontSize: 12,
-                        fontWeight: "700",
-                      }}
-                    >
-                      Colunas do PDF
-                    </Text>
-                    <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10 }}>
-                      {selectedRosterColumnsLabel}
-                    </Text>
-                  </View>
-                  <GoAtletaIcon name={showRosterColumnsPicker ? "chevronUp" : "chevronDown"} size={16} color={colors.muted} />
-                </Pressable>
-              </View>
+
               <Pressable
                 onPress={closeRosterExportModal}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar exportação da lista"
                 style={{
-                  height: 34,
-                  width: 34,
-                  borderRadius: 17,
+                  height: 38,
+                  width: 38,
+                  borderRadius: 19,
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: colors.secondaryBg,
@@ -3390,16 +3399,27 @@ export default function ClassDetails() {
             </View>
           </View>
 
+          <UnderlineTabs
+            accessibilityLabel="Seções da exportação"
+            items={ROSTER_EXPORT_TABS}
+            value={rosterExportTab}
+            onChange={value => setRosterExportTab(value === "configuracoes" ? "configuracoes" : "lista")}
+          />
           <ScrollView
-            style={{ flex: 1, minHeight: 0 }}
+            key={rosterExportTab}
+            nativeID={`roster-export-panel-${rosterExportTab}`}
+            role="tabpanel"
+            aria-labelledby={`roster-export-tab-${rosterExportTab}`}
+            style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator
-            onScrollBeginDrag={() => setShowRosterColumnsPicker(false)}
             contentContainerStyle={{
               gap: 14,
               paddingBottom: 18,
               paddingTop: 14,
             }}
           >
+          {rosterExportTab === "lista" ? <>
           <View style={{ gap: 6 }}>
               <Text style={{ fontSize: 12, color: colors.muted, fontWeight: "600" }}>Mês da lista</Text>
             <View
@@ -3533,9 +3553,8 @@ export default function ClassDetails() {
               <Pressable
                 onPress={toggleRosterFundamentalsExport}
                 accessibilityRole="switch"
-                  accessibilityState={{
-                    checked: rosterExportOptions.includeFundamentals,
-                  }}
+                aria-checked={rosterExportOptions.includeFundamentals}
+                accessibilityState={{ checked: rosterExportOptions.includeFundamentals }}
                 accessibilityLabel="Incluir matriz de fundamentos no PDF"
                 style={{
                   width: 54,
@@ -3559,11 +3578,9 @@ export default function ClassDetails() {
                 />
               </Pressable>
             </View>
-              <View
-                style={{
-                  opacity: rosterExportOptions.includeFundamentals ? 1 : 0.42,
-                }}
-              >
+            <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator
+              contentContainerStyle={{ flexGrow: 1 }}
+              style={{ opacity: rosterExportOptions.includeFundamentals ? 1 : 0.42 }}>
               <View
                 style={{
                   borderWidth: 1,
@@ -3693,6 +3710,8 @@ export default function ClassDetails() {
                             disabled={!rosterExportOptions.includeFundamentals}
                             onPress={() => toggleRosterFundamentalCell(day, fundamentalKey)}
                             accessibilityRole="checkbox"
+                            aria-checked={active}
+                            accessibilityLabel={`${fundamentalLabel}, dia ${day}`}
                             accessibilityState={{
                               checked: active,
                               disabled: !rosterExportOptions.includeFundamentals,
@@ -3723,8 +3742,42 @@ export default function ClassDetails() {
                   );
                 })}
               </View>
-            </View>
+            </ScrollView>
           </View>
+          </> : <>
+            <View style={{ flexDirection: windowWidth < 620 ? "column" : "row", gap: 12 }}>
+              {[
+                { label: "Nome da turma no PDF", value: rosterPdfClassName, change: setRosterPdfClassName, placeholder: className },
+                { label: "Unidade no PDF", value: rosterPdfUnitLabel, change: setRosterPdfUnitLabel, placeholder: unitLabel },
+              ].map(field => (
+                <View key={field.label} style={{ flexGrow: 1, flexBasis: windowWidth < 620 ? "auto" : 0, minWidth: 0, gap: 4 }}>
+                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: "600" }}>{field.label}</Text>
+                  <View style={{ justifyContent: "center", minHeight: 50, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inputBg }}>
+                    <TextInput accessibilityLabel={field.label} value={field.value} onChangeText={field.change}
+                      placeholder={field.placeholder} placeholderTextColor={colors.placeholder}
+                      style={{ color: colors.text, borderRadius: 0, fontSize: 14, padding: 0, minHeight: 44 }} />
+                  </View>
+                </View>
+              ))}
+            </View>
+            <View style={{ gap: 2 }}>
+              <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700", marginBottom: 4 }}>Colunas do PDF</Text>
+              {ROSTER_COLUMN_OPTIONS.map(option => {
+                const active = rosterExportOptions[option.key];
+                return (
+                  <Pressable key={option.key} accessibilityRole="checkbox" accessibilityLabel={option.label}
+                    aria-checked={active} accessibilityState={{ checked: active }} onPress={() => toggleRosterBooleanOption(option.key)}
+                    style={({ hovered, pressed }) => ({
+                      flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 8, borderRadius: 8,
+                      backgroundColor: hovered || pressed ? colors.secondaryBg : "transparent",
+                    })}>
+                    <GoAtletaIcon name={active ? "checkbox" : "square"} size={18} color={active ? colors.primaryBg : colors.muted} />
+                    <Text style={{ color: colors.text, fontSize: 13 }}>{option.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>}
         </ScrollView>
         <View
           style={{
@@ -3740,11 +3793,18 @@ export default function ClassDetails() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Baixar PDF"
-            onPress={() => {
-              closeRosterExportModal();
-              void exportRosterPdf(rosterMonthValue, rosterExportOptions);
+            accessibilityState={{ busy: rosterPdfBusy, disabled: rosterPdfBusy }}
+            disabled={rosterPdfBusy}
+            onPress={async () => {
+              setRosterPdfBusy(true);
+              try {
+                await exportRosterPdf(rosterMonthValue, rosterExportOptions);
+              } finally {
+                setRosterPdfBusy(false);
+              }
             }}
             style={{
+              opacity: rosterPdfBusy ? 0.55 : 1,
               flex: stackRosterExportActions ? undefined : 1,
               minHeight: 48,
               paddingHorizontal: 16,
@@ -3765,7 +3825,7 @@ export default function ClassDetails() {
                   fontSize: 14,
                 }}
               >
-              Baixar PDF
+              {rosterPdfBusy ? "Gerando PDF…" : "Baixar PDF"}
             </Text>
           </Pressable>
           <Pressable
@@ -3802,43 +3862,7 @@ export default function ClassDetails() {
             </Text>
           </Pressable>
         </View>
-          <AnchoredDropdown visible={showRosterColumnsPicker} layout={rosterColumnsTriggerLayout} container={null} animationStyle={{ opacity: 1 }} zIndex={5000} maxHeight={240} nestedScrollEnabled onRequestClose={() => setShowRosterColumnsPicker(false)} interactiveRefs={[rosterColumnsTriggerRef]} portalToBodyOnWeb panelStyle={{ borderRadius: 14 }} scrollContentStyle={{ padding: 6, gap: 4 }}>
-          {ROSTER_COLUMN_OPTIONS.map((option) => {
-            const active = rosterExportOptions[option.key];
-            return (
-              <Pressable
-                key={option.key}
-                onPress={() => toggleRosterBooleanOption(option.key)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: active }}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 10,
-                  paddingVertical: 9,
-                  paddingHorizontal: 10,
-                  borderRadius: 12,
-                  backgroundColor: active ? colors.primaryBg : colors.card,
-                  borderWidth: 1,
-                  borderColor: active ? colors.primaryBg : colors.border,
-                }}
-              >
-                  <GoAtletaIcon name={active ? "checkbox" : "square"} size={18} color={active ? colors.primaryText : colors.text} />
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    flex: 1,
-                    color: active ? colors.primaryText : colors.text,
-                    fontSize: 13,
-                    fontWeight: "700",
-                  }}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </AnchoredDropdown>
+
         </View>
       </ModalSheet>
 

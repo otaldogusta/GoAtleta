@@ -3,6 +3,7 @@ import { Platform, TextInput, View } from "react-native";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { normalizeUnitKey } from "../../../core/unit-key";
+import { listRegisteredOrganizationUnits } from "../../../db/organization-profile";
 import { AnchoredDropdown } from "../../../ui/AnchoredDropdown";
 import type { ThemeColors } from "../../../ui/app-theme";
 import { GoAtletaIcon } from "../../../ui/icon-registry";
@@ -48,6 +49,7 @@ type ClassUnitAutocompleteProps = {
   colors: ThemeColors;
   value: string;
   units: string[];
+  organizationId?: string;
   onChangeText: (value: string) => void;
   fieldBackgroundColor?: string;
   compact?: boolean;
@@ -62,6 +64,7 @@ export function ClassUnitAutocomplete({
   colors,
   value,
   units,
+  organizationId,
   onChangeText,
   fieldBackgroundColor = colors.inputBg,
   compact = false,
@@ -76,9 +79,20 @@ export function ClassUnitAutocomplete({
   const [triggerLayout, setTriggerLayout] = useState<Layout | null>(null);
   const triggerRef = useRef<View | null>(null);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [directory, setDirectory] = useState<{ org: string; names: string[] } | null>(null);
+  useEffect(() => {
+    if (!showSuggestions || disabled || !organizationId) return;
+    let current = true;
+    void listRegisteredOrganizationUnits(organizationId).then(names => {
+      if (current) setDirectory({ org: organizationId, names });
+    }).catch(() => {
+      if (current) setDirectory(null);
+    });
+    return () => { current = false; };
+  }, [disabled, organizationId, showSuggestions]);
   const suggestions = useMemo(
-    () => filterExistingUnitOptions(units, value),
-    [units, value]
+    () => filterExistingUnitOptions(directory && directory.org === organizationId ? [...directory.names, ...units] : units, value),
+    [directory, organizationId, units, value]
   );
   const selectedKey = normalizeUnitKey(value);
   const measureTrigger = useCallback(() => {

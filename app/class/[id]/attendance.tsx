@@ -399,15 +399,15 @@ export default function AttendanceScreen() {
           () => [] as AttendanceRecord[]
         );
         const list = await getStudentsByClass(data.id, { includeInactive: true });
-        const attendanceHistory = await attendanceHistoryPromise;
         if (alive) {
           setAllClassStudents(list);
-          setStudents(resolveAttendanceStudentsForDate(list, [], attendanceHistory));
+          setStudents(resolveAttendanceStudentsForDate(list, []));
           setHistoricalStudents([]);
           setLoadedAttendanceRecords([]);
           setIsLoadingDate(false);
           setRosterClassId(data.id);
         }
+        const attendanceHistory = await attendanceHistoryPromise;
         if (alive) {
           setInitialAttendanceHistory(attendanceHistory);
           setInitialAttendanceHistoryClassId(data.id);
@@ -574,7 +574,7 @@ export default function AttendanceScreen() {
         }, 2500);
         return;
       }
-      const attendanceRoster = resolveAttendanceStudentsForDate(allClassStudents, records, initialAttendanceHistory);
+      const attendanceRoster = resolveAttendanceStudentsForDate(allClassStudents, records);
       const currentStudentIds = new Set(students.map((student) => student.id));
       const historicalRoster = attendanceRoster.filter((student) => !currentStudentIds.has(student.id));
       const { baseStatus, baseNotes, basePain } = buildBaseMaps(attendanceRoster);
@@ -603,7 +603,7 @@ export default function AttendanceScreen() {
         loadMessageTimer.current = null;
       }, 2000);
     },
-    [allClassStudents, buildBaseMaps, classDays, cls, initialAttendanceHistory, students]
+    [allClassStudents, buildBaseMaps, classDays, cls, students]
   );
 
   useEffect(() => {

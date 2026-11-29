@@ -7,7 +7,8 @@ export function isTransientRoleError(error: Error | null) {
   if (typeof status === "number") {
     return status === 0 || status === 408 || status === 429 || status >= 500;
   }
-  return error.name === "AbortError" ||
+  // Expo's native fetch wraps transport failures in Error, unlike browser fetch's TypeError.
+  return error.name === "AbortError" || /^fetch failed: /i.test(error.message) ||
     (error instanceof TypeError && /fetch|network|load failed/i.test(error.message));
 }
 

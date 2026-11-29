@@ -123,16 +123,29 @@ const normalizeSpreadsheetRows = (rows: unknown[][]): unknown[][] =>
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-const estimateColumnWidths = (
+const resolveColumnWidths = (
   rows: unknown[][],
+  colCount: number,
+  options: XlsxSheetInput["options"],
   minColumnWidth: number,
   maxColumnWidth: number
 ) => {
-  const colCount = rows.reduce((acc, row) => Math.max(acc, row.length), 0);
-  if (!colCount) return [];
-  const widths: number[] = Array.from({ length: colCount }, () => minColumnWidth);
+  const widths: number[] = [];
+  const automaticColumns: number[] = [];
+  for (let col = 0; col < colCount; col++) {
+    const explicit = options?.columnWidths?.[col];
+    if (typeof explicit === "number" && explicit > 0) {
+      widths[col] = clamp(explicit, minColumnWidth, maxColumnWidth);
+    } else {
+      widths[col] = minColumnWidth;
+      automaticColumns.push(col);
+    }
+  }
+  if (options?.autoSizeColumns === false) return options.columnWidths?.length ? widths : [];
+  if (!automaticColumns.length) return widths;
   for (const row of rows) {
-    for (let col = 0; col < colCount; col += 1) {
+    for (const col of automaticColumns) {
+      if (col >= row.length) break;
       const raw = row[col];
       const text = String(raw ?? "");
       if (!text) continue;
@@ -154,20 +167,7 @@ const applyWorksheetPresentation = (
 
   const minColumnWidth = options?.minColumnWidth ?? 10;
   const maxColumnWidth = options?.maxColumnWidth ?? 42;
-  const fromAutosize =
-    options?.autoSizeColumns === false
-      ? []
-      : estimateColumnWidths(rows, minColumnWidth, maxColumnWidth);
-  const finalWidths =
-    options?.columnWidths && options.columnWidths.length > 0
-      ? Array.from({ length: colCount }, (_, index) => {
-          const explicit = options.columnWidths?.[index];
-          if (typeof explicit === "number" && explicit > 0) {
-            return clamp(explicit, minColumnWidth, maxColumnWidth);
-          }
-          return fromAutosize[index] ?? minColumnWidth;
-        })
-      : fromAutosize;
+  const finalWidths = resolveColumnWidths(rows, colCount, options, minColumnWidth, maxColumnWidth);
 
   if (finalWidths.length) {
     worksheet["!cols"] = finalWidths.map((wch) => ({ wch }));

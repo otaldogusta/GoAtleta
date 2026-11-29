@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { View, type ViewProps } from "react-native";
+import { compactUiMetrics } from "../theme/tokens";
 import { AnchoredDropdown } from "./AnchoredDropdown";
 import { OperationalText as Text } from "./OperationalText";
 import { Pressable } from "./Pressable";
@@ -7,15 +8,18 @@ import { useAppTheme } from "./app-theme";
 import { GoAtletaIcon } from "./icon-registry";
 
 /** Compact filter trigger, following the selector in Scouting. */
-export function CompactSelect({ label, value, options, onChange, nativeID, testID }: {
+export function CompactSelect({ label, value, options, onChange, nativeID, testID, variant = "inline", disabled = false }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   nativeID?: string;
   testID?: string;
+  variant?: "inline" | "field";
+  disabled?: boolean;
 }) {
-  const { colors } = useAppTheme();
+  const { colors, mode } = useAppTheme();
+  const field = variant === "field";
   const trigger = useRef<View>(null);
   const list = useRef<View>(null);
   const leavingByTab = useRef(false);
@@ -26,7 +30,7 @@ export function CompactSelect({ label, value, options, onChange, nativeID, testI
   const close = () => {
     setOpen(false);
     if (leavingByTab.current) return;
-    (trigger.current as unknown as HTMLElement | null)?.querySelector?.<HTMLElement>('[role="button"]')?.focus();
+    (trigger.current as unknown as HTMLElement | null)?.querySelector?.<HTMLElement>('button, [role="button"]')?.focus();
   };
   useEffect(() => {
     if (!open || typeof document === "undefined") return;
@@ -47,11 +51,11 @@ export function CompactSelect({ label, value, options, onChange, nativeID, testI
         event.stopPropagation();
         onChange(options[index].value);
         setOpen(false);
-        (trigger.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="button"]')?.focus();
+        (trigger.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('button, [role="button"]')?.focus();
       } else if (event.key === "Tab") {
         event.preventDefault();
         leavingByTab.current = true;
-        const button = (trigger.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="button"]');
+        const button = (trigger.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('button, [role="button"]');
         const scope = button?.closest('[role="dialog"]') ?? document.body;
         const targets = [...scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')]
           .filter((target) => !node.contains(target) && !target.closest('[inert], [aria-hidden="true"]') && !target.matches(':disabled, [aria-disabled="true"]') && target.getClientRects().length > 0);
@@ -64,10 +68,12 @@ export function CompactSelect({ label, value, options, onChange, nativeID, testI
     return () => node.removeEventListener("keydown", keydown);
   }, [open, onChange, options]);
   return <>
+    {field && <Text style={{ color: colors.muted, fontSize: compactUiMetrics.metadataFontSize, fontWeight: "700" }}>{label}</Text>}
     <View ref={trigger} collapsable={false} style={{ minWidth: 0, flexShrink: 1 }}>
       <Pressable nativeID={nativeID} testID={testID} accessibilityRole="button"
         accessibilityLabel={`${label}: ${currentLabel}`} aria-haspopup="listbox" aria-controls={open ? listId : undefined} aria-expanded={open}
-        accessibilityState={{ expanded: open }} suppressWebHoverFeedback
+        accessibilityState={{ expanded: open, disabled }} disabled={disabled} suppressWebHoverFeedback
+        hitSlop={field ? { top: 3, bottom: 3, left: 0, right: 0 } : undefined}
         onPress={() => {
           if (open) close();
           else trigger.current?.measureInWindow((x, y, width, height) => {
@@ -76,14 +82,16 @@ export function CompactSelect({ label, value, options, onChange, nativeID, testI
             setOpen(true);
           });
         }}
-        style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 2 }}>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>{label}</Text>
-        <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, flexShrink: 1 }}>{currentLabel}</Text>
-        <GoAtletaIcon name="chevronDown" size={14} color={colors.muted} />
+        style={[{ minHeight: compactUiMetrics.touchTarget, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 2 },
+          field && { minHeight: compactUiMetrics.modalFieldHeight, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10, backgroundColor: mode === "dark" ? "#121c30" : colors.inputBg, justifyContent: "space-between" },
+          disabled && { opacity: 0.55 }]}>
+        {!field && <Text style={{ color: colors.muted, fontSize: compactUiMetrics.metadataFontSize }}>{label}</Text>}
+        <Text numberOfLines={1} style={{ color: colors.text, fontSize: compactUiMetrics.bodyFontSize, flexShrink: 1, fontWeight: field ? "700" : undefined }}>{currentLabel}</Text>
+        <GoAtletaIcon name={field && open ? "chevronUp" : "chevronDown"} size={compactUiMetrics.secondaryIconSize} color={colors.muted} />
       </Pressable>
     </View>
     <AnchoredDropdown visible={open} layout={layout} container={null} animationStyle={{}} zIndex={12500}
-      maxHeight={320} nestedScrollEnabled fitContent density="menu" preferredWidth={240}
+      maxHeight={320} nestedScrollEnabled fitContent density="menu" preferredWidth={field ? undefined : 240}
       interactiveRefs={[trigger]} onRequestClose={close}>
       <View ref={list} nativeID={listId} role={"listbox" as ViewProps["role"]} accessibilityLabel={label}>
       {options.map((option) => <Pressable key={option.value} role="option" aria-selected={option.value === value}

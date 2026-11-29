@@ -1,8 +1,9 @@
+import { StudentMembershipBadge } from "../../../src/screens/students/components/StudentMembershipBadge";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, BackHandler, FlatList, LayoutAnimation, Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
 import { OperationalText as Text } from "../../../src/ui/OperationalText";
 import {
@@ -32,13 +33,11 @@ import {
 } from "../../../src/core/athlete-intake";
 import { useEffectiveProfile } from "../../../src/hooks/use-effective-profile";
 import type {
-  AttendanceRecord,
   ClassGroup,
   Student,
 } from "../../../src/core/models";
 import {
   getAthleteIntakesByClass,
-  getAttendanceByClass,
   getClassById,
   getClasses,
   getStudentClassIds,
@@ -47,21 +46,23 @@ import {
   inactivateStudents,
   linkExistingStudentByIdentity,
   moveStudentsToClass,
+  reactivateStudents,
   revealStudentCpf,
   saveStudent,
   setStudentClassIds,
   updateStudent,
+  updateStudentOperationalStatus,
   updateStudentPhoto,
 } from "../../../src/db/seed";
 import { navigateBackOrReplace } from "../../../src/navigation/safe-router";
 import { useTrainerRouteScope } from "../../../src/navigation/use-trainer-route-scope";
 import { useIsOnline } from "../../../src/hooks/use-is-online";
-import { useDebouncedValue } from "../../../src/hooks/useDebouncedValue";
 import { AnchoredDropdown } from "../../../src/ui/AnchoredDropdown";
 import { AnchoredDropdownOption } from "../../../src/ui/AnchoredDropdownOption";
 import { ConfirmCloseOverlay } from "../../../src/ui/ConfirmCloseOverlay";
 import { ModalSheet } from "../../../src/ui/ModalSheet";
 import { Pressable } from "../../../src/ui/Pressable";
+import { compactUiMetrics } from "../../../src/theme/compact-ui-metrics";
 import { useAppTheme } from "../../../src/ui/app-theme";
 import { useConfirmUndo } from "../../../src/ui/confirm-undo";
 import { GoAtletaIcon } from "../../../src/ui/icon-registry";
@@ -114,13 +115,19 @@ import {
 import {
   buildIncompleteStudentConfirmationMessage,
   formatImportantStudentFields,
-  getMissingImportantStudentFields,
+  getMissingClassRosterFields,
 } from "../../../src/screens/students/application/student-profile-completeness";
 import {
   buildStudentInviteLink,
   getStudentInviteActionErrorMessage,
 } from "../../../src/screens/students/application/student-invite-sharing";
-import { deriveStudentInactivitySuggestions } from "../../../src/screens/students/application/student-inactivity-suggestion";
+import { formatClassRosterFrequency, selectRosterActionTargets, useClassRosterFilters } from "../../../src/screens/students/hooks/use-class-roster-filters";
+import { CompactSelect } from "../../../src/ui/CompactSelect";
+import { useOrganization } from "../../../src/providers/organization-context";
+import { useAuth } from "../../../src/auth/auth";
+import { getSessionIdentity, isSessionIdentityCurrent } from "../../../src/auth/session";
+import { getReadCacheGeneration } from "../../../src/db/client";
+import { ListEmptyState } from "../../../src/ui/ListEmptyState";
 
 const guardianRelationOptions = [
   "Mãe",
@@ -164,7 +171,7 @@ type CreateSectionKey =
   | "links"
   | null;
 type ScreenTab = "alunos" | "cadastro";
-type MembershipFilter = "active" | "inactive";
+
 type DuplicateReviewTarget = {
   group: PossibleDuplicateStudentGroup;
   student: Student;
@@ -279,6 +286,17 @@ const classGenderLabel: Record<ClassGroup["gender"], string> = {
 const formatMoveClassLabel = (cls: ClassGroup) =>
   `${cls.name} • ${cls.unit} • ${classGenderLabel[cls.gender] ?? cls.gender}`;
 
+function applyConfirmedMembership(student: Student, updated?: Student): Student {
+  if (!updated || student.id !== updated.id) return student;
+  return {
+    ...student,
+    membershipStatus: updated.membershipStatus,
+    inactivatedAt: updated.inactivatedAt,
+    inactivatedBy: updated.inactivatedBy,
+    inactivationReason: updated.inactivationReason,
+  };
+}
+
 const matchesClassModality = (
   modalityLabel: string,
   classModality: ClassGroup["modality"] | undefined,
@@ -287,9 +305,22 @@ const matchesClassModality = (
 };
 
 export default function ClassStudentsScreen() {
-  markRender("screen.classStudents.render.main");
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { activeOrganization, isLoading } = useOrganization();
+  const { session, loading } = useAuth();
+  const identity = getSessionIdentity();
+  if (loading || isLoading) return <ActivityIndicator accessibilityLabel="Carregando turma" />;
+  if (!id || !activeOrganization || !session?.user?.id || session.user.id !== identity.userId) {
+    return <ListEmptyState title="Turma indisponível" />;
+  }
+  const scope = JSON.stringify([identity.userId, identity.generation, getReadCacheGeneration(), activeOrganization.id, id]);
+  return <ClassStudentsWorkspace key={scope} id={id} organizationId={activeOrganization.id} />;
+}
+
+function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizationId: string }) {
+  markRender("screen.classStudents.render.main");
   const router = useRouter();
+  const navigation = useNavigation();
   const scopedRoutes = useTrainerRouteScope();
   const { colors } = useAppTheme();
   const { confirm } = useConfirmUndo();
@@ -301,6 +332,7 @@ export default function ClassStudentsScreen() {
     scopedRoutes.scope === "coord" && effectiveProfile === "admin";
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
+  const rosterTable = windowWidth >= 900;
   const isCompactForm = Platform.OS !== "web" && windowWidth <= 760;
   const stackCreateContactFields = windowWidth <= 760;
   const editModalCardStyle = useModalCardStyle({
@@ -331,9 +363,7 @@ export default function ClassStudentsScreen() {
 
   const [cls, setCls] = useState<ClassGroup | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
-  const [attendanceRecords, setAttendanceRecords] = useState<
-    AttendanceRecord[]
-  >([]);
+
   const [studentPhotoAccessUrls, setStudentPhotoAccessUrls] = useState<
     Record<string, string>
   >({});
@@ -352,18 +382,21 @@ export default function ClassStudentsScreen() {
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [screenTab, setScreenTab] = useState<ScreenTab>("alunos");
-  const [membershipFilters, setMembershipFilters] = useState<MembershipFilter[]>([
-    "active",
-    "inactive",
-  ]);
-  const [draftMembershipFilters, setDraftMembershipFilters] = useState<
-    MembershipFilter[]
-  >(["active", "inactive"]);
-  const [studentsFilterModalOpen, setStudentsFilterModalOpen] = useState(false);
+  const rosterFilters = useClassRosterFilters({ classId: id, organizationId, students, enabled: Boolean(cls && !loading && !loadError) });
+  const { matches: matchesRosterFilters } = rosterFilters;
+  const showFrequency = rosterFilters.applied.frequency !== "all";
   const [createExitTarget, setCreateExitTarget] = useState<
     "back" | "alunos" | null
   >(null);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const editingStudentId = editingStudent?.id;
+  const [reactivating, setReactivating] = useState(false);
+  const reactivationRequest = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    setReactivating(false);
+    return () => { reactivationRequest.current = null; };
+  }, [editingStudentId]);
+  const editingFrequency = editingStudent && showFrequency ? rosterFilters.frequencyFor(editingStudent.id) : null;
   const [saving, setSaving] = useState(false);
   const [studentInviteBusyId, setStudentInviteBusyId] = useState<string | null>(
     null,
@@ -380,7 +413,6 @@ export default function ClassStudentsScreen() {
   const [duplicateReviewTarget, setDuplicateReviewTarget] =
     useState<DuplicateReviewTarget | null>(null);
   const duplicateEditorHandoff = useRef(false);
-  const debouncedSearch = useDebouncedValue(search, 250);
   const [dropKey, setDropKey] = useState<DropKey>(null);
   const [showPositionPicker, setShowPositionPicker] = useState(false);
   const [showGuardianRelationPicker, setShowGuardianRelationPicker] =
@@ -712,20 +744,19 @@ export default function ClassStudentsScreen() {
 
   const load = useCallback(
     async (alive?: { current: boolean }) => {
-      if (!id) return;
+      if (!id || !organizationId) return;
       const isAlive = () => !alive || alive.current;
       setLoading(true);
       setLoadError("");
       try {
-        const [classData, list, attendance] = await Promise.all([
-          getClassById(id),
-          getStudentsByClass(id, { includeInactive: true }),
-          getAttendanceByClass(id),
+        const [classData, list] = await Promise.all([
+          getClassById(id, { organizationId }),
+          getStudentsByClass(id, { organizationId, includeInactive: true }),
         ]);
         if (!isAlive()) return;
+        if (!classData || classData.organizationId !== organizationId) throw new Error("Turma indisponível.");
         setCls(classData);
         setStudents(list.slice().sort((a, b) => a.name.localeCompare(b.name)));
-        setAttendanceRecords(attendance);
         setOrganizationStudents(list);
         setOrganizationClasses(classData ? [classData] : []);
         if (classData?.organizationId) {
@@ -762,6 +793,7 @@ export default function ClassStudentsScreen() {
           }
         })();
       } catch (error) {
+        if (!isAlive()) return;
         const message =
           error instanceof Error
             ? error.message
@@ -774,10 +806,10 @@ export default function ClassStudentsScreen() {
         }
         setLoadError(message);
       } finally {
-        setLoading(false);
+        if (isAlive()) setLoading(false);
       }
     },
-    [id],
+    [id, organizationId],
   );
 
   useEffect(() => {
@@ -816,9 +848,9 @@ export default function ClassStudentsScreen() {
   }, [cls?.organizationId, editingStudent, showMoveClassModal]);
 
   useEffect(() => {
-    if (!editingStudent || !cls?.organizationId) return;
+    if (!editingStudentId || !cls?.organizationId) return;
     let cancelled = false;
-    void getStudentClassIds(editingStudent.id, {
+    void getStudentClassIds(editingStudentId, {
       organizationId: cls.organizationId,
     })
       .then((classIds) => {
@@ -833,7 +865,7 @@ export default function ClassStudentsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [cls?.id, cls?.organizationId, editingStudent]);
+  }, [cls?.id, cls?.organizationId, editingStudentId]);
 
   const intakeByStudentId = useMemo(() => {
     const byStudent = new Map<string, AthleteIntake>();
@@ -890,15 +922,13 @@ export default function ClassStudentsScreen() {
     ],
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const alive = { current: true };
-    Promise.resolve().then(() => {
-      void load(alive);
-    });
+    void load(alive);
     return () => {
       alive.current = false;
     };
-  }, [load]);
+  }, [load]));
 
   useEffect(() => {
     let cancelled = false;
@@ -1049,20 +1079,13 @@ export default function ClassStudentsScreen() {
   }, [possibleDuplicateGroups, students]);
   useCopilotActions(duplicateCopilotActions);
 
-  const inactivitySuggestions = useMemo(
-    () => deriveStudentInactivitySuggestions(attendanceRecords),
-    [attendanceRecords],
-  );
-
+  const rosterReady = !loading && !loadError && (!showFrequency || rosterFilters.frequencyStatus === "ready");
   const filtered = useMemo(() => {
-    const t = debouncedSearch.trim().toLowerCase();
+    if (!rosterReady) return [];
+    const t = search.trim().toLowerCase();
+    const digits = t.replace(/\D/g, "");
     return students.filter((s) => {
-      const appearsInactive =
-        s.membershipStatus === "inactive" || inactivitySuggestions.has(s.id);
-      const membershipFilter: MembershipFilter = appearsInactive
-        ? "inactive"
-        : "active";
-      if (!membershipFilters.includes(membershipFilter)) return false;
+      if (!matchesRosterFilters(s)) return false;
       if (!t) return true;
       const p = String(s.phone ?? "").replace(/\D/g, "");
       const raDigits = String(s.ra ?? "").replace(/\D/g, "");
@@ -1071,11 +1094,10 @@ export default function ClassStudentsScreen() {
         String(s.guardianName ?? "")
           .toLowerCase()
           .includes(t) ||
-        p.includes(t.replace(/\D/g, "")) ||
-        raDigits.includes(t.replace(/\D/g, ""))
+        (digits.length > 0 && (p.includes(digits) || raDigits.includes(digits)))
       );
     });
-  }, [debouncedSearch, inactivitySuggestions, membershipFilters, students]);
+  }, [search, matchesRosterFilters, students, rosterReady]);
 
   const pickStudentPhoto = useCallback(async (source: "camera" | "library") => {
     try {
@@ -1146,13 +1168,21 @@ export default function ClassStudentsScreen() {
     }
   }, []);
 
-  const openEdit = (s: Student) => {
+  const editDetailsScroll = useRef<ScrollView>(null);
+  const initialDetailSection = useRef<"links" | "health" | null>(null);
+  const scrollToInitialDetail = (section: "links" | "health", y: number) => {
+    if (initialDetailSection.current === section) {
+      editDetailsScroll.current?.scrollTo({ y, animated: false });
+    }
+  };
+  const openEdit = (s: Student, section?: "links" | "health") => {
+    initialDetailSection.current = section ?? null;
     clearEditValidationError();
     setEditingStudent(s);
     setDropKey(null);
     setShowGuardianRelationPicker(false);
     setShowEditCloseConfirm(false);
-    setOpenSection("studentData");
+    setOpenSection(section ?? "studentData");
     const initialClassId = cls?.id ?? s.classId ?? "";
     setEditUnitFilters(cls?.unit ? [cls.unit] : []);
     setEditClassIds(initialClassId ? [initialClassId] : []);
@@ -1380,6 +1410,7 @@ export default function ClassStudentsScreen() {
   }, [clearEditValidationError]);
 
   const requestCloseEditModal = useCallback(() => {
+    if (reactivationRequest.current) return;
     if (isEditDirty) {
       setShowEditCloseConfirm(true);
       return;
@@ -1641,11 +1672,12 @@ export default function ClassStudentsScreen() {
     }
     clearCreateValidationError();
 
-    const missingImportantFields = getMissingImportantStudentFields({
+    const missingImportantFields = getMissingClassRosterFields({
       name: createName,
       birthDate: birthIso,
       phone: createPhone,
       cpfMasked: createCpf,
+      rg: createRg,
     });
     if (missingImportantFields.length) {
       const confirmed = await confirmDialog({
@@ -1882,7 +1914,7 @@ export default function ClassStudentsScreen() {
   };
 
   const save = () => {
-    if (!editingStudent || !isEditDirty) return;
+    if (!editingStudent || !isEditDirty || reactivationRequest.current) return;
     if (!editClassIds.length) {
       reportEditValidation("classes", "Selecione pelo menos uma turma.");
       return;
@@ -1955,6 +1987,45 @@ export default function ClassStudentsScreen() {
     }
   };
 
+  const reactivateEditingStudent = async () => {
+    if (!editingStudent || editingStudent.membershipStatus !== "inactive" ||
+        editingStudent.organizationId !== organizationId || cls?.organizationId !== organizationId ||
+        saving || photoSaving || reactivationRequest.current) return;
+    const request = Symbol();
+    const identity = getSessionIdentity();
+    const generation = getReadCacheGeneration();
+    const isCurrent = () => reactivationRequest.current === request &&
+      navigation.isFocused() && isSessionIdentityCurrent(identity) && getReadCacheGeneration() === generation;
+    reactivationRequest.current = request;
+    setReactivating(true);
+    try {
+      const confirmed = await confirmDialog({
+        title: "Reativar aluno?",
+        message: "O aluno voltará a aparecer nas chamadas das turmas vinculadas.",
+        confirmLabel: "Reativar",
+        cancelLabel: "Cancelar",
+        onConfirm: () => undefined,
+      });
+      if (!confirmed || !isCurrent()) return;
+      const updated = await updateStudentOperationalStatus(
+        editingStudent.id, { membershipStatus: "active" }, { organizationId },
+      );
+      if (!isCurrent()) return;
+      const replaceStudent = (student: Student) => applyConfirmedMembership(student, updated);
+      setStudents((current) => current.map(replaceStudent));
+      setOrganizationStudents((current) => current.map(replaceStudent));
+      setEditingStudent(replaceStudent(editingStudent));
+      showSaveToast({ message: "Aluno reativado.", variant: "success" });
+    } catch {
+      if (isCurrent()) showSaveToast({ message: "Não foi possível reativar o aluno. Atualize a lista e tente novamente.", variant: "error" });
+    } finally {
+      if (reactivationRequest.current === request) {
+        reactivationRequest.current = null;
+        setReactivating(false);
+      }
+    }
+  };
+
   const closeInactivationModal = useCallback(() => {
     if (inactivationSaving) return;
     setInactivationTargets([]);
@@ -1974,6 +2045,10 @@ export default function ClassStudentsScreen() {
 
   const confirmStudentInactivation = async () => {
     if (inactivationSaving || !inactivationTargets.length) return;
+    if (selectRosterActionTargets(filtered, inactivationTargets.map(student => student.id)).length !== inactivationTargets.length) {
+      setInactivationError("A lista mudou. Feche e selecione os alunos novamente.");
+      return;
+    }
     const reason = inactivationReason.trim();
     if (!reason) {
       setInactivationError("Informe o motivo da inativação.");
@@ -1996,12 +2071,9 @@ export default function ClassStudentsScreen() {
         editingStudent?.id && inactivatedIds.has(editingStudent.id),
       );
 
-      setStudents((current) =>
-        current.filter((student) => !inactivatedIds.has(student.id)),
-      );
-      setOrganizationStudents((current) =>
-        current.map((student) => updatedById.get(student.id) ?? student),
-      );
+      const replaceStudent = (student: Student) => applyConfirmedMembership(student, updatedById.get(student.id));
+      setStudents((current) => current.map(replaceStudent));
+      setOrganizationStudents((current) => current.map(replaceStudent));
       setSelectedStudentIds((current) =>
         current.filter((studentId) => !inactivatedIds.has(studentId)),
       );
@@ -2038,9 +2110,22 @@ export default function ClassStudentsScreen() {
   };
 
   const selectedStudents = useMemo(
-    () => students.filter((student) => selectedStudentIds.includes(student.id)),
-    [selectedStudentIds, students],
+    () => selectRosterActionTargets(filtered, selectedStudentIds),
+    [filtered, selectedStudentIds],
   );
+  const inactiveSelectionIds = useMemo(
+    () => selectedStudents.filter((student) => student.membershipStatus === "inactive").map((student) => student.id),
+    [selectedStudents],
+  );
+  const singleSelectedStudent = selectedStudents.length === 1 ? selectedStudents[0] : null;
+  const activeSelectionCount = selectedStudents.length - inactiveSelectionIds.length;
+  const canInactivateSelection = activeSelectionCount > 0;
+  const canReactivateSelection = inactiveSelectionIds.length > 0;
+  const currentInactiveIds = useRef<readonly string[] | null>(null);
+  useLayoutEffect(() => {
+    currentInactiveIds.current = inactiveSelectionIds;
+    return () => { currentInactiveIds.current = null; };
+  }, [inactiveSelectionIds]);
   const filteredMoveClasses = useMemo(() => {
     const query = normalizeTextKey(moveClassSearch);
     const sortedClasses = moveClasses
@@ -2341,6 +2426,50 @@ export default function ClassStudentsScreen() {
     requestStudentInactivation(selectedStudents);
   }, [requestStudentInactivation, selectedStudents]);
 
+  const handleReactivateSelectedStudents = async () => {
+    const ids = inactiveSelectionIds;
+    if (!ids.length || cls?.organizationId !== organizationId) return;
+    setShowSelectionActionsMenu(false);
+    const identity = getSessionIdentity();
+    const generation = getReadCacheGeneration();
+    const isCurrent = () => currentInactiveIds.current !== null && isSessionIdentityCurrent(identity) &&
+      getReadCacheGeneration() === generation;
+    const singular = ids.length === 1;
+    await confirmDialog({
+      title: singular ? "Reativar 1 aluno?" : `Reativar ${ids.length} alunos?`,
+      message: singular
+        ? "O aluno inativo selecionado voltará às chamadas das turmas vinculadas."
+        : "Os alunos inativos selecionados voltarão às chamadas das turmas vinculadas.",
+      confirmLabel: "Reativar",
+      loadingLabel: "Reativando…",
+      cancelLabel: "Cancelar",
+      onConfirm: async () => {
+        if (!navigation.isFocused() || !isCurrent()) return;
+        const latestIds = new Set(currentInactiveIds.current);
+        if (ids.length !== latestIds.size || ids.some((studentId) => !latestIds.has(studentId))) {
+          showSaveToast({ message: "A seleção mudou. Confira os alunos e tente novamente.", variant: "error" });
+          return;
+        }
+        try {
+          const receipts = await reactivateStudents(ids, { organizationId });
+          if (!isCurrent()) return;
+          const confirmed = new Set(receipts.map((student) => student.id));
+          const applyReactivation = (student: Student): Student => confirmed.has(student.id)
+            ? { ...student, membershipStatus: "active", inactivatedAt: null, inactivatedBy: null, inactivationReason: null }
+            : student;
+          setStudents((current) => current.map(applyReactivation));
+          setOrganizationStudents((current) => current.map(applyReactivation));
+          exitSelectionMode();
+          showSaveToast({ message: singular ? "Aluno reativado." : `${receipts.length} alunos reativados.`, variant: "success" });
+        } catch {
+          if (!isCurrent()) return;
+          showSaveToast({ message: "Não foi possível confirmar a reativação. Confira a lista e tente novamente.", variant: "error" });
+          await load({ get current() { return isCurrent(); } });
+        }
+      },
+    });
+  };
+
   const activeLayout = dropKey ? layouts[dropKey] : null;
   const activeOptions =
     dropKey === "guardian" ? guardianRelationOptions : positionOptions;
@@ -2582,6 +2711,7 @@ export default function ClassStudentsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Cadastrar aluno"
+            disabled={!cls || loading || Boolean(loadError)}
             onPress={() => handleScreenTabChange("cadastro")}
             style={(state) => ({
               minHeight: 44,
@@ -2591,7 +2721,7 @@ export default function ClassStudentsScreen() {
               alignItems: "center",
               gap: 8,
               backgroundColor: colors.primaryBg,
-              opacity: state.pressed ? 0.82 : 1,
+              opacity: !cls || loading || loadError ? 0.55 : state.pressed ? 0.82 : 1,
             })}
           >
             <GoAtletaIcon name="add" size={18} color={colors.primaryText} />
@@ -2602,6 +2732,7 @@ export default function ClassStudentsScreen() {
         }
       />
       <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 2 }}>
+
         {loadError ? (
           <View
             style={{
@@ -2652,14 +2783,13 @@ export default function ClassStudentsScreen() {
           </View>
         ) : null}
 
-        {
+        {loadError ? null : (
           <>
             <View style={{ marginTop: 12 }}>
               <View
                 style={{
-                  flexDirection: "row",
-                  flexWrap: windowWidth < 760 ? "wrap" : "nowrap",
-                  alignItems: "center",
+                  flexDirection: windowWidth < 760 ? "column" : "row",
+                  alignItems: windowWidth < 760 ? "stretch" : "center",
                   gap: 8,
                 }}
               >
@@ -2690,72 +2820,72 @@ export default function ClassStudentsScreen() {
                     {students.length}
                   </Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Mais filtros"
-                  accessibilityState={{ expanded: studentsFilterModalOpen }}
-                  onPress={() => {
-                    setDraftMembershipFilters([...membershipFilters]);
-                    setStudentsFilterModalOpen(true);
-                  }}
-                  style={(state) => ({
-                    minHeight: 42,
-                    paddingHorizontal: 12,
-                    borderWidth: 1,
-                    borderColor:
-                      studentsFilterModalOpen || membershipFilters.length < 2
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0, flexGrow: 1 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Mais filtros"
+                    accessibilityState={{ expanded: rosterFilters.open }}
+                    onPress={rosterFilters.openModal}
+                    style={(state) => ({
+                      minHeight: 42,
+                      paddingHorizontal: 12,
+                      borderWidth: 1,
+                      borderColor:
+                        rosterFilters.open || rosterFilters.count > 0
+                          ? colors.primaryBg
+                          : colors.border,
+                      borderRadius: 12,
+                      backgroundColor: state.hovered ? colors.secondaryBg : colors.card,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 7,
+                    })}
+                  >
+                    <GoAtletaIcon name="options" size={15} color={colors.muted} />
+                    <Text style={{ color: colors.text, fontSize: 12, fontWeight: "800" }}>Mais filtros</Text>
+                    {rosterFilters.count > 0 ? (
+                      <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.primaryBg, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ color: colors.primaryText, fontSize: 9, fontWeight: "900" }}>1</Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Buscar aluno"
+                    placeholderTextColor={colors.placeholder}
+                    style={[inputStyle(colors), { flex: 1, minWidth: 0 }]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isSelectionMode ? "Cancelar seleção" : "Selecionar alunos"
+                    }
+                    onPress={
+                      isSelectionMode ? exitSelectionMode : enterSelectionMode
+                    }
+                    style={{
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: 42,
+                      height: 42,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: isSelectionMode
                         ? colors.primaryBg
                         : colors.border,
-                    borderRadius: 12,
-                    backgroundColor: state.hovered ? colors.secondaryBg : colors.card,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 7,
-                  })}
-                >
-                  <GoAtletaIcon name="options" size={15} color={colors.muted} />
-                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: "800" }}>Mais filtros</Text>
-                  {membershipFilters.length < 2 ? (
-                    <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.primaryBg, alignItems: "center", justifyContent: "center" }}>
-                      <Text style={{ color: colors.primaryText, fontSize: 9, fontWeight: "900" }}>1</Text>
-                    </View>
-                  ) : null}
-                </Pressable>
-                <TextInput
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="Buscar aluno"
-                  placeholderTextColor={colors.placeholder}
-                  style={[inputStyle(colors), { flex: 1 }]}
-                />
-                <Pressable
-                  accessibilityLabel={
-                    isSelectionMode ? "Cancelar seleção" : "Selecionar alunos"
-                  }
-                  onPress={
-                    isSelectionMode ? exitSelectionMode : enterSelectionMode
-                  }
-                  style={{
-                    alignItems: "center",
-                    justifyContent: "center",
-                    width: 42,
-                    height: 42,
-                    borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: isSelectionMode
-                      ? colors.primaryBg
-                      : colors.border,
-                    backgroundColor: isSelectionMode
-                      ? colors.primaryBg
-                      : colors.card,
-                  }}
-                >
-                  <GoAtletaIcon
-                    name={isSelectionMode ? "close" : "students"}
-                    size={18}
-                    color={isSelectionMode ? colors.primaryText : colors.text}
-                  />
-                </Pressable>
+                      backgroundColor: isSelectionMode
+                        ? colors.primaryBg
+                        : colors.card,
+                    }}
+                  >
+                    <GoAtletaIcon
+                      name={isSelectionMode ? "close" : "students"}
+                      size={18}
+                      color={isSelectionMode ? colors.primaryText : colors.text}
+                    />
+                  </Pressable>
+                </View>
               </View>
             </View>
 
@@ -2773,6 +2903,24 @@ export default function ClassStudentsScreen() {
               onRequestClose={() => setShowSelectionActionsMenu(false)}
               interactiveRefs={[selectionActionsAnchorRef]}
             >
+              {singleSelectedStudent ? (
+                <AnchoredDropdownOption active={false} density="compact" accessibilityLabel="Gerenciar turmas vinculadas"
+                  onPress={() => {
+                    setShowSelectionActionsMenu(false);
+                    openEdit(singleSelectedStudent, "links");
+                  }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>Gerenciar turmas vinculadas</Text>
+                </AnchoredDropdownOption>
+              ) : null}
+              {singleSelectedStudent && intakeByStudentId.has(singleSelectedStudent.id) ? (
+                <AnchoredDropdownOption active={false} density="compact" accessibilityLabel="Ver avaliação da turma"
+                  onPress={() => {
+                    setShowSelectionActionsMenu(false);
+                    openEdit(singleSelectedStudent, "health");
+                  }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>Ver avaliação da turma</Text>
+                </AnchoredDropdownOption>
+              ) : null}
               <AnchoredDropdownOption
                 active={false}
                 density="compact"
@@ -2827,43 +2975,55 @@ export default function ClassStudentsScreen() {
                   </Text>
                 </View>
               </AnchoredDropdownOption>
-              <AnchoredDropdownOption
-                active={false}
-                density="compact"
-                onPress={() => {
-                  setShowSelectionActionsMenu(false);
-                  handleInactivateSelectedStudents();
-                }}
-                style={{
-                  backgroundColor: colors.dangerBg,
-                  borderColor: colors.dangerBorder,
-                }}
-              >
-                <View
+              {canReactivateSelection && (
+                <AnchoredDropdownOption active={false} density="compact" onPress={() => void handleReactivateSelectedStudents()}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <GoAtletaIcon name="restore" size={17} color={colors.successText} />
+                    <Text style={{ color: colors.successText, fontSize: 13, fontWeight: "800" }}>
+                      {inactiveSelectionIds.length === 1 ? "Reativar aluno" : "Reativar alunos"}
+                    </Text>
+                  </View>
+                </AnchoredDropdownOption>
+              )}
+              {canInactivateSelection && (
+                <AnchoredDropdownOption
+                  active={false}
+                  density="compact"
+                  onPress={() => {
+                    setShowSelectionActionsMenu(false);
+                    handleInactivateSelectedStudents();
+                  }}
                   style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
+                    backgroundColor: colors.dangerBg,
+                    borderColor: colors.dangerBorder,
                   }}
                 >
-                  <GoAtletaIcon
-                    name="archive"
-                    size={17}
-                    color={colors.dangerText}
-                  />
-                  <Text
+                  <View
                     style={{
-                      color: colors.dangerText,
-                      fontSize: 13,
-                      fontWeight: "800",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 10,
                     }}
                   >
-                    {selectedStudents.length === 1
-                      ? "Inativar aluno"
-                      : "Inativar alunos"}
-                  </Text>
-                </View>
-              </AnchoredDropdownOption>
+                    <GoAtletaIcon
+                      name="archive"
+                      size={17}
+                      color={colors.dangerText}
+                    />
+                    <Text
+                      style={{
+                        color: colors.dangerText,
+                        fontSize: 13,
+                        fontWeight: "800",
+                      }}
+                    >
+                      {activeSelectionCount === 1
+                        ? "Inativar aluno"
+                        : "Inativar alunos"}
+                    </Text>
+                  </View>
+                </AnchoredDropdownOption>
+              )}
               <AnchoredDropdownOption
                 active={false}
                 density="compact"
@@ -2900,7 +3060,7 @@ export default function ClassStudentsScreen() {
               </AnchoredDropdownOption>
             </AnchoredDropdown>
 
-            {windowWidth >= 900 ? (
+            {rosterTable && !showFrequency ? (
               <View
                 style={{
                   height: 42,
@@ -2911,7 +3071,7 @@ export default function ClassStudentsScreen() {
                   alignItems: "center",
                 }}
               >
-                <View style={{ width: 64 }} />
+                <View style={{ width: compactUiMetrics.controlHeight }} />
                 <Text style={{ flex: 2.2, minWidth: 210, paddingHorizontal: 10, color: colors.muted, fontSize: 10, fontWeight: "800" }}>ALUNO</Text>
                 <Text style={{ flex: 0.7, minWidth: 76, paddingHorizontal: 10, color: colors.muted, fontSize: 10, fontWeight: "800" }}>IDADE</Text>
                 <Text style={{ flex: 1, minWidth: 100, paddingHorizontal: 10, color: colors.muted, fontSize: 10, fontWeight: "800" }}>TURMA</Text>
@@ -2923,8 +3083,8 @@ export default function ClassStudentsScreen() {
 
             <ScrollView
               contentContainerStyle={{
-                gap: windowWidth >= 900 ? 0 : 10,
-                paddingTop: windowWidth >= 900 ? 0 : 12,
+                gap: rosterTable ? 0 : compactUiMetrics.smallGap,
+                paddingTop: rosterTable ? 0 : compactUiMetrics.gap,
                 paddingBottom: Math.max(insets.bottom + 36, 52),
               }}
               keyboardShouldPersistTaps="handled"
@@ -2935,12 +3095,18 @@ export default function ClassStudentsScreen() {
                 <Text style={{ color: colors.muted }}>
                   Carregando alunos...
                 </Text>
+              ) : showFrequency && rosterFilters.frequencyStatus !== "ready" ? (
+                <ListEmptyState
+                  title={rosterFilters.frequencyStatus === "error" ? "Não foi possível carregar a frequência" : "Carregando frequência…"}
+                  actionLabel={rosterFilters.frequencyStatus === "error" ? "Tentar novamente" : undefined}
+                  onAction={rosterFilters.frequencyStatus === "error" ? rosterFilters.retry : undefined}
+                />
               ) : filtered.length === 0 ? (
                 <View
                   style={{ alignItems: "center", paddingVertical: 42, gap: 8 }}
                 >
                   <GoAtletaIcon
-                    name={membershipFilters.includes("inactive") && !membershipFilters.includes("active") ? "archive" : "students"}
+                    name={rosterFilters.applied.membership.includes("inactive") && !rosterFilters.applied.membership.includes("active") ? "archive" : "students"}
                     size={24}
                     color={colors.muted}
                   />
@@ -2965,256 +3131,231 @@ export default function ClassStudentsScreen() {
                   const duplicateGroup =
                     duplicateGroupByStudentId.get(s.id) ?? null;
                   const missingImportantFields =
-                    getMissingImportantStudentFields(s);
+                    getMissingClassRosterFields(s);
                   const photoAccessUrl = studentPhotoAccessUrls[s.id];
+                  const frequency = showFrequency ? rosterFilters.frequencyFor(s.id) : null;
                   return (
-                    <Pressable
-                      key={s.id}
-                      onPress={() => {
-                        if (isSelectionMode) {
-                          toggleSelectedStudent(s.id);
-                          return;
-                        }
-                        openEdit(s);
-                      }}
-                      style={(state) => ({
-                        ...(Platform.OS === "web"
-                          ? ({
-                              transition:
-                                "background-color 140ms ease, border-color 140ms ease",
-                            } as any)
-                          : null),
-                        minHeight: windowWidth >= 900 ? 72 : undefined,
-                        borderWidth: windowWidth >= 900 ? 0 : 1,
+                    <View key={s.id}
+                      style={{
+                        minHeight: 56,
+                        borderWidth: rosterTable ? 0 : 1,
                         borderBottomWidth: 1,
-                        borderColor: selected
-                          ? colors.primaryBg + "55"
-                          : colors.border,
-                        borderRadius: windowWidth >= 900 ? 0 : 14,
-                        backgroundColor: selected
-                          ? colors.primaryBg + "0D"
-                          : state.hovered
-                            ? colors.secondaryBg
-                            : "transparent",
-                        padding: windowWidth >= 900 ? 0 : 12,
-                        gap: windowWidth >= 900 ? 0 : 12,
+                        borderColor: selected ? colors.primaryBg + "55" : colors.border,
+                        borderRadius: rosterTable ? 0 : 14,
+                        backgroundColor: selected ? colors.primaryBg + "0D" : "transparent",
+                        paddingHorizontal: rosterTable ? 0 : compactUiMetrics.gap,
+                        paddingVertical: rosterTable ? 0 : compactUiMetrics.smallGap,
+                        gap: rosterTable ? 0 : compactUiMetrics.gap,
                         flexDirection: "row",
                         alignItems: "center",
-                      })}
+                      }}
                     >
-                      <View
-                        style={{
-                          width: 52,
-                          height: 52,
-                          position: "relative",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            photoAccessUrl ? `Ver foto de ${s.name}` : undefined
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          if (isSelectionMode) {
+                            toggleSelectedStudent(s.id);
+                            return;
                           }
-                          disabled={!photoAccessUrl}
-                          onPress={(event) => {
-                            event.stopPropagation?.();
-                            if (photoAccessUrl) {
-                              setPhotoPreview({
-                                uri: photoAccessUrl,
-                                name: s.name,
-                              });
-                            }
-                          }}
+                          if (cls?.id === id && cls?.organizationId === organizationId && s.organizationId === organizationId) {
+                            router.push({ pathname: scopedRoutes.students, params: { studentProfile: s.id, fromClass: id } });
+                          }
+                        }}
+                        style={(state) => ({
+                          flex: 1,
+                          minWidth: 0,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: rosterTable ? 0 : compactUiMetrics.gap,
+                          borderRadius: 8,
+                          backgroundColor: state.hovered ? colors.secondaryBg : "transparent",
+                        })}
+                      >
+                        <View
                           style={{
-                            width: 52,
-                            height: 52,
-                            borderRadius: 26,
-                            overflow: "hidden",
-                            borderWidth: 1,
-                            borderColor: colors.border,
-                            backgroundColor: colors.secondaryBg,
-                            alignItems: "center",
-                            justifyContent: "center",
+                            width: compactUiMetrics.controlHeight,
+                            height: compactUiMetrics.controlHeight,
+                            position: "relative",
+                            flexShrink: 0,
                           }}
                         >
-                          {photoAccessUrl ? (
-                            <Image
-                              source={{ uri: photoAccessUrl }}
-                              style={{ width: "100%", height: "100%" }}
-                              contentFit="cover"
-                              cachePolicy="memory-disk"
-                            />
-                          ) : (
-                            <GoAtletaIcon
-                              name="personSolid"
-                              size={22}
-                              color={colors.muted}
-                            />
-                          )}
-                        </Pressable>
-                        {isSelectionMode ? (
                           <View
                             style={{
-                              position: "absolute",
-                              top: -3,
-                              right: -3,
-                              width: 22,
-                              height: 22,
-                              borderRadius: 11,
-                              borderWidth: 2,
-                              borderColor: selected
-                                ? colors.primaryBg
-                                : colors.border,
+                              width: compactUiMetrics.controlHeight,
+                              height: compactUiMetrics.controlHeight,
+                              borderRadius: compactUiMetrics.controlHeight / 2,
+                              overflow: "hidden",
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                              backgroundColor: colors.secondaryBg,
                               alignItems: "center",
                               justifyContent: "center",
-                              backgroundColor: selected
-                                ? colors.primaryBg
-                                : colors.card,
-                              zIndex: 2,
                             }}
                           >
-                            {selected ? (
+                            {photoAccessUrl ? (
+                              <Image
+                                source={{ uri: photoAccessUrl }}
+                                style={{ width: "100%", height: "100%" }}
+                                contentFit="cover"
+                                cachePolicy="memory-disk"
+                              />
+                            ) : (
                               <GoAtletaIcon
-                                name="checkmark"
-                                size={12}
-                                color={colors.primaryText}
+                                name="personSolid"
+                                size={compactUiMetrics.iconSize}
+                                color={colors.muted}
+                              />
+                            )}
+                            {!frequency && photoAccessUrl ? (
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Ver foto de ${s.name}`}
+                                onPress={(event) => {
+                                  event.stopPropagation?.();
+                                  setPhotoPreview({ uri: photoAccessUrl, name: s.name });
+                                }}
+                                style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}
                               />
                             ) : null}
                           </View>
-                        ) : null}
-                      </View>
-                      <View style={{ flex: windowWidth >= 900 ? 2.2 : 1, minWidth: windowWidth >= 900 ? 210 : 0, paddingHorizontal: windowWidth >= 900 ? 10 : 0, gap: 2 }}>
-                        {duplicateGroup ? (
-                          <StudentDuplicateBadge
-                            colors={colors}
-                            onPress={() =>
-                              setDuplicateReviewTarget({
-                                group: duplicateGroup,
-                                student: s,
-                              })
-                            }
-                          />
-                        ) : null}
-                        <Text
-                          style={{
-                            color: colors.text,
-                            fontWeight: "700",
-                            fontSize: 16,
-                          }}
-                        >
-                          {s.name}
-                        </Text>
-                        {s.membershipStatus === "inactive" ? (
-                          <View
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 5,
-                            }}
-                          >
-                            <GoAtletaIcon
-                              name="archive"
-                              size={13}
-                              color={colors.muted}
-                            />
-                            <Text
+                          {isSelectionMode ? (
+                            <View
                               style={{
-                                color: colors.muted,
-                                fontSize: 11,
-                                fontWeight: "700",
+                                position: "absolute",
+                                top: -3,
+                                right: -3,
+                                width: 22,
+                                height: 22,
+                                borderRadius: 11,
+                                borderWidth: 2,
+                                borderColor: selected
+                                  ? colors.primaryBg
+                                  : colors.border,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                backgroundColor: selected
+                                  ? colors.primaryBg
+                                  : colors.card,
+                                zIndex: 2,
                               }}
                             >
-                              Matrícula inativa
-                            </Text>
-                          </View>
-                        ) : inactivitySuggestions.has(s.id) ? (
-                          <View
+                              {selected ? (
+                                <GoAtletaIcon
+                                  name="checkmark"
+                                  size={12}
+                                  color={colors.primaryText}
+                                />
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </View>
+                        <View style={{ flex: rosterTable ? 2.2 : 1, minWidth: rosterTable ? 210 : 0, paddingHorizontal: rosterTable ? 10 : 0, gap: 2 }}>
+                          {!frequency && duplicateGroup ? (
+                            <StudentDuplicateBadge
+                              colors={colors}
+                              onPress={() =>
+                                setDuplicateReviewTarget({
+                                  group: duplicateGroup,
+                                  student: s,
+                                })
+                              }
+                            />
+                          ) : null}
+                          <Text
                             style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 5,
+                              color: colors.text,
+                              fontWeight: "700",
+                              fontSize: compactUiMetrics.bodyFontSize,
                             }}
                           >
-                            <GoAtletaIcon
-                              name="warningCircle"
-                              size={13}
-                              color={colors.warningText}
-                            />
-                            <Text
-                              style={{
-                                color: colors.warningText,
-                                fontSize: 11,
-                                fontWeight: "700",
-                              }}
-                            >
-                              Revisar ·{" "}
-                              {
-                                inactivitySuggestions.get(s.id)
-                                  ?.consecutiveWeeks
-                              }{" "}
-                              semanas sem presença
-                            </Text>
-                          </View>
-                        ) : null}
-                        {missingImportantFields.length ? (
-                          <View
-                            accessibilityLabel={`Cadastro incompleto: ${formatImportantStudentFields(missingImportantFields)}`}
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 5,
-                            }}
-                          >
-                            <GoAtletaIcon
-                              name="warningCircle"
-                              size={13}
-                              color={colors.warningText}
-                            />
-                            <Text
-                              numberOfLines={windowWidth < 900 ? 2 : 1}
-                              style={{
-                                color: colors.warningText,
-                                fontSize: 11,
-                                fontWeight: "700",
-                                flexShrink: 1,
-                              }}
-                            >
-                              Cadastro incompleto ·{" "}
-                              {formatImportantStudentFields(
-                                missingImportantFields,
-                              )}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      {windowWidth >= 900 ? (
-                        <>
-                          <Text style={{ flex: 0.7, minWidth: 76, paddingHorizontal: 10, color: colors.muted, fontSize: 11 }}>
-                            {s.age || "—"} anos
+                            {s.name}
                           </Text>
-                          <View style={{ flex: 1, minWidth: 100, paddingHorizontal: 10 }}>
-                            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 11, fontWeight: "700" }}>{cls?.name ?? "Turma"}</Text>
-                            <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10 }}>{cls?.unit ?? ""}</Text>
-                          </View>
-                          <View style={{ flex: 0.8, minWidth: 86, paddingHorizontal: 10 }}>
-                            <View style={{ alignSelf: "flex-start", borderRadius: 999, borderWidth: 1, borderColor: s.membershipStatus === "inactive" ? colors.border : inactivitySuggestions.has(s.id) ? colors.warningBg : colors.successBg, paddingHorizontal: 8, paddingVertical: 3 }}>
-                              <Text style={{ color: s.membershipStatus === "inactive" ? colors.muted : inactivitySuggestions.has(s.id) ? colors.warningText : colors.successText, fontSize: 10, fontWeight: "800" }}>
-                                {s.membershipStatus === "inactive" ? "Inativo" : inactivitySuggestions.has(s.id) ? "Revisar" : "Ativo"}
+                          {frequency ? (
+                            <Text style={{ color: frequency.group === "follow_up" ? colors.warningText : colors.muted, fontSize: 11 }}>
+                              {formatClassRosterFrequency(frequency)}
+                            </Text>
+                          ) : null}
+                          {s.membershipStatus === "inactive" ? (
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 5,
+                              }}
+                            >
+                              <GoAtletaIcon
+                                name="archive"
+                                size={13}
+                                color={colors.muted}
+                              />
+                              <Text
+                                style={{
+                                  color: colors.muted,
+                                  fontSize: 11,
+                                  fontWeight: "700",
+                                }}
+                              >
+                                Matrícula inativa
                               </Text>
                             </View>
-                          </View>
-                          <View style={{ flex: 1.5, minWidth: 170, paddingHorizontal: 10 }}>
-                            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 11 }}>{s.guardianName || "Responsável não informado"}</Text>
-                            <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10 }}>{s.guardianPhone || s.phone || "Sem contato"}</Text>
-                          </View>
-                        </>
-                      ) : null}
+                          ) : null}
+                          {!frequency && missingImportantFields.length ? (
+                            <View
+                              accessibilityLabel={`Cadastro incompleto: ${formatImportantStudentFields(missingImportantFields)}`}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 5,
+                              }}
+                            >
+                              <GoAtletaIcon
+                                name="warningCircle"
+                                size={13}
+                                color={colors.warningText}
+                              />
+                              <Text
+                                numberOfLines={windowWidth < 900 ? 2 : 1}
+                                style={{
+                                  color: colors.warningText,
+                                  fontSize: 11,
+                                  fontWeight: "700",
+                                  flexShrink: 1,
+                                }}
+                              >
+                                Cadastro incompleto ·{" "}
+                                {formatImportantStudentFields(
+                                  missingImportantFields,
+                                )}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        {rosterTable && !frequency ? (
+                          <>
+                            <Text style={{ flex: 0.7, minWidth: 76, paddingHorizontal: 10, color: colors.muted, fontSize: 11 }}>
+                              {s.age || "—"} anos
+                            </Text>
+                            <View style={{ flex: 1, minWidth: 100, paddingHorizontal: 10 }}>
+                              <Text numberOfLines={1} style={{ color: colors.text, fontSize: 11, fontWeight: "700" }}>{cls?.name ?? "Turma"}</Text>
+                              <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10 }}>{cls?.unit ?? ""}</Text>
+                            </View>
+                            <View style={{ flex: 0.8, minWidth: 86, paddingHorizontal: 10 }}>
+                              <StudentMembershipBadge status={s.membershipStatus} />
+                            </View>
+                            <View style={{ flex: 1.5, minWidth: 170, paddingHorizontal: 10 }}>
+                              <Text numberOfLines={1} style={{ color: colors.text, fontSize: 11 }}>{s.guardianName || "Responsável não informado"}</Text>
+                              <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10 }}>{s.guardianPhone || s.phone || "Sem contato"}</Text>
+                            </View>
+                          </>
+                        ) : null}
+                      </Pressable>
                       <View
                         style={{
-                          width: windowWidth >= 900 ? 96 : undefined,
+                          width: rosterTable ? 96 : undefined,
+                          justifyContent: "center",
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 8,
+                          gap: 12,
                         }}
                       >
                         {!s.studentUserId ? (
@@ -3224,11 +3365,13 @@ export default function ClassStudentsScreen() {
                               void generateStudentAppInvite(s);
                             }}
                             disabled={Boolean(studentInviteBusyId)}
+                            accessibilityRole="button"
+                            hitSlop={6}
                             accessibilityLabel={`Gerar convite para o app de ${s.name}`}
                             style={{
-                              width: 42,
-                              height: 42,
-                              borderRadius: 21,
+                              width: compactUiMetrics.controlHeight,
+                              height: compactUiMetrics.controlHeight,
+                              borderRadius: compactUiMetrics.controlHeight / 2,
                               alignItems: "center",
                               justifyContent: "center",
                               backgroundColor: colors.primaryBg,
@@ -3247,7 +3390,7 @@ export default function ClassStudentsScreen() {
                             ) : (
                               <GoAtletaIcon
                                 name="link"
-                                size={20}
+                                size={compactUiMetrics.iconSize}
                                 color={colors.primaryText}
                               />
                             )}
@@ -3266,11 +3409,13 @@ export default function ClassStudentsScreen() {
                               : Promise.resolve());
                           }}
                           disabled={!hasPhone}
+                          accessibilityRole="button"
+                          hitSlop={6}
                           accessibilityLabel={`Abrir WhatsApp de ${s.name}`}
                           style={{
-                            width: 42,
-                            height: 42,
-                            borderRadius: 21,
+                            width: compactUiMetrics.controlHeight,
+                            height: compactUiMetrics.controlHeight,
+                            borderRadius: compactUiMetrics.controlHeight / 2,
                             alignItems: "center",
                             justifyContent: "center",
                             backgroundColor: hasPhone
@@ -3283,18 +3428,18 @@ export default function ClassStudentsScreen() {
                         >
                           <GoAtletaIcon
                             name="whatsapp"
-                            size={20}
+                            size={compactUiMetrics.iconSize}
                             color={hasPhone ? "#fff" : colors.muted}
                           />
                         </Pressable>
                       </View>
-                    </Pressable>
+                    </View>
                   );
                 })
               )}
             </ScrollView>
           </>
-        }
+        )}
       </View>
 
       {isSelectionMode && selectedStudents.length > 0 ? (
@@ -3343,22 +3488,37 @@ export default function ClassStudentsScreen() {
             >
               <GoAtletaIcon name="swap" size={17} color={colors.text} />
             </Pressable>
-            <Pressable
-              onPress={handleDuplicateSelectedStudents}
-              style={{ width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}
-              accessibilityLabel="Duplicar alunos"
-            >
-              <GoAtletaIcon name="copy" size={17} color={colors.text} />
-            </Pressable>
-            <Pressable
-              onPress={handleInactivateSelectedStudents}
-              style={{ width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: colors.dangerBorder, backgroundColor: colors.dangerBg, alignItems: "center", justifyContent: "center" }}
-              accessibilityLabel="Inativar alunos"
-            >
-              <GoAtletaIcon name="archive" size={17} color={colors.dangerText} />
-            </Pressable>
+            {(windowWidth >= 480 || !canInactivateSelection || !canReactivateSelection) && (
+              <Pressable
+                onPress={handleDuplicateSelectedStudents}
+                style={{ width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}
+                accessibilityLabel="Duplicar alunos"
+              >
+                <GoAtletaIcon name="copy" size={17} color={colors.text} />
+              </Pressable>
+            )}
+            {canReactivateSelection && (
+              <Pressable
+                onPress={() => void handleReactivateSelectedStudents()}
+                accessibilityRole="button"
+                accessibilityLabel="Reativar alunos"
+                style={{ width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: colors.successBorder, backgroundColor: colors.successBg, alignItems: "center", justifyContent: "center" }}
+              >
+                <GoAtletaIcon name="restore" size={17} color={colors.successText} />
+              </Pressable>
+            )}
+            {canInactivateSelection && (
+              <Pressable
+                onPress={handleInactivateSelectedStudents}
+                style={{ width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: colors.dangerBorder, backgroundColor: colors.dangerBg, alignItems: "center", justifyContent: "center" }}
+                accessibilityLabel="Inativar alunos"
+              >
+                <GoAtletaIcon name="archive" size={17} color={colors.dangerText} />
+              </Pressable>
+            )}
             <View ref={selectionActionsAnchorRef}>
               <Pressable
+                accessibilityRole="button"
                 onPress={handleSelectionMore}
                 style={{ width: 38, height: 38, borderRadius: 12, borderWidth: 1, borderColor: showSelectionActionsMenu ? colors.primaryBg : colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}
                 accessibilityLabel="Mais ações"
@@ -3372,33 +3532,33 @@ export default function ClassStudentsScreen() {
       ) : null}
 
       <ModalSheet
-        visible={studentsFilterModalOpen}
+        visible={rosterFilters.open}
         dialogLabel="Filtrar alunos"
-        onClose={() => setStudentsFilterModalOpen(false)}
+        onClose={rosterFilters.closeModal}
         position="center"
-        cardStyle={{ width: "100%", maxWidth: 480, padding: 0, borderRadius: 20, overflow: "hidden" }}
+        cardStyle={{ width: "100%", maxWidth: 480, maxHeight: "90%", padding: 0, borderRadius: 20, overflow: "hidden" }}
       >
         <View style={{ minHeight: 58, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: "900" }}>Filtrar alunos</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Fechar filtros" onPress={() => setStudentsFilterModalOpen(false)} style={(state) => ({ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: state.hovered ? colors.secondaryBg : "transparent" })}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fechar filtros" onPress={rosterFilters.closeModal} style={(state) => ({ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: state.hovered ? colors.secondaryBg : "transparent" })}>
             <GoAtletaIcon name="close" size={18} color={colors.muted} />
           </Pressable>
         </View>
-        <View style={{ padding: 18, gap: 12 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, gap: 12 }}>
           <Text style={{ color: colors.text, fontSize: 13, fontWeight: "900" }}>Status</Text>
           {(["active", "inactive"] as const).map((value) => {
-            const checked = draftMembershipFilters.includes(value);
+            const checked = rosterFilters.draft.membership.includes(value);
             const count = students.filter((student) =>
               value === "inactive"
-                ? student.membershipStatus === "inactive" || inactivitySuggestions.has(student.id)
-                : student.membershipStatus !== "inactive" && !inactivitySuggestions.has(student.id),
+                ? student.membershipStatus === "inactive"
+                : student.membershipStatus !== "inactive",
             ).length;
             return (
               <Pressable
                 key={value}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked }}
-                onPress={() => setDraftMembershipFilters((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])}
+                onPress={() => rosterFilters.toggleMembership(value)}
                 style={(state) => ({ minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: checked ? colors.primaryBg : colors.border, backgroundColor: state.hovered ? colors.secondaryBg : colors.card, flexDirection: "row", alignItems: "center", gap: 10 })}
               >
                 <GoAtletaIcon name={checked ? "checkbox" : "square"} size={18} color={checked ? colors.primaryBg : colors.muted} />
@@ -3407,16 +3567,27 @@ export default function ClassStudentsScreen() {
               </Pressable>
             );
           })}
-        </View>
+          <View style={{ borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 4 }}>
+            <CompactSelect label="Frequência (30 dias)" value={rosterFilters.draft.frequency}
+              options={rosterFilters.frequencyOptions} onChange={rosterFilters.selectFrequency} />
+            {rosterFilters.frequencyStatus === "error" ? (
+              <Pressable accessibilityRole="button" onPress={rosterFilters.retry}
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ color: colors.dangerText, fontSize: 12 }}>Erro ao carregar frequência · Tentar novamente</Text>
+              </Pressable>
+            ) : rosterFilters.frequencyStatus === "loading" ? (
+              <Text style={{ color: colors.muted, fontSize: 11 }}>Carregando frequência…</Text>
+            ) : null}
+          </View>
+        </ScrollView>
         <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: "row", justifyContent: "space-between", gap: 10 }}>
-          <Pressable accessibilityRole="button" onPress={() => setDraftMembershipFilters(["active", "inactive"])} suppressWebHoverFeedback style={{ minHeight: 42, paddingHorizontal: 4, justifyContent: "center" }}>
-            <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>Marcar todos</Text>
+          <Pressable accessibilityRole="button" onPress={rosterFilters.clear} suppressWebHoverFeedback style={{ minHeight: 42, paddingHorizontal: 4, justifyContent: "center" }}>
+            <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "800" }}>Limpar filtros</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              setMembershipFilters([...draftMembershipFilters]);
-              setStudentsFilterModalOpen(false);
+              rosterFilters.apply();
               exitSelectionMode();
             }}
             style={{ minWidth: 142, minHeight: 44, paddingHorizontal: 18, borderRadius: 12, backgroundColor: colors.primaryBg, alignItems: "center", justifyContent: "center" }}
@@ -4819,6 +4990,7 @@ export default function ClassStudentsScreen() {
       <ModalSheet
         visible={Boolean(editingStudent)}
         onClose={requestCloseEditModal}
+        dialogLabel="Editar aluno"
         position="center"
         cardStyle={[
           editModalCardStyle,
@@ -4863,12 +5035,21 @@ export default function ClassStudentsScreen() {
               </Pressable>
             </View>
             <ScrollView
+              ref={editDetailsScroll}
+              onTouchStart={() => { initialDetailSection.current = null; }}
+              onScrollBeginDrag={() => { initialDetailSection.current = null; }}
               style={{ flex: 1 }}
               contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator
               persistentScrollbar={Platform.OS === "android"}
             >
+              {editingFrequency ? (
+                <View style={{ gap: 2 }}>
+                  <Text style={{ color: colors.text, fontWeight: "700" }}>Frequência nos últimos 30 dias</Text>
+                  <Text style={{ color: colors.muted }}>{formatClassRosterFrequency(editingFrequency)}</Text>
+                </View>
+              ) : null}
               <View
                 style={{
                   flexDirection: "row",
@@ -5486,6 +5667,7 @@ export default function ClassStudentsScreen() {
               </View>
 
               <View
+                onLayout={(event) => scrollToInitialDetail("health", event.nativeEvent.layout.y)}
                 style={{
                   borderWidth: 1,
                   borderColor: colors.border,
@@ -5946,6 +6128,7 @@ export default function ClassStudentsScreen() {
               </View>
 
               <View
+                onLayout={(event) => scrollToInitialDetail("links", event.nativeEvent.layout.y)}
                 style={{
                   borderWidth: 1,
                   borderColor: colors.border,
@@ -6191,33 +6374,55 @@ export default function ClassStudentsScreen() {
                 ) : null}
               </View>
 
-              <Pressable
-                onPress={() => {
-                  if (editingStudent) {
-                    requestStudentInactivation([editingStudent]);
-                  }
-                }}
-                disabled={!editingStudent || saving || inactivationSaving}
-                style={{
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: colors.warningText,
-                  backgroundColor: colors.warningBg,
-                  paddingVertical: 10,
-                  alignItems: "center",
-                  opacity:
-                    !editingStudent || saving || inactivationSaving ? 0.45 : 1,
-                }}
-              >
-                <Text
+              {editingStudent?.membershipStatus === "inactive" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void reactivateEditingStudent()}
+                  disabled={saving || photoSaving || reactivating}
                   style={{
-                    color: colors.warningText,
-                    fontWeight: "700",
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.successText,
+                    backgroundColor: colors.successBg,
+                    paddingVertical: 10,
+                    alignItems: "center",
+                    opacity: saving || photoSaving || reactivating ? 0.45 : 1,
                   }}
                 >
-                  Inativar aluno
-                </Text>
-              </Pressable>
+                  <Text style={{ color: colors.successText, fontWeight: "700" }}>
+                    {reactivating ? "Reativando..." : "Reativar aluno"}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (editingStudent) {
+                      requestStudentInactivation([editingStudent]);
+                    }
+                  }}
+                  disabled={!editingStudent || saving || inactivationSaving}
+                  style={{
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.warningText,
+                    backgroundColor: colors.warningBg,
+                    paddingVertical: 10,
+                    alignItems: "center",
+                    opacity:
+                      !editingStudent || saving || inactivationSaving ? 0.45 : 1,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.warningText,
+                      fontWeight: "700",
+                    }}
+                  >
+                    Inativar aluno
+                  </Text>
+                </Pressable>
+              )}
             </ScrollView>
 
             <View
@@ -6229,14 +6434,14 @@ export default function ClassStudentsScreen() {
             >
               <Pressable
                 onPress={() => void save()}
-                disabled={saving || photoSaving || !isEditDirty}
+                disabled={saving || photoSaving || reactivating || !isEditDirty}
                 style={{
                   borderRadius: 12,
                   backgroundColor: colors.primaryBg,
                   paddingVertical: 11,
                   alignItems: "center",
                   opacity:
-                    saving || photoSaving ? 0.7 : !isEditDirty ? 0.45 : 1,
+                    saving || photoSaving || reactivating ? 0.7 : !isEditDirty ? 0.45 : 1,
                 }}
               >
                 <Text
@@ -6287,6 +6492,7 @@ export default function ClassStudentsScreen() {
 
       <ModalSheet
         visible={inactivationTargets.length > 0}
+        dialogLabel={inactivationTargets.length === 1 ? "Inativar aluno" : "Inativar alunos"}
         onClose={closeInactivationModal}
         position="center"
         overlayZIndex={19000}

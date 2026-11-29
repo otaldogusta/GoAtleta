@@ -1,14 +1,14 @@
+import { attendancePdfDates } from "./attendance-pdf-dates";
+import { PROFILE_NAME_FALLBACK } from "../../../core/profile-name";
 import { resolveClassDevelopmentLevelLabel } from "../../../core/class-development-level";
 import type { AttendanceRecord, ClassGroup, Student } from "../../../core/models";
-import { buildClassDocumentPdfFileName } from "../../../pdf/class-document-file-name";
+import { buildClassDocumentPdfFileName, sanitizeDocumentFilePart } from "../../../pdf/class-document-file-name";
 import { resolveAttendanceStudentsForDate } from "../../attendance/attendance-roster";
 
-export function resolveClassRosterExportStudents(
-  students: Student[],
-  history: AttendanceRecord[],
-  now = new Date(),
-) {
-  return resolveAttendanceStudentsForDate(students, [], history, now);
+const classNameOrder = new Intl.Collator("pt-BR");
+
+export function resolveClassRosterExportStudents(students: Student[]) {
+  return resolveAttendanceStudentsForDate(students, []);
 }
 
 export type AttendanceExportClassInfo = {
@@ -70,6 +70,7 @@ export type AttendanceExportSummaryRow = {
   unit: string;
   className: string;
   professorNames: string;
+  internNames?: string;
   sessions: number;
   present: number;
   absent: number;
@@ -83,7 +84,21 @@ export type AttendanceExportClassStaff = {
   displayName?: string | null;
 };
 
+export type AttendancePdfScheduleInputs = {
+  memberships: { classId: string; studentId: string; since: string }[];
+  pauses: { classId: string; date: string }[];
+  makeups: { classId: string; originalDate: string; date: string }[];
+};
+
+export type AttendancePdfCalendar = Pick<AttendanceExportSummaryRow, "className" | "unit" | "professorNames" | "classInfo"> & {
+  classId: string;
+  dates: string[];
+  roster: { id: string; name: string; since: string }[];
+  includeEmpty: boolean;
+};
+
 export type AttendanceExportData = {
+  pdfCalendars?: AttendancePdfCalendar[];
   details: AttendanceExportDetailRow[];
   summary: AttendanceExportSummaryRow[];
   totalRecords: number;
@@ -93,6 +108,7 @@ export type AttendanceExportData = {
 };
 
 type BuildAttendanceExportDataParams = {
+  pdfSchedule?: AttendancePdfScheduleInputs;
   classes: ClassGroup[];
   students: AttendanceExportSourceStudent[];
   records: AttendanceExportSourceRecord[];
@@ -111,6 +127,7 @@ export function buildAttendanceExportData({
   classes,
   students,
   records,
+  pdfSchedule,
   classStaffAssignments = [],
   startDate,
   endDate,
@@ -121,36 +138,41 @@ export function buildAttendanceExportData({
   attendanceStatus,
   membershipStatus,
 }: BuildAttendanceExportDataParams): AttendanceExportData {
-  const professorAssignments = classStaffAssignments.filter(
-    (assignment) => assignment.staffRole !== "intern",
-  );
   const professorIdsByClass = new Map<string, Set<string>>();
   const professorNamesByClass = new Map<string, Set<string>>();
-  for (const assignment of professorAssignments) {
-    const ids = professorIdsByClass.get(assignment.classId) ?? new Set<string>();
-    ids.add(assignment.userId);
-    professorIdsByClass.set(assignment.classId, ids);
-
-    const displayName = assignment.displayName?.trim();
-    if (displayName) {
-      const names = professorNamesByClass.get(assignment.classId) ?? new Set<string>();
-      names.add(displayName);
-      professorNamesByClass.set(assignment.classId, names);
+  const internNamesByClass = new Map<string, Set<string>>();
+  for (const assignment of classStaffAssignments) {
+    if (assignment.staffRole !== "intern") {
+      const ids = professorIdsByClass.get(assignment.classId) ?? new Set<string>();
+      ids.add(assignment.userId);
+      professorIdsByClass.set(assignment.classId, ids);
     }
+    if (assignment.staffRole === "assistant") continue;
+    const displayName = assignment.displayName?.trim();
+    if (!displayName || displayName === PROFILE_NAME_FALLBACK) continue;
+    const namesByClass = assignment.staffRole === "head" ? professorNamesByClass : internNamesByClass;
+    const names = namesByClass.get(assignment.classId) ?? new Set<string>();
+    names.add(displayName);
+    namesByClass.set(assignment.classId, names);
   }
-  const getProfessorNames = (targetClassId: string) => {
-    const names = Array.from(professorNamesByClass.get(targetClassId) ?? [])
-      .sort((left, right) => left.localeCompare(right, "pt-BR"));
-    return names.length ? names.join(", ") : "Professor não definido";
-  };
+  const formatNames = (names?: Set<string>) => Array.from(names ?? []).sort(classNameOrder.compare).join(", ");
   const scopedClasses = classes.filter((item) => {
     if (unit && item.unit !== unit) return false;
     if (classId && item.id !== classId) return false;
     if (professorId && !professorIdsByClass.get(item.id)?.has(professorId)) return false;
     return true;
   });
-  const classById = new Map(scopedClasses.map((item) => [item.id, item]));
+  const classById = new Map(scopedClasses.map((item) => [item.id, {
+    classId: item.id,
+    className: item.name,
+    unit: item.unit,
+    professorNames: formatNames(professorNamesByClass.get(item.id)) || "Professor não definido",
+    internNames: formatNames(internNamesByClass.get(item.id)),
+    classInfo: buildAttendanceExportClassInfo(item),
+  }]));
   const studentById = new Map(students.map((item) => [item.id, item]));
+  const metricsByClass = new Map<string, { dates: Set<string>; present: number; absent: number }>();
+  let totalPresent = 0;
   const metricRecords = records
     .filter(
       (record) =>
@@ -161,32 +183,38 @@ export function buildAttendanceExportData({
         (!membershipStatus ||
           membershipStatus === "all" ||
           studentById.get(record.studentId)?.membershipStatus === membershipStatus)
-    )
+    );
+  for (const record of metricRecords) {
+    let metrics = metricsByClass.get(record.classId);
+    if (!metrics) {
+      metrics = { dates: new Set(), present: 0, absent: 0 };
+      metricsByClass.set(record.classId, metrics);
+    }
+    metrics.dates.add(record.date);
+    if (record.status === "presente") {
+      metrics.present++;
+      totalPresent++;
+    } else {
+      metrics.absent++;
+    }
+  }
+  const detailRecords = metricRecords
+    .filter((record) => !attendanceStatus || attendanceStatus === "all" || record.status === attendanceStatus)
     .sort((left, right) => {
       const byDate = left.date.localeCompare(right.date);
       if (byDate !== 0) return byDate;
-      const leftClass = classById.get(left.classId)?.name ?? "";
-      const rightClass = classById.get(right.classId)?.name ?? "";
-      return leftClass.localeCompare(rightClass, "pt-BR");
+      const leftClass = classById.get(left.classId)!.className;
+      const rightClass = classById.get(right.classId)!.className;
+      return classNameOrder.compare(leftClass, rightClass);
     });
-  const detailRecords = metricRecords.filter(
-    (record) =>
-      !attendanceStatus ||
-      attendanceStatus === "all" ||
-      record.status === attendanceStatus,
-  );
 
   const details = detailRecords.map<AttendanceExportDetailRow>((record) => {
     const classGroup = classById.get(record.classId)!;
     const student = studentById.get(record.studentId);
     return {
       studentId: record.studentId,
-      classInfo: buildAttendanceExportClassInfo(classGroup),
-      classId: record.classId,
+      ...classGroup,
       date: record.date,
-      unit: classGroup.unit,
-      className: classGroup.name,
-      professorNames: getProfessorNames(classGroup.id),
       studentName: student?.name ?? "Aluno não localizado",
       membershipStatus: student
         ? student.membershipStatus === "inactive"
@@ -198,34 +226,47 @@ export function buildAttendanceExportData({
   });
 
   const summary = scopedClasses
+    .filter((group) => metricsByClass.has(group.id))
     .map<AttendanceExportSummaryRow>((classGroup) => {
-      const classRecords = metricRecords.filter((record) => record.classId === classGroup.id);
-      const present = classRecords.filter((record) => record.status === "presente").length;
-      const absent = classRecords.length - present;
+      const { present, absent, dates } = metricsByClass.get(classGroup.id)!;
       return {
-        classId: classGroup.id,
-        classInfo: buildAttendanceExportClassInfo(classGroup),
-        unit: classGroup.unit,
-        className: classGroup.name,
-        professorNames: getProfessorNames(classGroup.id),
-        sessions: new Set(classRecords.map((record) => record.date)).size,
+        ...classById.get(classGroup.id)!,
+        sessions: dates.size,
         present,
         absent,
-        attendanceRate: classRecords.length
-          ? Math.round((present / classRecords.length) * 100)
-          : 0,
+        attendanceRate: Math.round((present / (present + absent)) * 100),
       };
-    })
-    .filter((row) => row.sessions > 0)
-    .sort((left, right) => {
-      const byUnit = left.unit.localeCompare(right.unit, "pt-BR");
-      return byUnit !== 0 ? byUnit : left.className.localeCompare(right.className, "pt-BR");
     });
 
-  const totalPresent = metricRecords.filter((record) => record.status === "presente").length;
   const totalAbsent = metricRecords.length - totalPresent;
 
+  const pdfCalendars = pdfSchedule && scopedClasses.map(group => {
+    const paused = new Set(pdfSchedule.pauses.filter(p => p.classId === group.id).map(p => p.date));
+    const makeups = pdfSchedule.makeups.filter(m => m.classId === group.id);
+    for (const makeup of makeups) paused.add(makeup.originalDate);
+    const firstDate = group.createdAt?.slice(0, 10) > startDate ? group.createdAt.slice(0, 10) : startDate;
+    const dates = attendancePdfDates(firstDate, endDate, group.daysOfWeek ?? [], paused,
+      makeups.map(m => m.date).filter(date => !paused.has(date)));
+    const includeRoster = (!attendanceStatus || attendanceStatus === "all") && membershipStatus !== "inactive";
+    const roster = includeRoster ? pdfSchedule.memberships.flatMap(link => {
+      if (link.classId !== group.id || (studentId && link.studentId !== studentId)) return [];
+      const student = studentById.get(link.studentId);
+      return student && student.membershipStatus !== "inactive" ? [{ id: student.id, name: student.name, since: link.since }] : [];
+    }) : [];
+    return { ...classById.get(group.id)!, dates, roster,
+      includeEmpty: firstDate <= endDate && !studentId && (!membershipStatus || membershipStatus === "all") && (!attendanceStatus || attendanceStatus === "all") };
+  });
+  for (const calendar of pdfCalendars ?? []) {
+    const lastDate = calendar.dates[calendar.dates.length - 1];
+    if (metricsByClass.has(calendar.classId)) continue;
+    if (calendar.includeEmpty || (lastDate && calendar.roster.some(student => student.since <= lastDate))) {
+      summary.push({ ...classById.get(calendar.classId)!, sessions: 0, present: 0, absent: 0, attendanceRate: 0 });
+    }
+  }
+  summary.sort((left, right) => left.unit.localeCompare(right.unit, "pt-BR") || left.className.localeCompare(right.className, "pt-BR"));
+
   return {
+    ...(pdfCalendars ? { pdfCalendars } : {}),
     details,
     summary,
     totalRecords: details.length,
@@ -269,22 +310,23 @@ export function buildAttendanceExportFileParts(params: {
   attendanceStatus?: AttendanceExportStatusFilter | null;
   membershipStatus?: AttendanceExportMembershipFilter | null;
 }) {
+  const first = params.startDate.split("-").reverse().join(".");
+  const last = params.endDate.split("-").reverse().join(".");
   return [
-    "chamadas",
+    "Chamadas",
     params.scope,
     params.professorName?.trim() || null,
     params.studentName?.trim() || null,
     params.attendanceStatus === "presente"
-      ? "presencas"
+      ? "Presenças"
       : params.attendanceStatus === "faltou"
-        ? "faltas"
+        ? "Faltas"
         : null,
     params.membershipStatus === "active"
-      ? "ativos"
+      ? "Ativos"
       : params.membershipStatus === "inactive"
-        ? "inativos"
+        ? "Inativos"
         : null,
-    params.startDate,
-    params.endDate,
-  ].filter((part): part is string => Boolean(part));
+    first === last ? first : `${first} a ${last}`,
+  ].filter((part): part is string => Boolean(part)).map(sanitizeDocumentFilePart).filter(Boolean);
 }

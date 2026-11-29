@@ -1,18 +1,22 @@
 import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
 import { useAuth } from "../../auth/auth";
 import { useRole } from "../../auth/role";
 import { markRender } from "../../observability/perf";
-import { compactUiMetrics as metrics, spacing } from "../../theme/tokens";
+import { compactUiMetrics as metrics, radius, spacing } from "../../theme/tokens";
 import { ListEmptyState } from "../../ui/ListEmptyState";
+import { Pressable } from "../../ui/Pressable";
 import { useAppTheme } from "../../ui/app-theme";
 import { GoAtletaIcon } from "../../ui/icon-registry";
 import { useResponsiveLayout } from "../../ui/use-responsive-layout";
 import { HomeShortcutSearch, type HomeSearchShortcut } from "../home/components/HomeShortcutSearch";
+import { formatAthleteHomeDate } from "../student/AthleteHomeScheduleUi";
+import { studentHighlighted } from "../student/StudentUi";
+import { FamilyHomeSchedule, FamilyHomeShortcut } from "./FamilyHomeSchedule";
 import { FamilyScreenShell } from "./FamilyScreenShell";
-import { FamilyScheduleItemCard } from "./FamilyScheduleItemCard";
 import { FamilyStudentSwitcher } from "./FamilyStudentSwitcher";
 import { FamilyButton } from "./FamilyUi";
 import { useFamilyOverview } from "./useFamilyOverview";
@@ -31,9 +35,25 @@ export function FamilyHomeScreen() {
   const { session } = useAuth();
   const { role, selectedFamilyStudent } = useRole();
   const { overview, loading, failed, refresh } = useFamilyOverview();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const canShowAgenda = selectedFamilyStudent?.canViewAgenda && overview?.canViewSchedule;
-  const nextSchedule = canShowAgenda ? overview?.nextSchedule[0] : undefined;
-  const attendance = selectedFamilyStudent?.canViewAttendance && overview?.attendance;
+  const attendance = selectedFamilyStudent?.canViewAttendance && overview?.canViewAttendance ? overview.attendance : undefined;
+  const displayName = session?.user.user_metadata?.full_name;
+  const firstName = typeof displayName === "string" ? displayName.trim().split(/\s+/)[0] : "";
+  const openProfile = () => router.push("/family/profile");
+  const shortcuts = (
+    <>
+      {selectedFamilyStudent?.canViewFinance ? (
+        <FamilyHomeShortcut label="Pagamentos" icon="payments" onPress={() => router.push("/family/payments")} />
+      ) : null}
+      <FamilyHomeShortcut label="Vínculos familiares" icon="organization" onPress={openProfile} />
+    </>
+  );
   const searchShortcuts = familySearchShortcuts.filter(({ id }) => (
     id === "profile" ||
     (id === "agenda" && selectedFamilyStudent?.canViewAgenda && overview?.canViewSchedule !== false) ||
@@ -42,25 +62,40 @@ export function FamilyHomeScreen() {
 
   return (
     <FamilyScreenShell
-      title="Hoje"
+      variant="content"
+      title={firstName ? `Olá, ${firstName}` : "Olá"}
+      subtitle={formatAthleteHomeDate(now)}
+      headerContext={selectedFamilyStudent ? <FamilyStudentSwitcher compact /> : null}
       headerAction={role === "family" && session?.user.id ? (
-        <HomeShortcutSearch
-          key={JSON.stringify([session.user.id, selectedFamilyStudent?.relationshipId])}
-          triggerId="family-home-search-trigger"
-          entries={searchShortcuts}
-        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: metrics.smallGap }}>
+          <HomeShortcutSearch
+            key={JSON.stringify([session.user.id, selectedFamilyStudent?.relationshipId])}
+            triggerId="family-home-search-trigger"
+            entries={searchShortcuts}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Abrir perfil" onPress={openProfile}
+            suppressWebHoverFeedback disableWebPressScale style={state => ({
+              width: metrics.touchTarget, height: metrics.touchTarget, alignItems: "center", justifyContent: "center",
+              borderRadius: radius.full, backgroundColor: studentHighlighted(state) ? colors.secondaryBg : "transparent",
+            })}
+          >
+            <View style={{ width: metrics.controlHeight, height: metrics.controlHeight, borderRadius: radius.full,
+              borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
+              <GoAtletaIcon name="personSolid" size={metrics.iconSize} color={colors.text} />
+            </View>
+          </Pressable>
+        </View>
       ) : null}
       refreshing={loading}
       onRefresh={selectedFamilyStudent ? refresh : undefined}
     >
-      {selectedFamilyStudent ? <FamilyStudentSwitcher /> : null}
       {!selectedFamilyStudent ? (
         <ListEmptyState
           title="Nenhum atleta vinculado"
           description="Peça à instituição um convite para acompanhar o atleta."
         />
       ) : (
-        <View style={{ gap: spacing.xl }}>
+        <View style={{ gap: layout.density.pageGap }}>
           {failed ? (
             <View style={{ alignItems: overview ? "flex-start" : "center", gap: metrics.gap, paddingVertical: overview ? spacing.sm : spacing.xxl, paddingHorizontal: overview ? 0 : spacing.md }}>
               <GoAtletaIcon name="warningCircle" size={metrics.iconSize} color={colors.muted} />
@@ -81,20 +116,13 @@ export function FamilyHomeScreen() {
               <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Carregando resumo…</Text>
             </View>
           ) : null}
-          {canShowAgenda ? (
-            <View style={{ gap: metrics.gap }}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: metrics.gap }}>
-                <Text style={{ color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "600" }}>Próxima atividade</Text>
-                <FamilyButton label="Ver agenda" onPress={() => router.push("/family/agenda" as never)} />
-              </View>
-              {nextSchedule ? (
-                <FamilyScheduleItemCard item={nextSchedule} padding={layout.density.cardPadding} />
-              ) : (
-                <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize, lineHeight: metrics.bodyLineHeight }}>
-                  Nenhuma atividade prevista. Os próximos treinos aparecem aqui quando forem publicados.
-                </Text>
-              )}
-            </View>
+          {canShowAgenda && overview ? (
+            <FamilyHomeSchedule key={selectedFamilyStudent.relationshipId}
+              items={overview.nextSchedule} organizationName={selectedFamilyStudent.organizationName}
+              now={now} onOpenAgenda={() => router.push("/family/agenda")}
+            >
+              {shortcuts}
+            </FamilyHomeSchedule>
           ) : null}
           {attendance && attendance.available ? (
             <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.lg, gap: spacing.sm }}>
@@ -116,6 +144,7 @@ export function FamilyHomeScreen() {
           {overview && !canShowAgenda && !(attendance && attendance.available) ? (
             <ListEmptyState title="Sem atividades para acompanhar" description="A instituição define as informações disponíveis para este vínculo." />
           ) : null}
+          {overview && !canShowAgenda ? <View>{shortcuts}</View> : null}
         </View>
       )}
     </FamilyScreenShell>

@@ -3,16 +3,19 @@
 Este diretório é a fonte canônica para decisões visuais e responsivas do web.
 A Home do professor é a referência de densidade, navegação e hierarquia.
 
-Registre mudanças visuais no mesmo Inventário Visual (`inventario.html`). Para
-cada perfil afetado, inclua o caminho para testar a tela real no localhost de QA
-e fotos de antes e depois em claro e escuro, usando dados fictícios. Capture o
-antes antes de editar. Se faltar uma captura, identifique a lacuna ou rotule o
-estado equivalente da versão atual. Preserve as áreas e recortes anteriores.
+Registre as telas e ações atuais no mesmo Inventário Visual (`inventario.html`).
+Para cada perfil afetado, inclua o caminho da tela no localhost de QA e capturas
+em claro e escuro com dados fictícios. Use variantes para tema, viewport e estado.
+Ao atualizar um recorte, mantenha os links antigos apontando para o recorte atual.
+Guarde as capturas de referência no acervo de QA. Identifique quando a evidência
+disponível vem de uma revisão datada ou quando falta uma captura atual.
 Gere o HTML com `scripts/build-ui-inventory-hub.py`.
 
 | Tema | Documento |
 | --- | --- |
 | Identidade, tokens e hierarquia | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) |
+| Direção visual e critérios de composição | [DESIGN.md](../../DESIGN.md) |
+| Design Engineering, skills e validação | [Fluxo](DESIGN_ENGINEERING_FLUXO.md) · [Auditoria](DESIGN_ENGINEERING_AUDITORIA.md) · [Referências](DESIGN_ENGINEERING_REFERENCIAS.md) |
 | Diretrizes de Marca e Estilo Visual | [brand-guidelines.md](brand-guidelines.md) |
 | Estrutura de páginas desktop | [WEB_LAYOUT_GUIDELINES.md](WEB_LAYOUT_GUIDELINES.md) |
 | Breakpoints e reflow | [RESPONSIVE_RULES.md](RESPONSIVE_RULES.md) |

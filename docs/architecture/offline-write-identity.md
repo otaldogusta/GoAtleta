@@ -12,6 +12,16 @@ A recuperação exige revisão explícita do conteúdo original, confirmação d
 
 ## Contrato de chamada
 
+No Android, a abertura online do editor integrado registra a turma, a data e a
+organização para aquela conta. Se a API estiver indisponível ao iniciar pelo
+ícone, a recuperação exige sessão verificada ainda válida, correspondência de
+organização e uma cópia local do editor. A preferência biométrica precisa ter
+sido lida e, quando habilitada, o bloqueio precisa estar liberado. O professor
+pode continuar a chamada enquanto a sessão for válida. A expiração fecha o
+editor recuperado. Uma recusa de autorização conhecida invalida o destino
+salvo para retomada e preserva o rascunho. Ao reconectar, o servidor verifica
+o acesso antes de aceitar as alterações da turma e da data de origem.
+
 `replace_attendance_records` valida organização, turma e alunos; faz upsert e remove somente registros ausentes no novo conjunto, numa transação `SECURITY INVOKER`. As permissões RLS existentes continuam vigentes. Se a remoção não for autorizada, a transação inteira falha e preserva a chamada anterior. Não existe fallback cliente com DELETE seguido de POST.
 
 A migração `20260905173905_replace_attendance_records_atomically.sql` precisa estar aplicada antes de publicar o cliente que usa a RPC. Sem ela, o salvamento retorna erro sem apagar presenças. O teste `node scripts/validation/attendance-atomic-sql.mjs` executa o SQL real em PostgreSQL isolado, incluindo rollback e limites de autorização.

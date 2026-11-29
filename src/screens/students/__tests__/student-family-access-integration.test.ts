@@ -72,7 +72,8 @@ describe("student family access integration", () => {
   test("shows schedule below class in the same column at every viewport size", () => {
     expect(studentsListSource).not.toContain("HORÁRIO");
     expect(studentsListSource).not.toContain("directoryStyles.scheduleColumn");
-    expect(studentsListSource).toMatch(/\{cls\?\.name \?\? "Turma"\}[\s\S]*?\{scheduleLabel \? \([\s\S]*?\{scheduleLabel\}[\s\S]*?<\/View>/);
+    expect(studentsListSource).toContain('const classLabel = cls?.name ?? "Sem turma"');
+    expect(studentsListSource).toMatch(/\{classLabel\}[\s\S]*?\{scheduleLabel \? \([\s\S]*?\{scheduleLabel\}[\s\S]*?<\/View>/);
     expect(studentsListSource).toContain("<StudentDirectoryStatusBadge");
     expect(studentsListSource).toContain("resolveStudentDirectoryStatus(student, familyAccess?.status)");
   });
@@ -121,7 +122,8 @@ describe("student family access integration", () => {
       "financialStatus: option.value",
     );
     expect(studentsScreenSource).toContain("listOrganizationInvoices");
-    expect(studentsScreenSource).toContain("getAttendanceByStudent");
+    expect(studentsScreenSource).toContain("getAttendanceSignalRecords");
+    expect(studentsScreenSource).toContain("studentId: operationalStudentId");
     expect(studentsScreenSource).toContain("deriveStudentFinanceIndicator");
     expect(studentsScreenSource).toContain("deriveStudentAttendanceIndicator");
     expect(financeDashboardSource).toContain("linkedStudentFilterId");

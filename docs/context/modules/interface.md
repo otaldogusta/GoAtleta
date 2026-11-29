@@ -4,6 +4,15 @@ Referência inspecionada: `d5120cff`, 05/10/2026. [Índice e regra de leitura](.
 
 ## Responsabilidade e implementação atual
 
+A janela de imagem do perfil pessoal e os editores da foto e da capa da
+instituição compartilham [ProfileImageSheet](../../../src/screens/profiles/ProfileImageSheet.tsx).
+As ações de câmera e galeria usam as mesmas linhas. No perfil institucional,
+a prévia aparece depois da escolha e só é publicada ao salvar.
+
+O [Inventário Visual](../../ui/inventory/README.md) mostra os estados atuais
+catalogados por área. O catálogo preserva as referências e os links de recortes
+reunidos em uma versão mais recente. Evidências anteriores ficam no acervo de QA.
+
 O token `compactUiMetrics.modalFieldHeight` define os 39 px dos campos de
 uma linha nos modais que adotam a densidade de Turmas. A adoção é local ao
 formulário. Áreas de toque, editores de várias linhas, autenticação e

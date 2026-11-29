@@ -89,6 +89,7 @@ type ClassAttendanceWorkspacePanelProps = {
   onSave: () => void;
   floatingSave?: boolean;
   localDraftOnly?: boolean;
+  allowLocalDetails?: boolean;
   draftStatus?: string;
   draftStatusVisible?: boolean;
   onBindStudentNfc?: (student: EmbeddedAttendanceStudent) => void;
@@ -138,7 +139,7 @@ function StudentAvatar({ student, colors, dense = false, onOpenPhoto }: { studen
   );
 }
 
-export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, dateLabel, students, statusById, detailsById, markedCount, hasPersistedAttendance = false, hasChanges, isLoading, isSaving, loadFailed = false, error, onRetry, onDiscardDraft, onPrevious, onNext, onOpenCalendar, onOpenReport, onSetStatus, onSetDetails, onSave, floatingSave = true, localDraftOnly = false, draftStatus, draftStatusVisible = true, onBindStudentNfc, nfcBindingStudentId = null }: ClassAttendanceWorkspacePanelProps) {
+export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, dateLabel, students, statusById, detailsById, markedCount, hasPersistedAttendance = false, hasChanges, isLoading, isSaving, loadFailed = false, error, onRetry, onDiscardDraft, onPrevious, onNext, onOpenCalendar, onOpenReport, onSetStatus, onSetDetails, onSave, floatingSave = true, localDraftOnly = false, allowLocalDetails = false, draftStatus, draftStatusVisible = true, onBindStudentNfc, nfcBindingStudentId = null }: ClassAttendanceWorkspacePanelProps) {
   const { confirm } = useConfirmDialog();
   const { containerRef, onLayout, width } = useContainerResponsiveLayout("content");
   const [selectedStudent, setSelectedStudent] = useState<EmbeddedAttendanceStudent | null>(null);
@@ -211,7 +212,7 @@ export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, 
       <View key={student.id} onPointerEnter={() => setHoveredStudentId(student.id)} onPointerLeave={() => setHoveredStudentId(null)} style={[hoveredStudentId === student.id && hoveredActionsId !== student.id ? { backgroundColor: "rgba(148, 163, 184, 0.1)" } : null, styles.studentRow, mobile ? styles.studentRowMobile : null, stacked ? styles.studentRowStacked : null, densePanel && !mobile ? styles.studentRowDense : null, { borderBottomColor: colors.border }]}>
         <View style={[styles.studentIdentity, mobile ? styles.studentIdentityMobile : null, stacked ? styles.studentIdentityStacked : null]}>
           <StudentAvatar student={student} colors={colors} dense={densePanel || mobile} onOpenPhoto={() => setPhotoPreviewStudent(student)} />
-          {localDraftOnly ? (
+          {localDraftOnly && !allowLocalDetails ? (
             <Text numberOfLines={mobile ? 2 : 1} style={[styles.studentName, { color: colors.text }]}>{student.name}</Text>
           ) : <Pressable suppressWebHoverFeedback onPress={() => requestSavedAttendanceEdit(() => openStudentDetails(student))} disabled={attendanceLocked} accessibilityRole="button" accessibilityLabel={`Abrir dor e observações de ${student.name}`} style={({ pressed }) => [styles.studentNameButton, { opacity: attendanceLocked ? 0.55 : pressed ? 0.72 : 1 }]}>
             <Text numberOfLines={mobile ? 2 : 1} style={[styles.studentName, styles.studentNameButtonLabel, mobile ? styles.studentNameMobile : null, densePanel && !mobile ? styles.studentNameDense : null, { color: colors.text }]}>

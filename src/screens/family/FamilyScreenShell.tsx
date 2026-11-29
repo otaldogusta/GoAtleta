@@ -10,34 +10,40 @@ import { Pressable } from "../../ui/Pressable";
 import { useAppTheme } from "../../ui/app-theme";
 import { GoAtletaIcon } from "../../ui/icon-registry";
 import { useNativeSidebarController } from "../../ui/native-sidebar-controller";
+import type { ResponsivePageVariant } from "../../ui/responsive-layout";
 import { useResponsiveLayout } from "../../ui/use-responsive-layout";
 
 export function FamilyScreenShell({
   title,
+  variant = "dashboard",
   subtitle,
+  headerContext,
   headerAction,
   children,
   refreshing = false,
   onRefresh,
 }: {
   title: string;
+  variant?: ResponsivePageVariant;
   subtitle?: string;
+  headerContext?: ReactNode;
   headerAction?: ReactNode;
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void | Promise<void>;
 }) {
   const { colors } = useAppTheme();
-  const layout = useResponsiveLayout("dashboard");
+  const layout = useResponsiveLayout(variant);
   const { openMobileSidebar } = useNativeSidebarController();
   const showNativeMenu = Platform.OS !== "web" && !layout.usesWorkspaceShell;
+  const compactHeader = Boolean(headerContext) && !layout.usesWorkspaceShell;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
-          paddingTop: metrics.gap,
+          paddingTop: variant === "content" ? layout.gutter : metrics.gap,
           paddingBottom: layout.usesWorkspaceShell ? layout.density.pageGap : metrics.navigation.height + layout.density.pageGap,
         }}
         refreshControl={
@@ -54,7 +60,7 @@ export function FamilyScreenShell({
         showsVerticalScrollIndicator={false}
       >
         <ResponsivePage
-          variant="dashboard"
+          variant={variant}
           gap={layout.density.pageGap}
         >
           <View
@@ -83,23 +89,26 @@ export function FamilyScreenShell({
                 <GoAtletaIcon name="align" size={metrics.iconSize} color={colors.text} />
               </Pressable>
             ) : null}
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text
-                numberOfLines={2}
-                style={{
-                  color: colors.text,
-                  fontSize: layout.density.pageTitleFontSize,
-                  lineHeight: layout.density.pageTitleLineHeight,
-                  fontWeight: "800",
-                }}
-              >
-                {title}
-              </Text>
-              {subtitle ? (
-                <Text numberOfLines={2} style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>
-                  {subtitle}
+            <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: metrics.gap }}>
+              <View style={{ minWidth: 0, maxWidth: compactHeader ? "57%" : undefined, flexShrink: compactHeader ? 0 : 1, gap: 2 }}>
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    color: colors.text,
+                    fontSize: compactHeader ? metrics.titleFontSize : layout.density.pageTitleFontSize,
+                    lineHeight: compactHeader ? metrics.titleLineHeight : layout.density.pageTitleLineHeight,
+                    fontWeight: "800",
+                  }}
+                >
+                  {title}
                 </Text>
-              ) : null}
+                {subtitle ? (
+                  <Text numberOfLines={2} style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
+              {headerContext ? <View style={{ minWidth: 0, flexShrink: 1, maxWidth: "50%" }}>{headerContext}</View> : null}
             </View>
             {headerAction}
           </View>

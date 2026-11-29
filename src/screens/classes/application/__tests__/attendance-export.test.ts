@@ -31,28 +31,11 @@ const attendance = (
   ({ id, classId, studentId, date, status, note: "", painScore: 0, createdAt: date } as AttendanceRecord);
 
 describe("attendance operational export", () => {
-  test("exports only eligible roster students even when review students have saved history", () => {
-    const history = ["2026-09-07", "2026-09-14", "2026-09-21", "2026-09-28"].map((date, index) =>
-      attendance(String(index), "class-a", "review", date, "faltou")
-    );
-    const originalHistory = history.map((record) => ({ ...record }));
-    const result = resolveClassRosterExportStudents(
-      [student("active", "Ana"), student("review", "Bia"), student("inactive", "Caio", "inactive")],
-      history,
-      new Date("2026-10-05T12:00:00"),
-    );
-    expect(result.map((item) => item.id)).toEqual(["active"]);
-    expect(history).toEqual(originalHistory);
-  });
-
-  test("includes a reviewed student again after a presence breaks the absence sequence", () => {
-    const history = ["2026-09-07", "2026-09-14", "2026-09-21", "2026-09-28"].map((date, index) =>
-      attendance(String(index), "class-a", "review", date, "faltou")
-    );
-    history.push(attendance("returned", "class-a", "review", "2026-10-01", "presente"));
-    expect(resolveClassRosterExportStudents(
-      [student("review", "Bia")], history, new Date("2026-10-05T12:00:00"),
-    ).map((item) => item.id)).toEqual(["review"]);
+  test("exports all active students in the class roster", () => {
+    const result = resolveClassRosterExportStudents([
+      student("active", "Ana"), student("returned", "Bia"), student("inactive", "Caio", "inactive"),
+    ]);
+    expect(result.map((item) => item.id)).toEqual(["active", "returned"]);
   });
 
   test("includes the class weekdays alongside its name in the PDF filename", () => {
@@ -147,6 +130,7 @@ describe("attendance operational export", () => {
         staffRole: "head" as const,
         displayName: "Professora Joana",
       },
+      { classId: "class-a", userId: "auxiliar-a", staffRole: "assistant" as const, displayName: "Auxiliar da turma" },
       {
         classId: "class-b",
         userId: "professor-b",
@@ -175,6 +159,7 @@ describe("attendance operational export", () => {
       expect.objectContaining({
         className: "Águias",
         professorNames: "Professora Joana",
+        internNames: "Estagiária Lia",
       }),
     ]);
     expect(result.details.every((row) => row.professorNames === "Professora Joana")).toBe(true);
@@ -274,14 +259,13 @@ describe("attendance operational export", () => {
       startDate: "2026-08-01",
       endDate: "2026-08-31",
     })).toEqual([
-      "chamadas",
+      "Chamadas",
       "Águias",
       "Professora Joana",
       "Ana Souza",
-      "faltas",
-      "inativos",
-      "2026-08-01",
-      "2026-08-31",
+      "Faltas",
+      "Inativos",
+      "01.08.2026 a 31.08.2026",
     ]);
   });
 
@@ -352,6 +336,64 @@ test("monthly PDF pages preserve missing marks, namesakes and every record acros
 test("repeats bounded summary pages without losing classes", () => {
   const rows = Array.from({ length: 20 }, (_, index) => ({ classId: String(index), unit: "Centro", className: `Turma ${index}`, professorNames: "Joana", sessions: 1, present: 1, absent: 0, attendanceRate: 100 }));
   const parts = paginateAttendanceSummary(rows);
-  expect(parts.map((part) => part.length)).toEqual([9, 9, 2]);
+  expect(parts.map((part) => part.length)).toEqual([18, 2]);
   expect(parts.flat()).toEqual(rows);
+});
+
+test("PDF calendar keeps blank scheduled lessons, recorded exceptions and entirely blank months", () => {
+  const input = {
+    classes: [{ ...classGroup("a", "Sub 13-15", "Centro"), daysOfWeek: [1], createdAt: "2026-10-05T10:00:00Z" }],
+    students: [student("a", "Ana"), student("b", "Bia")],
+    records: [attendance("r", "a", "a", "2026-10-14", "presente")],
+    startDate: "2026-09-28", endDate: "2026-11-09",
+    pdfSchedule: {
+      memberships: [{ classId: "a", studentId: "a", since: "2026-10-01" }, { classId: "a", studentId: "b", since: "2026-11-01" }],
+      pauses: [{ classId: "a", date: "2026-10-12" }],
+      makeups: [{ classId: "a", originalDate: "2026-10-19", date: "2026-10-20" }],
+    },
+  };
+  const data = buildAttendanceExportData(input);
+  const [october, november] = buildAttendanceMonthlyPages(data.details, undefined, data.pdfCalendars);
+  expect(october.dates).toEqual(["2026-10-05", "2026-10-14", "2026-10-20", "2026-10-26"]);
+  expect(october.athletes.map(row => row.key)).toEqual(["a"]);
+  expect(october.athletes[0].statuses.get("2026-10-05")).toBeUndefined();
+  expect(october.athletes[0].statuses.get("2026-10-14")).toEqual(["P"]);
+  expect(november).toMatchObject({ dates: ["2026-11-02", "2026-11-09"], recordCount: 0, present: 0, absent: 0 });
+  expect(november.athletes.map(row => row.name)).toEqual(["Ana", "Bia"]);
+  expect(data).toMatchObject({ totalRecords: 1, totalPresent: 1, totalAbsent: 0 });
+  const blank = buildAttendanceExportData({ ...input, startDate: "2026-11-01", studentId: "b" });
+  expect(blank.summary).toMatchObject([{ className: "Sub 13-15", sessions: 0 }]);
+  expect(buildAttendanceMonthlyPages(blank.details, undefined, blank.pdfCalendars)[0].athletes.map(row => row.key)).toEqual(["b"]);
+  for (const filtered of [{ studentId: "missing" }, { attendanceStatus: "faltou" as const }, { membershipStatus: "inactive" as const }]) {
+    const data = buildAttendanceExportData({ ...input, ...filtered });
+    expect(buildAttendanceMonthlyPages(data.details, undefined, data.pdfCalendars)).toEqual([]);
+  }
+  expect(buildAttendanceExportData({ ...input, startDate: "2026-11-01", pdfSchedule: undefined }).summary).toEqual([]);
+});
+
+test("lists scoped PDF classes with zero attendance and no dates during the period", () => {
+  const input = {
+    classes: [
+      classGroup("a", "Sem grade", "Centro"),
+      { ...classGroup("b", "Sábado", "Centro"), daysOfWeek: [6] },
+      { ...classGroup("c", "Futura", "Centro"), createdAt: "2026-11-02T08:00:00Z" },
+      classGroup("d", "Outra unidade", "Norte"),
+    ],
+    students: [], records: [],
+    startDate: "2026-11-01", endDate: "2026-11-01", unit: "Centro",
+    classStaffAssignments: [
+      { classId: "a", userId: "lia", staffRole: "intern" as const, displayName: "Lia" },
+      { classId: "a", userId: "bia", staffRole: "intern" as const, displayName: "Bia" },
+    ],
+    pdfSchedule: { memberships: [], pauses: [], makeups: [] },
+  };
+  const data = buildAttendanceExportData(input);
+  expect(data.summary).toMatchObject([
+    { classId: "b", sessions: 0, present: 0, absent: 0, internNames: "" },
+    { classId: "a", sessions: 0, present: 0, absent: 0, internNames: "Bia, Lia" },
+  ]);
+  expect(data).toMatchObject({ totalRecords: 0, details: [] });
+  for (const filter of [{ studentId: "missing" }, { professorId: "lia" }, { pdfSchedule: undefined }]) {
+    expect(buildAttendanceExportData({ ...input, ...filter }).summary).toEqual([]);
+  }
 });

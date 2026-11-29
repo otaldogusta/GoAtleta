@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -39,12 +39,17 @@ import {
 import { resolvePendingInviteEntry } from "../src/auth/pending-invite-entry";
 import { useRole } from "../src/auth/role";
 import { getStudentAccessPendingCopy } from "../src/auth/student-access-reconciliation";
+import { getOrganizationBranding } from "../src/db/organization-branding";
+import { getOrganizationDiscoveryProfile } from "../src/db/organization-discovery-profile";
+import { listOrganizationDiscoveryUnits } from "../src/db/organization-discovery-units";
 import { markRender, measureAsync } from "../src/observability/perf";
 import { compactUiMetrics, radius, spacing } from "../src/theme/tokens";
 import { Pressable } from "../src/ui/Pressable";
 import { useAppTheme } from "../src/ui/app-theme";
 import { GoAtletaIcon } from "../src/ui/icon-registry";
 import { Button } from "../src/ui/Button";
+import { OrganizationDiscoveryCard } from "../src/screens/auth/OrganizationDiscoveryCard";
+import { InstitutionEnrollmentPanel } from "../src/screens/auth/InstitutionEnrollmentPanel";
 import { usePendingAccessRequest } from "../src/screens/auth/usePendingAccessRequest";
 
 // perf-check: ignore-inline-row-style - the capped five-item dropdown uses theme-dependent row colors and is not a virtualized list.
@@ -57,6 +62,14 @@ function PulseRadarBadge({
   blocked?: boolean;
 }) {
   const { colors } = useAppTheme();
+  const badgeSize = 28;
+  const badgeFrame = {
+    width: compactUiMetrics.touchTarget + spacing.sm,
+    height: compactUiMetrics.touchTarget + spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  } as const;
+  const badgeCircle = { width: badgeSize, height: badgeSize, borderRadius: badgeSize / 2 };
   const [pulseAnim] = useState(() => new Animated.Value(0));
   const [successAnim] = useState(() => new Animated.Value(0));
 
@@ -125,20 +138,11 @@ function PulseRadarBadge({
 
   if (approved) {
     return (
-      <View
-        style={{
-          width: 100,
-          height: 100,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+      <View style={badgeFrame} aria-hidden>
         <Animated.View
           style={{
             position: "absolute",
-            width: 64,
-            height: 64,
-            borderRadius: 32,
+            ...badgeCircle,
             backgroundColor: "#86efac",
             opacity: successRippleOpacity,
             transform: [{ scale: successRippleScale }],
@@ -146,9 +150,7 @@ function PulseRadarBadge({
         />
         <Animated.View
           style={{
-            width: 64,
-            height: 64,
-            borderRadius: 32,
+            ...badgeCircle,
             backgroundColor: "#dcfce7",
             borderWidth: 1.5,
             borderColor: "#86efac",
@@ -158,7 +160,7 @@ function PulseRadarBadge({
           }}
         >
           <Animated.View style={{ transform: [{ scale: checkIconScale }] }}>
-            <GoAtletaIcon name="checkmarkCircle" size={32} color="#166534" />
+            <GoAtletaIcon name="checkmarkCircle" size={compactUiMetrics.iconSize} color="#166534" />
           </Animated.View>
         </Animated.View>
       </View>
@@ -167,19 +169,10 @@ function PulseRadarBadge({
 
   if (blocked) {
     return (
-      <View
-        style={{
-          width: 100,
-          height: 100,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+      <View style={badgeFrame} aria-hidden>
         <View
           style={{
-            width: 64,
-            height: 64,
-            borderRadius: 32,
+            ...badgeCircle,
             backgroundColor: colors.dangerBg,
             borderWidth: 1.5,
             borderColor: colors.dangerBorder,
@@ -189,7 +182,7 @@ function PulseRadarBadge({
         >
           <GoAtletaIcon
             name="warningCircle"
-            size={30}
+            size={compactUiMetrics.iconSize}
             color={colors.dangerText}
           />
         </View>
@@ -198,20 +191,11 @@ function PulseRadarBadge({
   }
 
   return (
-    <View
-      style={{
-        width: 100,
-        height: 100,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
+    <View style={badgeFrame} aria-hidden>
       <Animated.View
         style={{
           position: "absolute",
-          width: 64,
-          height: 64,
-          borderRadius: 32,
+          ...badgeCircle,
           backgroundColor: colors.primaryBg,
           opacity: ring2Opacity,
           transform: [{ scale: ring2Scale }],
@@ -220,9 +204,7 @@ function PulseRadarBadge({
       <Animated.View
         style={{
           position: "absolute",
-          width: 64,
-          height: 64,
-          borderRadius: 32,
+          ...badgeCircle,
           backgroundColor: colors.primaryBg,
           opacity: ring1Opacity,
           transform: [{ scale: ring1Scale }],
@@ -230,9 +212,7 @@ function PulseRadarBadge({
       />
       <View
         style={{
-          width: 64,
-          height: 64,
-          borderRadius: 32,
+          ...badgeCircle,
           backgroundColor: colors.card,
           borderWidth: 1.5,
           borderColor: colors.border,
@@ -240,7 +220,7 @@ function PulseRadarBadge({
           justifyContent: "center",
         }}
       >
-        <GoAtletaIcon name="personSolid" size={28} color={colors.primaryBg} />
+        <GoAtletaIcon name="personSolid" size={compactUiMetrics.iconSize} color={colors.primaryBg} />
       </View>
     </View>
   );
@@ -324,7 +304,6 @@ export default function PendingScreen() {
     requestedStudentName.trim() &&
     (requestIntent !== "guardian" || requestedRelationshipLabel.trim()),
   );
-  const { width: viewportWidth } = useWindowDimensions();
   markRender("screen.pending.render.root");
   const { colors } = useAppTheme();
   const router = useRouter();
@@ -353,22 +332,67 @@ export default function PendingScreen() {
   const [inviteEntry, setInviteEntry] = useState("");
   const [inviteEntryError, setInviteEntryError] = useState("");
   const [organizationQuery, setOrganizationQuery] = useState("");
-  const [organizations, setOrganizations] = useState<
-    AccessRequestOrganization[]
-  >([]);
-  const [selectedOrganization, setSelectedOrganization] =
-    useState<AccessRequestOrganization | null>(null);
+  const organizationInputRef = useRef<TextInput>(null);
+  const [organizationSearch, setOrganizationSearch] = useState<{
+    userId: string;
+    query: string;
+    results: AccessRequestOrganization[];
+    failed?: boolean;
+  }>();
+  const [organizationSelection, setOrganizationSelection] =
+    useState<(AccessRequestOrganization & { selectedBy: string }) | null>(null);
+  const [enrollmentOrganization, setEnrollmentOrganization] = useState<typeof organizationSelection>(null);
+  const [submittedAccessId, setSubmittedAccessId] = useState<string | null>(null);
+  const [choosingAnotherInstitution, setChoosingAnotherInstitution] = useState(false);
+  const sessionUserId = session?.user.id;
+  const selectedOrganization = organizationSelection?.selectedBy === sessionUserId ? organizationSelection : null;
+  const selectedOrganizationId = selectedOrganization?.id;
+  const [discovery, setDiscovery] = useState<{
+    selection: typeof organizationSelection;
+    profile: Awaited<ReturnType<typeof getOrganizationDiscoveryProfile>>;
+    units: Awaited<ReturnType<typeof listOrganizationDiscoveryUnits>>;
+    attempt: number;
+    failed: boolean;
+  }>();
+  const [discoveryAttempt, setDiscoveryAttempt] = useState(0);
+  const currentDiscovery = discovery?.selection === selectedOrganization ? discovery : undefined;
+  const [branding, setBranding] = useState<{
+    selection: typeof organizationSelection;
+    images: Awaited<ReturnType<typeof getOrganizationBranding>>;
+  }>();
+  const currentBranding = branding?.selection === selectedOrganization ? branding?.images : undefined;
   const [organizationPickerOpen, setOrganizationPickerOpen] = useState(false);
-  const organizationOverlayZIndex = Platform.OS === "web" && organizationPickerOpen ? 10 : undefined;
-  const [organizationCatalogLoading, setOrganizationCatalogLoading] =
-    useState(false);
+  const normalizedOrganizationQuery = organizationQuery.trim();
+  const hasOrganizationDraft = !!selectedOrganization && normalizedOrganizationQuery !== selectedOrganization.name.trim();
+  const showOrganizationPicker = organizationPickerOpen && (!selectedOrganization || hasOrganizationDraft);
+  const organizationOverlayZIndex = Platform.OS === "web" && showOrganizationPicker ? 10 : undefined;
+  const currentOrganizationSearch = organizationSearch?.userId === sessionUserId &&
+    organizationSearch?.query === normalizedOrganizationQuery ? organizationSearch : undefined;
+  const organizations = currentOrganizationSearch?.results ?? [];
+  const closeOrganizationPicker = () => {
+    setOrganizationPickerOpen(false);
+    if (selectedOrganization) setOrganizationQuery(selectedOrganization.name);
+  };
   const {
-    request: accessRequest,
+    request: latestAccessRequest,
     error: accessRequestError,
     loading: accessRequestLoading,
     observedPending: observedAthletePending,
     reload: loadAccessRequest,
   } = usePendingAccessRequest(session?.user.id ?? null);
+  const linkingFromFamily = returnTo === "/family/profile" && (role === "family" || availableRoles.includes("family"));
+  const hidePriorRequest = linkingFromFamily && (
+    choosingAnotherInstitution || (latestAccessRequest?.status === "approved" &&
+      !observedAthletePending && latestAccessRequest.id !== submittedAccessId)
+  );
+  const accessRequest = hidePriorRequest ? null : latestAccessRequest;
+  const onFamilyRequestSent = (id?: string) => {
+    if (id) {
+      setSubmittedAccessId(id);
+      setChoosingAnotherInstitution(false);
+    }
+    return loadAccessRequest();
+  };
   const [accessRequestBusy, setAccessRequestBusy] = useState(false);
   const requestLock = useRef(false);
   const autoClaimedRef = useRef(false);
@@ -378,28 +402,46 @@ export default function PendingScreen() {
   const resolvedRoleHome = resolvePendingRoleHome(role);
 
   useEffect(() => {
+    if (!selectedOrganizationId || !selectedOrganization) return;
+    let current = true;
+    void getOrganizationBranding(selectedOrganizationId).then(images => {
+      if (current) setBranding({ selection: selectedOrganization, images });
+    }).catch(() => {
+      // Branding can be unavailable while the existing discovery data remains usable.
+    });
+    void Promise.allSettled([
+      getOrganizationDiscoveryProfile(selectedOrganizationId),
+      listOrganizationDiscoveryUnits(selectedOrganizationId),
+    ]).then(([profile, units]) => {
+      if (!current) return;
+      setDiscovery({
+        selection: selectedOrganization,
+        profile: profile.status === "fulfilled" ? profile.value : null,
+        units: units.status === "fulfilled" ? units.value : [],
+        attempt: discoveryAttempt,
+        failed: profile.status === "rejected" || units.status === "rejected",
+      });
+    });
+    return () => { current = false; };
+  }, [selectedOrganization, selectedOrganizationId, discoveryAttempt]);
+
+  useEffect(() => {
     if (
-      !session ||
+      !sessionUserId ||
       accessRequest?.status === "pending" ||
-      !organizationPickerOpen
+      !showOrganizationPicker ||
+      currentOrganizationSearch
     )
       return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      if (!cancelled) setOrganizationCatalogLoading(true);
       try {
-        const remoteOrganizations =
-          await searchAccessRequestOrganizations(organizationQuery);
-        if (!cancelled) setOrganizations(remoteOrganizations);
+        const results = await searchAccessRequestOrganizations(normalizedOrganizationQuery);
+        if (!cancelled) setOrganizationSearch({ userId: sessionUserId, query: normalizedOrganizationQuery, results });
       } catch {
         if (!cancelled) {
-          setOrganizations([]);
-          setMessage(
-            "Não foi possível consultar as instituições. Tente novamente.",
-          );
+          setOrganizationSearch({ userId: sessionUserId, query: normalizedOrganizationQuery, results: [], failed: true });
         }
-      } finally {
-        if (!cancelled) setOrganizationCatalogLoading(false);
       }
     }, 240);
     return () => {
@@ -408,12 +450,13 @@ export default function PendingScreen() {
     };
   }, [
     accessRequest?.status,
-    organizationPickerOpen,
-    organizationQuery,
-    session,
+    currentOrganizationSearch,
+    normalizedOrganizationQuery,
+    sessionUserId,
+    showOrganizationPicker,
   ]);
 
-  const submitAccessRequest = async (organization = selectedOrganization) => {
+  const submitAccessRequest = async (organization: AccessRequestOrganization | null = selectedOrganization) => {
     if (!organization || requestLock.current) return;
     requestLock.current = true;
     setAccessRequestBusy(true);
@@ -421,14 +464,14 @@ export default function PendingScreen() {
     try {
       if (!requestIntent || !validRelationshipRequest)
         throw new Error("Informe seu vínculo e os dados do atleta.");
-      await requestFamilyAccess({
+      const requestId = await requestFamilyAccess({
         organizationId: organization.id,
         kind: requestIntent,
         studentName: requestedStudentName,
         relationshipLabel: requestedRelationshipLabel,
       });
       setCorrectingRequest(false);
-      await loadAccessRequest();
+      await onFamilyRequestSent(requestId);
     } catch (error) {
       setMessage(familyAccessErrorMessage(error));
     } finally {
@@ -737,7 +780,7 @@ export default function PendingScreen() {
       if (!token && !trainerCode) {
         if (
           resolvedRoleHome &&
-          observedAthletePending &&
+          (observedAthletePending || accessRequest?.id === submittedAccessId) &&
           accessRequest?.status === "approved"
         ) {
           const nextRole =
@@ -775,6 +818,8 @@ export default function PendingScreen() {
     session,
     accessRequest?.status,
     accessRequest?.requestKind,
+    accessRequest?.id,
+    submittedAccessId,
     observedAthletePending,
     availableRoles,
     role,
@@ -788,7 +833,7 @@ export default function PendingScreen() {
     hasStoredInvite: Boolean(storedToken || storedTrainerCode),
   });
   const studentAccessCopy =
-    pendingViewState === "waiting" && !accessRequest
+    pendingViewState === "waiting" && !accessRequest && !linkingFromFamily
       ? getStudentAccessPendingCopy(studentAccessResolution)
       : null;
   const statusMessage = message || accessRequestError;
@@ -820,10 +865,13 @@ export default function PendingScreen() {
               subtitle: "Solicite seu vínculo com a instituição.",
             };
   const hasTerminalInviteIssue = isTerminalPendingInviteIssue(pendingViewState);
-  const compactContentWidth = Math.min(
-    Math.max(viewportWidth - spacing.lg * 2, 0),
-    440,
-  );
+  const isChoosingInstitution = pendingViewState === "waiting" && !studentAccessCopy &&
+    accessRequest?.status !== "approved" && accessRequest?.status !== "pending";
+  const showEnrollment = isChoosingInstitution && requestMode === "family" && requestIntent &&
+    validRelationshipRequest && !hasOrganizationDraft && selectedOrganization && enrollmentOrganization === selectedOrganization;
+  useEffect(() => {
+    if (!isChoosingInstitution) setEnrollmentOrganization(null);
+  }, [isChoosingInstitution]);
 
   return (
     <SafeAreaView
@@ -844,9 +892,13 @@ export default function PendingScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
+          style={{
+            width: "100%",
+            ...Platform.select({ web: { scrollbarGutter: "stable both-edges" as const } }),
+          }}
           contentContainerStyle={{
             flexGrow: 1,
-            justifyContent: "center",
+            justifyContent: isChoosingInstitution ? "flex-start" : "center",
             alignItems: "center",
             paddingVertical: spacing.xl,
             paddingHorizontal: spacing.lg,
@@ -854,20 +906,29 @@ export default function PendingScreen() {
           }}
           keyboardShouldPersistTaps="handled"
         >
-          <View
+          {showEnrollment ? (
+            <View style={{ width: "100%", maxWidth: 440 }}>
+              <InstitutionEnrollmentPanel key={`${selectedOrganization.selectedBy}:${selectedOrganization.id}`}
+                institutionName={selectedOrganization.name}
+                request={{ organizationId: selectedOrganization.id, kind: requestIntent, studentName: requestedStudentName,
+                  relationshipLabel: requestedRelationshipLabel }}
+                onBack={() => setEnrollmentOrganization(null)} onSent={onFamilyRequestSent} />
+            </View>
+          ) : <View
             style={{
-              width: compactContentWidth,
+              width: "100%",
+              maxWidth: 440,
               alignSelf: "center",
               alignItems: "center",
               gap: spacing.lg,
             }}
           >
-            <>
+            <View style={{ width: "100%", flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Ir para início"
                 onPress={() => {
-                  const safeReturnTo =
+                  const safeReturnTo = linkingFromFamily ? "/family/profile" :
                     typeof returnTo === "string" &&
                     returnTo.startsWith("/student/")
                       ? returnTo
@@ -878,7 +939,7 @@ export default function PendingScreen() {
                   width: 38,
                   height: 38,
                   borderRadius: 19,
-                  alignSelf: "flex-start",
+                  flexShrink: 0,
                   alignItems: "center",
                   justifyContent: "center",
                   borderWidth: 1,
@@ -900,8 +961,8 @@ export default function PendingScreen() {
 
               <Animated.View
                 style={{
-                  alignItems: "center",
-                  gap: spacing.xs,
+                  flex: 1,
+                  minWidth: 0,
                   transform: [
                     {
                       translateY: textAnim.interpolate({
@@ -913,11 +974,11 @@ export default function PendingScreen() {
                 }}
               >
                 <Text
+                  accessibilityRole="header"
                   style={{
                     color: colors.text,
-                    fontSize: 20,
-                    fontWeight: "800",
-                    textAlign: "center",
+                    fontSize: compactUiMetrics.titleFontSize,
+                    fontWeight: "700",
                   }}
                 >
                   {pendingCopy.title}
@@ -927,13 +988,12 @@ export default function PendingScreen() {
                     color: colors.muted,
                     fontSize: compactUiMetrics.bodyFontSize,
                     lineHeight: compactUiMetrics.bodyLineHeight,
-                    textAlign: "center",
                   }}
                 >
                   {pendingCopy.subtitle}
                 </Text>
               </Animated.View>
-            </>
+            </View>
 
             {Boolean(storedToken || storedTrainerCode) && !hasTerminalInviteIssue && (
               <View
@@ -1028,7 +1088,7 @@ export default function PendingScreen() {
             {pendingViewState === "waiting" && !studentAccessCopy && (accessRequest?.status !== "approved" || inviteEntryOpen) ? (
               <View
                 style={{
-                  width: compactContentWidth,
+                  width: "100%",
                   alignSelf: "center",
                   zIndex: organizationOverlayZIndex,
                   borderRadius: radius.container,
@@ -1146,10 +1206,14 @@ export default function PendingScreen() {
                         Atualizar status
                       </Text>
                     </Pressable>
+                    {linkingFromFamily && !correctingRequest ? (
+                      <Button label="Buscar outra instituição" variant="outline"
+                        onPress={() => { setMessage(""); setChoosingAnotherInstitution(true); }} />
+                    ) : null}
                   </View>
                 ) : (
                   <View style={{ gap: spacing.sm, zIndex: organizationOverlayZIndex }}>
-                    <View style={{ flexDirection: "row", gap: spacing.xs, padding: spacing.xs, borderRadius: radius.internal, backgroundColor: colors.secondaryBg }}>
+                    <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border }}>
                       {(
                         [
                           ["athlete", "Sou atleta"],
@@ -1163,8 +1227,10 @@ export default function PendingScreen() {
                             key={value}
                             accessibilityRole="button"
                             accessibilityLabel={value === "staff" ? "Equipe da instituição" : label}
-                            accessibilityState={{ selected, disabled: accessRequestBusy }}
+                            aria-pressed={selected}
                             disabled={accessRequestBusy}
+                            suppressWebHoverFeedback
+                            disableWebPressScale
                             onPress={() => {
                               setRequestMode(value === "staff" ? "staff" : "family");
                               if (value !== "staff") setRequestIntent(value);
@@ -1172,9 +1238,12 @@ export default function PendingScreen() {
                             }}
                             style={{
                               flex: 1,
-                              minHeight: 44,
-                              borderRadius: 8,
-                              backgroundColor: selected ? colors.successBg : "transparent",
+                              minWidth: 0,
+                              minHeight: compactUiMetrics.touchTarget,
+                              borderRadius: 0,
+                              borderBottomWidth: 2,
+                              marginBottom: -1,
+                              borderBottomColor: selected ? colors.primaryBg : "transparent",
                               alignItems: "center",
                               justifyContent: "center",
                               paddingHorizontal: spacing.xs,
@@ -1182,9 +1251,10 @@ export default function PendingScreen() {
                           >
                             <Text
                               style={{
-                                color: selected ? colors.successText : colors.text,
-                                fontSize: 12,
-                                fontWeight: "800",
+                                color: selected ? colors.text : colors.muted,
+                                fontSize: compactUiMetrics.bodyFontSize,
+                                lineHeight: compactUiMetrics.bodyLineHeight,
+                                fontWeight: selected ? "600" : "400",
                                 textAlign: "center",
                               }}
                             >
@@ -1194,25 +1264,13 @@ export default function PendingScreen() {
                         );
                       })}
                     </View>
-                    {requestMode === "family" ? (
-                      <FamilyAccessIntentFields
-                        kind={requestIntent}
-                        studentName={requestedStudentName}
-                        relationshipLabel={requestedRelationshipLabel}
-                        onStudentName={setRequestedStudentName}
-                        onRelationshipLabel={setRequestedRelationshipLabel}
-                        disabled={accessRequestBusy}
-                      />
-                    ) : null}
                     <View style={{ position: "relative", zIndex: organizationOverlayZIndex }}>
                     <View
                         style={{
                           minHeight: 50,
                           borderRadius: 12,
                           borderWidth: 1,
-                          borderColor: organizationPickerOpen
-                            ? colors.primaryBg
-                            : colors.border,
+                          borderColor: colors.border,
                           backgroundColor: colors.inputBg,
                           paddingHorizontal: 14,
                           flexDirection: "row",
@@ -1226,20 +1284,20 @@ export default function PendingScreen() {
                           color={colors.muted}
                         />
                         <TextInput
+                          ref={organizationInputRef}
                           accessibilityLabel="Buscar instituição"
                           placeholder="Buscar instituição"
                           placeholderTextColor={colors.placeholder}
                           value={organizationQuery}
                           onFocus={() => {
-                            setOrganizationPickerOpen(true);
+                            if (normalizedOrganizationQuery && (!selectedOrganization || hasOrganizationDraft)) setOrganizationPickerOpen(true);
                           }}
                           onKeyPress={({ nativeEvent }) => {
-                            if (nativeEvent.key === "Escape") setOrganizationPickerOpen(false);
+                            if (nativeEvent.key === "Escape") closeOrganizationPicker();
                           }}
                           onChangeText={(value) => {
                             setOrganizationQuery(value);
-                            setSelectedOrganization(null);
-                            setOrganizationPickerOpen(true);
+                            setOrganizationPickerOpen(!selectedOrganization || value.trim() !== selectedOrganization.name.trim());
                             setMessage("");
                           }}
                           style={[
@@ -1257,15 +1315,31 @@ export default function PendingScreen() {
                         />
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={organizationPickerOpen ? "Fechar lista de instituições" : "Abrir lista de instituições"}
-                          accessibilityState={{ expanded: organizationPickerOpen }}
-                          onPress={() => setOrganizationPickerOpen(!organizationPickerOpen)}
+                          accessibilityLabel={showOrganizationPicker
+                            ? "Fechar lista de instituições"
+                            : selectedOrganization ? "Trocar instituição" : "Abrir lista de instituições"}
+                          accessibilityState={selectedOrganization && !showOrganizationPicker ? undefined : { expanded: showOrganizationPicker }}
+                          suppressWebHoverFeedback
+                          onPress={() => {
+                            if (showOrganizationPicker) {
+                              closeOrganizationPicker();
+                              return;
+                            }
+                            if (!selectedOrganization) {
+                              setOrganizationPickerOpen(true);
+                              return;
+                            }
+                            setOrganizationQuery("");
+                            setOrganizationPickerOpen(false);
+                            setMessage("");
+                            organizationInputRef.current?.focus();
+                          }}
                           style={{ minWidth: 44, minHeight: 44, marginRight: -10, alignItems: "center", justifyContent: "center" }}
                         >
-                          <GoAtletaIcon name={organizationPickerOpen ? "chevronUp" : "chevronDown"} size={17} color={colors.muted} />
+                          <GoAtletaIcon name={showOrganizationPicker ? "chevronUp" : selectedOrganization ? "close" : "chevronDown"} size={17} color={colors.muted} />
                         </Pressable>
                     </View>
-                    {organizationPickerOpen ? <ScrollView
+                    {showOrganizationPicker ? <ScrollView
                       accessibilityLabel="Resultados da busca de instituições"
                       nestedScrollEnabled
                       keyboardShouldPersistTaps="handled"
@@ -1281,7 +1355,7 @@ export default function PendingScreen() {
                       }}
                       contentContainerStyle={{ padding: spacing.xs }}
                     >
-                      {organizationCatalogLoading ? (
+                      {!currentOrganizationSearch ? (
                         <Text
                           style={{
                             color: colors.muted,
@@ -1292,7 +1366,15 @@ export default function PendingScreen() {
                           Carregando instituições...
                         </Text>
                       ) : null}
-                      {!organizationCatalogLoading &&
+                      {currentOrganizationSearch?.failed ? (
+                        <View style={{ alignItems: "flex-start", gap: spacing.xs, padding: spacing.sm }}>
+                          <Text accessibilityRole="alert" style={{ color: colors.muted }}>
+                            Não foi possível consultar as instituições.
+                          </Text>
+                          <Button label="Tentar novamente" variant="ghost" onPress={() => setOrganizationSearch(undefined)} />
+                        </View>
+                      ) : null}
+                      {currentOrganizationSearch && !currentOrganizationSearch.failed &&
                       organizations.length === 0 ? (
                         <Text
                           style={{
@@ -1305,15 +1387,17 @@ export default function PendingScreen() {
                           Nenhuma instituição encontrada.
                         </Text>
                       ) : null}
-                      {!organizationCatalogLoading
-                        ? organizations.slice(0, 5).map((organization) => {
+                      {organizations.slice(0, 5).map((organization) => {
                             return (
                               <Pressable
                                 key={organization.id}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Selecionar ${organization.name}`}
                                 onPress={() => {
-                                  setSelectedOrganization(organization);
+                                  if (!sessionUserId) return;
+                                  if (selectedOrganizationId !== organization.id || selectedOrganization?.name !== organization.name) {
+                                    setOrganizationSelection({ ...organization, selectedBy: sessionUserId });
+                                  }
                                   setOrganizationQuery(organization.name);
                                   setOrganizationPickerOpen(false);
                                 }}
@@ -1349,11 +1433,39 @@ export default function PendingScreen() {
                                 />
                               </Pressable>
                             );
-                          })
-                        : null}
+                          })}
                     </ScrollView> : null}
                     </View>
                     {selectedOrganization ? (
+                      <OrganizationDiscoveryCard
+                        key={`${selectedOrganization.selectedBy}:${selectedOrganization.id}`}
+                        organizationName={selectedOrganization.name}
+                        profile={currentDiscovery?.profile}
+                        units={currentDiscovery?.units}
+                        avatarUrl={currentBranding?.avatarUrl}
+                        institutionCoverUrl={currentBranding?.coverUrl}
+                        loading={!currentDiscovery || currentDiscovery.attempt !== discoveryAttempt}
+                        failed={currentDiscovery?.failed === true}
+                        onRetry={() => setDiscoveryAttempt(attempt => attempt + 1)}
+                      />
+                    ) : null}
+                    {requestMode === "family" ? (
+                      <FamilyAccessIntentFields
+                        kind={requestIntent}
+                        studentName={requestedStudentName}
+                        relationshipLabel={requestedRelationshipLabel}
+                        onStudentName={setRequestedStudentName}
+                        onRelationshipLabel={setRequestedRelationshipLabel}
+                        disabled={accessRequestBusy}
+                      />
+                    ) : null}
+                    {selectedOrganization ? (
+                      <>
+                      {requestMode === "family" ? (
+                        <Button label="Quero me inscrever"
+                          disabled={hasOrganizationDraft || !validRelationshipRequest || accessRequestBusy}
+                          onPress={() => setEnrollmentOrganization(selectedOrganization)} />
+                      ) : null}
                       <Button
                         label={
                           requestMode === "staff"
@@ -1361,15 +1473,17 @@ export default function PendingScreen() {
                             : "Solicitar vínculo"
                         }
                         disabled={
-                          requestMode === "family" && !validRelationshipRequest
+                          hasOrganizationDraft || (requestMode === "family" && !validRelationshipRequest)
                         }
                         loading={accessRequestBusy}
+                        variant={requestMode === "family" ? "outline" : "primary"}
                         onPress={() =>
                           requestMode === "staff"
                             ? void submitStaffAccessRequest()
                             : void submitAccessRequest()
                         }
                       />
+                      </>
                     ) : null}
                     {statusMessage ? (
                       <Text
@@ -1378,6 +1492,10 @@ export default function PendingScreen() {
                       >
                         {statusMessage}
                       </Text>
+                    ) : null}
+                    {choosingAnotherInstitution ? (
+                      <Button label="Voltar à solicitação em análise" variant="ghost"
+                        onPress={() => { setMessage(""); setChoosingAnotherInstitution(false); }} />
                     ) : null}
                   </View>
                 )}
@@ -1615,7 +1733,7 @@ export default function PendingScreen() {
                 </Text>
               </Pressable>
             </View>
-          </View>
+          </View>}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

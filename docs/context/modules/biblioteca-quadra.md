@@ -1,5 +1,10 @@
 # Biblioteca, quadra visual e scouting
 
+Na Quadra 3D, o gesto acompanha a ação e o instante da bola em cada modo.
+Recepção vai do saque ao levantamento. Ataque e Defesa usam a captura da
+cortada no contato e sincronizam o fechamento do bloqueio com o levantamento.
+Ver [corpos e movimentos](../../ui/QUADRA_CORPOS_3D_2026-11-12.md).
+
 Atualização local de 24/10/2026: o workspace usa diretamente `CourtEditorCanvas`
 com as mesmas props, evitando carregar Skia pelo wrapper legado. Renderer e
 documentos legados permanecem preservados. Três suítes/49 testes aprovados;
@@ -29,6 +34,7 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
 | [activity-catalog-plan-actions.ts](../../../src/screens/library/activity-catalog-plan-actions.ts) | Escolha de aula de destino e criação de versão do plano. |
 | [planning-library-bridge.ts](../../../src/screens/training/application/planning-library-bridge.ts) | Conversão de atividade para bloco planejado. |
 | [visual-tech.tsx](../../../app/class/[id]/visual-tech.tsx) | Entrada autorizada da quadra por turma. |
+| [quadra.tsx](../../../app/quadra.tsx) | Atalho do professor para o mesmo editor com rodízios padrão e edição durante a sessão. |
 | [CourtEditorWorkspace](../../../src/components/visual-court/CourtEditorWorkspace.tsx) | Controlador do editor e compartilhamento. |
 | [CourtWorkspaceView](../../../src/components/visual-court/CourtWorkspaceView.tsx) | Mesma composição visual para edição e leitura. |
 | [useCourtReadOnlyController](../../../src/components/visual-court/useCourtReadOnlyController.ts) | Leitura imutável, sem persistência ou elenco privado. |
@@ -41,6 +47,29 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
 | [core/scouting.ts](../../../src/core/scouting.ts), [db/scouting-sessions.ts](../../../src/db/scouting-sessions.ts) | Resultados por fundamento, agregação, ações e conclusão da sessão. |
 
 ## Contratos a preservar
+
+- Em **Atalhos → Quadra**, professores com permissão de planejamento abrem a
+  Recepção P1 do 5×1. A quadra independente tem 2D e 3D, seis rodízios, Ataque,
+  Defesa e exportação de arquivo. A Biblioteca oferece os mesmos modelos de
+  recepção 5×1, 4×2 simples, 6×2 e 6×0 da quadra da turma. Cada um abre seis rodízios.
+  No 4×2 levanta quem está na rede; no 6×2, quem vem do fundo.
+  No 6×0, os controles mostram R1, R6, R5, R4, R3 e R2. Os jogadores têm
+  rótulos numerados e cores fixas por diagonal (1/6, 2/5 e 3/4). Na recepção
+  e no ataque, a zona 2 recebe a indicação • (Lv). A troca de rodízio encena o saque
+  da zona 1, com as zonas 2 a 4 junto à rede, antes da próxima formação.
+  No 6×0 as seis camisas rodam. O modelo abre com cinco passadores em W
+  e quem ocupa a zona 2 já está entre 2 e 3 para levantar para
+  a ponta (4), o meio (3) ou o fundo 1. A zona de cada camisa acompanha o rodízio
+  ao alternar entre Recepção, Ataque e Defesa.
+  Ao trocar o rodízio na Recepção, os atletas presentes nas duas formações
+  se deslocam até as novas posições. Isso vale para os quatro sistemas.
+  Na base defensiva do 6×0, os ocupantes das zonas 5 e 6 do rodízio
+  trocam de lado antes do ataque adversário.
+  No atalho, a troca de modelo pode ser desfeita na sessão e dispensa carregar
+  turma, elenco ou documentos da organização.
+  Na web, **⋯ → Compartilhar** permite escolher uma turma da organização ativa
+  e criar um link de leitura da jogada atual. A consulta de turmas começa ao
+  abrir a ação. Sem acesso a uma turma, é possível baixar a cópia editável.
 
 - A Quadra Visual aguarda a sessão e o workspace ativo antes de consultar a
   turma. A busca usa o escopo explícito e mantém visível a mensagem quando
@@ -80,8 +109,11 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
 
 - Todos os jogadores 3D compartilham corpo articulado local, com ações e
   transições do sampler existente, facing independente da câmera e seleção
-  pelos meshes. Alvo transitório de contato aproxima as mãos da bola dentro
-  do alcance, sem alterar trajetória ou posição autoral.
+  pelos meshes. O tênis do Blender tem sola plana, calcanhar e biqueira
+  distintos. Nos apoios do bloqueio e da corrida, o joelho flexiona na
+  direção do pé plantado. Quando o levantador já está no destino, ele gira
+  com apoios alternados para preparar o toque. O alvo transitório de contato
+  aproxima as mãos da bola dentro do alcance, sem alterar trajetória ou posição autoral.
   [Contrato e validação](../../ui/QUADRA_CORPOS_3D_2026-11-12.md).
   O piso 3D usa y=0. A rede padrão usa 2,43 m até a borda superior,
   com as mesmas medidas de referência para o desenho, aviso e física
@@ -89,10 +121,14 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
   Na passada final, a quadra reproduz o avanço, a transferência lateral de
   peso e a altura do quadril do Blender entre as alças editáveis.
   Aproximações mais longas acrescentam passos antes da passada final.
-  Deslocamentos de recepção e defesa usam
-  apoios alternados com uma curva de elevação extraída de corrida capturada.
-  Na corrida do levantador em P1, a anatomia 3D usa o ciclo CMU com os apoios
-  sincronizados ao trajeto e o pé externo plantado durante o corte.
+  Na recepção e na defesa, os pés alternam apoio e balanço em marcas da quadra.
+  Caminhada, ajuste lateral e corrida usam ciclos distintos para o corpo inteiro.
+  A velocidade controla o balanço dos braços nas infiltrações e coberturas
+  corridas. No P1, o pé externo planta antes do giro para o passe. Quando um
+  bloqueador vem da outra ponta, a corrida termina nos apoios iniciais do
+  fechamento junto à rede.
+  Nas Etapas, um percurso desenhado no chão usa caminhada ou corrida conforme
+  a distância e a duração da etapa. O jogador segue os mesmos pontos do 2D.
 
 - No ataque 3D, as passadas alternam apoio e balanço durante a aproximação.
   O lápis do jogador permite escolher a mão de ataque para toda a jogada.
@@ -140,11 +176,33 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
   encadeia subida dos braços, armação, extensão, contato e aterrissagem.
   O relógio da jogada fornece ao atacante 3D o quadro da animação capturada
   no Blender. A impulsão corresponde ao quadro 132 e a batida ao 145, quando
-  a palma toca a superfície da bola. O Ataque segue até a aterrissagem e a
+  a palma toca a superfície da bola. No Ataque, as mãos do levantador acompanham
+  a saída do levantamento. O atacante recolhe o braço guia e orienta a palma
+  dominante pela velocidade inicial da cortada, inclusive após editar sua curva.
+  O Ataque segue até a aterrissagem e a
   Defesa segura a pose de contato enquanto as direções da cortada se desenham.
   A representação 2D usa a chave da pose no mesmo relógio.
+  No saque, na manchete e no levantamento, a Quadra 3D usa os marcadores
+  das ações do Blender com os contatos da bola da mesma jogada. No flutuante
+  em pé, a palma de apoio apresenta a bola à frente e a mão de golpe já
+  está armada. Após a soltura, o braço-guia baixa antes do contato alto. No
+  saque com rotação, o braço sobe pelo ombro no lançamento, e a passada, o
+  salto e o contato usam o mesmo relógio da bola. No toque,
+  as mãos abrem acima da testa, os polegares ficam abaixo dos indicadores
+  e as polpas encontram as laterais inferiores da bola. Na defesa,
+  o time baixa a base à espera da cortada adversária. No P1, o levantador
+  chega voltado para quem recebe. Na passada lateral, o líbero prepara a
+  plataforma depois do ajuste. Na manchete lateral, o pé de apoio fica
+  fixo durante a transferência de peso e os ombros orientam o passe para
+  o levantador. No 6×0, a saída da expectativa parte da base defensiva,
+  com extensão gradual das pernas e apoio durante o primeiro passo.
+  O central consegue virar o quadril para
+  correr e continuar acompanhando a jogada com a cabeça.
+  [Gestos com bola e fontes editáveis](../../ui/QUADRA_CORPOS_3D_2026-11-12.md#gestos-com-bola-na-quadra-3d).
 
-- Gestos 3D distinguem mover objeto, girar o fundo e aproximar/deslocar com dois
+- Gestos 3D distinguem mover objeto, orbitar pelo fundo ou com o botão direito
+  pressionado, e deslocar a câmera pelo
+  comando Mover a vista ou com Shift no fundo, e aproximar/deslocar com dois
   dedos. Arraste conserva o ponto de pega elevado e a prévia até confirmação
   local. Enquadramento usa geometria, projeção e espaço dos controles; resize
   preserva intenção de zoom. [Contrato e validação](../../ui/QUADRA_CAMERA_GESTOS_3D_2026-11-12.md).
@@ -231,6 +289,8 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
 
 - Na recepção, o levantador inicia a saída na soltura do lançamento do
   sacador (evento `tossStart`), preservando bases, destino e corredor da P1.
+  Ao fim do passe, o oposto, o central e os dois ponteiros se orientam para
+  o levantamento e firmam os pés para iniciar a passada. O líbero fica na cobertura.
 
 - Defesa oferece entrada 4, meio e saída de rede (posição 2), em etapas independentes
   acrescentadas sob demanda. O sampler comum anima a organização até o contato.
@@ -242,14 +302,17 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
   No início da reprodução, o passe da posição 6 chega ao levantador na 3.
   O levantamento para a entrada 4 dispara o ajuste do bloqueio e da defesa.
   Passador e levantador são participantes da reprodução em 2D/3D.
+  Na defesa do meio, só o central salta e o jogador da direita cobre a bola curta.
+  Entrada e saída usam bloqueio duplo por padrão.
   Bloqueadores saltam com o contato do atacante, com mãos acima da rede; salto
   derivado separado da elevação autoral e seleção acompanhando o corpo elevado.
   Corpo inteiro 3D mantém juntas independentes da câmera; mãos voltadas à rede
   na Defesa e seleção pelos meshes reais, sem preencher o vão entre os braços.
   Abre no quadro final editável; Play, scrub e câmera continuam disponíveis.
   A sombra inicial usa os cinco vértices ajustados na entrada e os espelha
-  junto com a formação e as trajetórias na saída. Cada área mantém seus
-  vértices editáveis no quadro final.
+  junto com a formação e as trajetórias na saída. Durante o salto, a sombra
+  avança da rede para o fundo conforme os bloqueadores estendem as mãos.
+  No contato, o contorno está completo. Seus vértices são editáveis no quadro final.
   `actorActions` define a ação por etapa, separada da função esportiva, com
   importação/cópias e guardas de leitura/bloqueio preservadas. As três trajetórias
   são alternativas autorais e se desenham progressivamente da bola até
@@ -315,6 +378,9 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
 - Exportação/importação editável remove vínculos pessoais segundo o serializer;
   rótulos/notas visíveis ainda são conteúdo do autor. Não criar compartilhamento
   público implícito nem substituir autorização pela existência de arquivo/link.
+- No link público, Defesa usa uma etapa compatível do documento quando disponível
+  e calcula a etapa em memória quando falta. A seleção e a simulação ficam na
+  sessão de leitura. [Contrato de compartilhamento](../../ui/QUADRA_COMPARTILHAMENTO_2026-10-27.md).
 - Scouting de equipe preserva organização, turma, sessão, fundamento e resultado;
   ações sincronizam contagens legadas. Sessão concluída rejeita adição/exclusão de ações.
 - A coleta por jogada foi implementada localmente em 07/10: contatos vinculados

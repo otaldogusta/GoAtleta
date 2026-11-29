@@ -18,6 +18,7 @@ export type FamilyStudentContext = {
   classId: string | null;
   className: string | null;
   isFinancialResponsible: boolean;
+  canViewProfile?: boolean;
   canViewAgenda: boolean;
   canViewAttendance: boolean;
   canViewProgress: boolean;
@@ -276,6 +277,7 @@ export const mapFamilyStudentContexts = (
       classId: readNullableString(row.class_id, row.classId),
       className: readNullableString(row.class_name, row.className),
       isFinancialResponsible,
+      canViewProfile: readBoolean(row.can_view_profile ?? row.canViewProfile ?? capabilities.profile),
       canViewAgenda: readBoolean(
         row.can_view_schedule ??
           row.can_view_agenda ??

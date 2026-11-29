@@ -129,6 +129,7 @@ export type UpdateStudentRelationshipInput = {
   relationshipKind: Exclude<StudentRelationshipKind, "athlete">;
   relationshipLabel?: string;
   permissions: StudentRelationshipPermissions;
+  updateHealthAccess?: boolean;
 };
 
 type StudentRelationshipRow = {
@@ -421,7 +422,7 @@ export async function updateStudentRelationship(
     throw new Error("Relationship is required");
   }
   await supabaseRestPost<null>(
-    "/rpc/update_student_relationship_v1",
+    input.updateHealthAccess ? "/rpc/update_student_relationship_v2" : "/rpc/update_student_relationship_v1",
     {
       p_relationship_id: input.relationshipId,
       p_relationship_kind: input.relationshipKind,
@@ -430,7 +431,7 @@ export async function updateStudentRelationship(
       p_can_view_schedule: input.permissions.canViewSchedule,
       p_can_view_attendance: input.permissions.canViewAttendance,
       p_can_view_progress: input.permissions.canViewProgress,
-      p_can_view_health: false,
+      p_can_view_health: Boolean(input.updateHealthAccess && input.relationshipKind === "guardian" && input.permissions.canViewProfile && input.permissions.canViewHealth),
       p_can_sign_consents: false,
       p_can_view_financial:
         input.permissions.canViewFinancial || input.permissions.canPay,

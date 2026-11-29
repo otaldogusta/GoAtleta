@@ -1329,9 +1329,8 @@ export default function ClassesScreen() {
   }, []);
 
   const handleImportStudentsApplied = useCallback(async () => {
-    closeStudentsImportModal();
     await loadClasses();
-  }, [closeStudentsImportModal, loadClasses]);
+  }, [loadClasses]);
 
   useEffect(() => {
     (["lista", "criar"] as const).forEach((tabKey) => {
@@ -2265,6 +2264,7 @@ export default function ClassesScreen() {
                 colors={colors}
                 value={newUnit}
                 units={existingUnitOptions}
+                organizationId={activeOrganization?.id}
                 placeholder="Buscar unidade"
                 fieldBackgroundColor={createFieldBackgroundColor}
                 compact
@@ -2691,13 +2691,19 @@ export default function ClassesScreen() {
         onClose={closeStudentsImportModal}
         onImportApplied={handleImportStudentsApplied}
       />
-      {showAttendanceExportModal && canExportAttendance ? (
+      {showAttendanceExportModal && canExportAttendance && classDataCurrent && classFocused ? (
         <Suspense fallback={null}>
           <AttendanceExportModal
+            key={classDataScope}
             visible
             onClose={closeAttendanceExportModal}
             classes={classes}
-            classStaffAssignments={Object.values(classStaffById).flat()}
+            classStaffAssignments={[
+              ...Object.values(classStaffById).flat(),
+              ...Object.values(classHeadsById)
+                .filter(head => !classStaffById[head.classId]?.some(member => member.staffRole === "head"))
+                .map(head => ({ ...head, staffRole: "head" as const })),
+            ]}
             organizationId={activeOrganization?.id ?? null}
             organizationName={activeOrganization?.name ?? "Organização"}
             organizationTimeZone={activeOrganization?.timezone ?? null}
@@ -2824,6 +2830,7 @@ export default function ClassesScreen() {
               trainingSpaceOptions: editTrainingSpaceOptions,
               classNameOptions: classes.map((item) => item.name),
               unitOptions: existingUnitOptions,
+              organizationId: activeOrganization?.id,
               customOptionLabel,
             }}
             actions={{

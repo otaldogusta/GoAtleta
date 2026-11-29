@@ -50,7 +50,9 @@ import {
   useBootstrap,
 } from "../src/bootstrap/BootstrapProvider";
 import { BootstrapGate } from "../src/bootstrap/BootstrapGate";
-import { getAttendanceReceiptTarget, loadOfflineAttendanceEditor } from "../src/bootstrap/offline-attendance-target";
+import { canRecoverNativeAttendance, getAttendanceReceiptTarget, loadOfflineAttendanceEditor } from "../src/bootstrap/offline-attendance-target";
+import { useNativeAttendanceRecovery } from "../src/bootstrap/use-native-attendance-recovery";
+import { forgetAttendanceResumeTarget } from "../src/db/attendance-resume";
 import { resolveBootstrapInitialSession } from "../src/bootstrap/bootstrap-auth";
 import {
   resolveBootStatus,
@@ -306,9 +308,36 @@ function RootLayoutContent() {
   };
   const {
     isEnabled: biometricsEnabled,
+    preferenceLoaded,
     isUnlocked,
+    unlock,
     hasCredentialLoginBypass,
   } = useBiometricLock();
+  const roleStatus = (roleError as (Error & { status?: number }) | null)?.status;
+  useEffect(() => {
+    if (Platform.OS !== "android" || !session?.user.id || roleLoading) return;
+    if (roleStatus === 401 || roleStatus === 403 || (role && role !== "trainer")) {
+      void forgetAttendanceResumeTarget(session.user.id).catch(() => undefined);
+    }
+  }, [role, roleLoading, roleStatus, session?.user.id]);
+  const canRecoverAttendance = !bootstrapError && session && hasVerifiedEmailAccess(session.user) &&
+    isTransientRoleError(roleError) && roleStatus !== 429;
+  const membership = organization?.attendanceRecoveryMembership;
+  const nativeRecovery = Platform.OS === "android" && !bootstrapError && session &&
+    hasVerifiedEmailAccess(session.user) && Number.isFinite(session.expires_at) && session.expires_at * 1000 > Date.now() &&
+    canRecoverNativeAttendance({ transientRoleError: Boolean(canRecoverAttendance), trainerConfirmed: !roleError && role === "trainer",
+      membership, activeOrganizationId, permissionDenied: Boolean(organization?.attendancePermissionDenied) });
+  const { target: nativeTarget, checking: checkingNativeTarget } = useNativeAttendanceRecovery(
+    nativeRecovery ? session?.user.id : undefined, pathname, routeSection, routeDate,
+    activeOrganizationId, retryRole, organization?.fetchOrganizations,
+  );
+  const nativeLocked = Platform.OS === "android" && biometricsEnabled && !isUnlocked && !hasCredentialLoginBypass;
+  const resumeAfterRecovery = useRef<typeof nativeTarget>(null);
+  useEffect(() => {
+    if (nativeTarget && preferenceLoaded && !nativeLocked) resumeAfterRecovery.current = nativeTarget;
+    if (!session || membership === "denied" || organization?.attendancePermissionDenied || roleStatus === 401 || roleStatus === 403 ||
+      (role && role !== "trainer")) resumeAfterRecovery.current = null;
+  }, [membership, nativeLocked, nativeTarget, organization?.attendancePermissionDenied, preferenceLoaded, role, roleStatus, session]);
   const hadSessionRef = useRef(false);
   const initialRouteGuardAppliedRef = useRef(false);
   const stuckEventsGuardRef = useRef(false);
@@ -889,7 +918,19 @@ function RootLayoutContent() {
         return;
       }
     }
+    const resume = resumeAfterRecovery.current;
+    if (resume && role === "trainer" && membership === "authorized" && !nativeLocked && preferenceLoaded) {
+      resumeAfterRecovery.current = null;
+      if (session?.user.id === resume.origin.userId && activeOrganizationId === resume.origin.organizationId &&
+        ["/", "/index", "/prof/home", `/class/${resume.classId}`, `/class/${resume.classId}/attendance`].includes(normalizedPathname)) {
+        router.replace({ pathname: "/class/[id]", params: { id: resume.classId, section: "attendance", date: resume.date } });
+      }
+    }
   }, [
+    activeOrganizationId,
+    membership,
+    nativeLocked,
+    preferenceLoaded,
     biometricsEnabled,
     isInviteRoute,
     isPublicRoute,
@@ -1199,19 +1240,16 @@ body.dropdown-scrollbars *::-webkit-scrollbar-thumb:hover {
     };
   }, []);
 
-  if (bootstrapError || roleError) {
-    const roleStatus = (roleError as (Error & { status?: number }) | null)?.status;
+  if (bootstrapError || roleError || (nativeRecovery && (nativeTarget || checkingNativeTarget))) {
     const webUrl = Platform.OS === "web" && typeof window !== "undefined" ? new URL(window.location.href) : null;
     // The web navigator may reset to its home route when the authorization gate unmounts it.
     const resetToHome = webUrl && ["/", "/index", "/prof/home"].includes(webUrl.pathname);
     const lastAttendanceTarget = lastAuthorizedRoute?.userId === session?.user.id
       ? lastAuthorizedRoute?.target : null;
-    const attendanceTarget = (webUrl && getAttendanceReceiptTarget(webUrl)) ??
+    const attendanceTarget = nativeTarget ?? (webUrl && getAttendanceReceiptTarget(webUrl)) ??
       (resetToHome ? (lastAuthorizedRoute ? lastAttendanceTarget : initialAttendanceTarget) : null);
-    const showOfflineEditor = !bootstrapError && session &&
-      hasVerifiedEmailAccess(session.user) &&
-      isTransientRoleError(roleError) && roleStatus !== 429 &&
-      attendanceTarget;
+    const showOfflineEditor = attendanceTarget && (Platform.OS === "web" ? canRecoverAttendance :
+      nativeRecovery && preferenceLoaded && !nativeLocked);
     const errorCopy = (
       <>
         <Text style={{ color: colors.text, fontWeight: "700" }}>
@@ -1237,6 +1275,10 @@ body.dropdown-scrollbars *::-webkit-scrollbar-thumb:hover {
           {errorCopy}
           <Pressable
             onPress={() => {
+              if (nativeTarget && preferenceLoaded && nativeLocked) {
+                void unlock("Desbloquear a chamada");
+                return;
+              }
               if (bootstrapError) {
                 retryBootstrap();
                 return;
@@ -1252,19 +1294,20 @@ body.dropdown-scrollbars *::-webkit-scrollbar-thumb:hover {
             }}
           >
             <Text style={{ color: colors.primaryText, fontWeight: "700" }}>
-              Tentar novamente
+              {nativeTarget && preferenceLoaded && nativeLocked ? "Desbloquear chamada" : "Tentar novamente"}
             </Text>
           </Pressable>
         </View>
       </View>
     );
-    if (!showOfflineEditor) return fallback;
+    if (!showOfflineEditor || !session || !attendanceTarget) return fallback;
     return (
       <Suspense fallback={fallback}>
         <OfflineAttendanceEditor
           key={`${session.user.id}:${attendanceTarget.classId}:${attendanceTarget.date ?? ""}`}
           classId={attendanceTarget.classId}
           date={attendanceTarget.date}
+          expectedOrigin={nativeTarget?.origin}
           expiresAt={session.expires_at}
           fallback={fallback}
         />

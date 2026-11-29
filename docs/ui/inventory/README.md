@@ -25,5 +25,7 @@ execute na raiz do checkout, substituindo o caminho da pasta:
 python scripts/build-ui-inventory-hub.py --root <pasta-extraida> --catalog <pasta-extraida>/catalogo.json
 ```
 
-O pacote preserva os recortes indicados no HTML. Guarde as evidências
+O HTML exibe as telas e os estados do catálogo atual. Use `supersededBy` no
+catálogo para indicar o ID que reúne os estados de um recorte substituído na
+mesma área. Os links existentes resolvem para esse recorte. Guarde as evidências
 históricas em seu local de origem.

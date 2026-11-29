@@ -2,13 +2,43 @@
 
 Pacote de 26/10/2026, com publicação na main autorizada pelo usuário. Sem mudanças de banco.
 
-## Composição
+## Lista mensal da turma
 
-O PDF A4 paisagem começa com indicadores e resumo das turmas. Depois, cada turma
+Na ficha da turma, **Exportar chamada** abre o mês e a matriz de fundamentos.
+Na aba de configurações do PDF, o professor pode escolher quais colunas imprimir
+e ajustar o nome da turma e da unidade para aquela cópia. Campos em branco usam
+os nomes do cadastro. Ao reabrir a exportação, o modal começa com os valores da
+turma. O XLSX continua usando os dados cadastrados.
+
+O campo **Professor** da lista mensal e do consolidado usa o titular cadastrado na equipe da turma. Quando não há titular identificado, o PDF exibe **Professor não definido**.
+
+## Composição do relatório consolidado
+
+Na lista de turmas, **Exportar chamadas** abre a aba **Filtros**, com o período
+e os critérios da consulta. Em **Configurações**, a coordenação pode editar a
+instituição, a turma e a unidade para o PDF. O nome da instituição aparece ao
+lado de **Go Atleta** no cabeçalho. Em **Turma a personalizar**, cada turma
+pode receber um nome de impressão e uma unidade, como Pinhais ou Capão da
+Imbuia. Campos vazios usam o cadastro. Os nomes do XLSX vêm do cadastro.
+
+O nome oficial fica em **Gestão → Instituição**.
+Depois de salvar, uma nova exportação usa esse nome como padrão.
+
+Os campos de nome seguem a altura dos seletores do modal. As listas de opções
+das duas abas abrem sobre o formulário, ancoradas no campo, e mantêm o rodapé
+na mesma posição.
+
+O resumo identifica o professor e os estagiários da equipe atual em colunas próprias. Uma turma incluída no recorte pode ter zero presenças e zero faltas. Nesse caso, a frequência aparece como traço.
+
+O PDF A4 paisagem começa com indicadores e resumo das turmas. Abaixo de **Chamadas por turma**, o subtítulo reúne as unidades incluídas e o período. Depois, cada turma
 ocupa páginas próprias, com todos os seus meses em ordem antes da próxima turma.
 Cabeçalho: nome, unidade, grupo, local, horário e dias, faixa etária, nível e
 professores. Horários e nível seguem a apresentação da lista de turmas; estes
 metadados representam a configuração atual, não uma reconstrução histórica.
+
+A grade mensal inclui as datas de aula previstas no período, inclusive quando
+a turma inteira está sem chamada naquele dia. Os totais de presença, falta e
+frequência usam somente as marcações registradas.
 
 A grade mensal mostra atletas em ordem alfabética, vínculo atual, datas,
 presenças e faltas. `P` significa presente, `F` faltou e `-` ausência de registro

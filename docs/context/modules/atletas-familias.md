@@ -1,9 +1,19 @@
 # Atletas, equipe e famílias
 
+O perfil institucional reúne turmas de treino e participações esportivas. Cada participação identifica uma modalidade e, quando houver, sua equipe ou categoria. A coordenação pode ajustar uma ficha ou configurar quais participações um plano da Rede atribui aos atletas vinculados a ele. [Fluxo de conferência dos planos](../../operations/importacao-documentos-atletas.md).
+
 Leitura do código em 05/10/2026, base `d5120cff`. Descreve implementação local;
 evidência de publicação em documentos antigos não foi revalidada neste trabalho.
 
 ## Responsabilidades e entradas
+
+**Interesses esportivos** reúne preferências pessoais selecionadas no perfil do atleta. As modalidades do plano ou de turmas ativas aparecem primeiro. Salvar um interesse atualiza apenas as preferências dessa ficha na organização.
+
+Na importação de planos da Rede, a coordenação pode configurar as turmas de um plano após salvar suas atividades. A seleção explícita identifica a equipe e a agenda. A prévia inclui a matrícula somente quando a regra indica uma única turma compatível com horário cadastrado. Mais de uma opção ou um vínculo encerrado exige conferência. Configurar a regra vale para novos vínculos de plano e preserva as matrículas existentes.
+
+Na aba **Esporte**, as participações aparecem dentro dos respectivos planos. As avulsas têm uma seção própria. A agenda usa turmas ativas da organização compatíveis com a modalidade e a categoria da participação. Quando o vínculo não permite identificar a turma, a ficha mostra **Horário a definir**. Os menus do plano e da participação oferecem as respectivas ações de desvínculo e retirada.
+
+No elenco da turma, o nome abre diretamente o perfil institucional do atleta no contexto do professor ou da coordenação. A edição por abas usa a ficha completa e preserva o rascunho ao navegar entre seções. [Padrão do formulário](../../ui/FORM_SETTINGS_PATTERNS.md#edição-do-aluno-pelo-elenco).
 
 Manter o cadastro institucional do atleta, matrícula, perfil e acesso de login;
 apresentar perfis da equipe; administrar convites e relações familiares com capacidades
@@ -11,7 +21,7 @@ explícitas. Leia ao alterar cadastro/importação, ficha da pessoa, vínculos o
 
 Na Home, a lupa do aluno oferece atalhos do próprio perfil e aulas da semana
 já carregadas na tela. Na família, Agenda
-e Pagamentos dependem das capacidades do vínculo selecionado.
+e Pagamentos dependem das capacidades do vínculo selecionado. A Home familiar usa o calendário semanal e o cartão da Home do atleta com a agenda publicada na projeção do vínculo. O seletor mantém atleta e instituição ativos. A frequência e os atalhos respeitam as capacidades desse vínculo. A Agenda familiar reutiliza os controles de calendário da Agenda padrão com as atividades futuras publicadas para o vínculo. Meu perfil usa a identidade da própria sessão e separa os vínculos e as configurações da conta. A edição do nome usa a operação canônica da conta. O acesso a mensalidades continua sendo definido por vínculo.
 
 | Arquivo principal | Responsabilidade atual |
 | --- | --- |
@@ -25,6 +35,27 @@ e Pagamentos dependem das capacidades do vínculo selecionado.
 | [family-access.ts](../../../src/api/family-access.ts), [useFamilyOverview.ts](../../../src/screens/family/useFamilyOverview.ts) | Projeções autorizadas, seleção por relação e descarte de respostas antigas. |
 | [screens/family](../../../src/screens/family/), [student/profile/index.tsx](../../../app/student/profile/index.tsx) | Início, agenda, pagamentos e perfil do contexto selecionado; perfil próprio do atleta com edição na aba Configurações, mantendo rascunho entre abas. `/student/profile/settings` abre diretamente essa aba. |
 | [student-photo-storage.ts](../../../src/api/student-photo-storage.ts), [student-self-photo.ts](../../../src/api/student-self-photo.ts) | Armazenamento/foto e RPC `set_my_student_photo`. |
+| [family/athlete.tsx](../../../app/family/athlete.tsx), [FamilyAthleteEditor.tsx](../../../src/screens/family/FamilyAthleteEditor.tsx), [family-athlete-profile.ts](../../../src/api/family-athlete-profile.ts) | Perfil do atleta e operações de edição pelo responsável, sob o vínculo ativo. |
+
+Em **Perfil → Vínculos**, o responsável toca no nome do atleta para abrir o perfil, quando o vínculo concede acesso.
+**Vincular outro atleta → Quero me inscrever** mostra as ofertas publicadas para
+inscrição na instituição escolhida. A fila da coordenação mostra o plano junto
+ao pedido de vínculo.
+**Configurações** reúne nome e telefone. A edição da foto começa no avatar.
+A permissão **Dados de saúde** em Acessos familiares
+libera também condições, medicamentos e observações. A edição usa permissões
+do vínculo no servidor e só grava campos alterados, com controle de concorrência.
+Veja o [contrato de edição familiar](../../operations/family-access-package.md#cadastro-do-atleta-e-planos-familiares).
+
+## Responsáveis no cadastro
+
+O CPF do responsável principal aparece mascarado em **Editar perfil → Responsáveis**. A coordenação pode revelar o número quando o cadastro tem uma cópia criptografada. A revelação exige autorização administrativa na organização da ficha e registra o acesso. O editor volta a mascarar o número ao sair da aba.
+
+Em **Editar perfil → Responsáveis**, a coordenação pode acrescentar um familiar à ficha existente. Cada responsável adicional tem nome completo e identificação por CPF. A ficha exibe somente o final do documento. O cadastro do familiar é independente dos convites de acesso, das matrículas e das chamadas. Veja o [fluxo de documentos](../../operations/importacao-documentos-atletas.md).
+
+## Histórico de turmas na ficha
+
+Na aba **Turmas**, professor e coordenação consultam as matrículas do atleta por ID na organização ativa. A ficha agrupa as matrículas em atuais e anteriores. Uma matrícula encerrada prevalece sobre o campo legado de turma principal. O perfil próprio usa a função `get_my_student_class_history`, limitada ao cadastro vinculado à sessão. A lista mostra os nomes das turmas e a unidade, sem atribuir datas de transferência.
 
 ## Contratos a preservar
 
@@ -38,6 +69,8 @@ e Pagamentos dependem das capacidades do vínculo selecionado.
 - Na lista de Atletas, Adicionar em Acessos familiares abre uma etapa dentro do painel.
   O foco vai ao e-mail e volta a Adicionar ao sair da etapa. Ao gerar o convite,
   o link fica disponível para copiar antes de retornar à lista.
+- Em Meu perfil, o responsável pode gerar outro convite de atleta para o vínculo em uso.
+  O servidor cancela o convite anterior de responsável para o mesmo cadastro e instituição ao criar o novo, mesmo com outro e-mail.
 
 - Home e Agenda da Família oferecem nova tentativa no vínculo ativo. Somente
   falha transitória identificada permite manter um resumo do mesmo vínculo.
@@ -64,6 +97,12 @@ e Pagamentos dependem das capacidades do vínculo selecionado.
 
 - Cadastro ativo/inativo, matrícula, vínculo de login e condição financeira são
   dimensões diferentes. Não deduzir acesso pela presença de telefone ou e-mail na ficha.
+- Em Alunos da turma, o filtro Ativos/Inativos segue a matrícula. Em Mais filtros,
+  Frequência utiliza a mesma [regra de acompanhamento por turma](aulas-presenca.md) da ficha individual.
+- Na ficha da turma, **Reativar aluno** pede confirmação. A reativação da matrícula
+  vale para todas as turmas vinculadas e usa a mesma operação da Gestão.
+- Na lista da turma, a reativação em lote considera somente as matrículas inativas
+  da seleção. A confirmação informa quantos alunos voltarão às chamadas.
 - Leituras equivalentes pendentes de `getStudents` compartilham somente a tarefa
   base sanitizada, por sessão/token/geração/organização. Hidratação financeira é
   separada e exclusiva dos chamadores habilitados; cada consumidor recebe cópias.
@@ -124,6 +163,7 @@ e Pagamentos dependem das capacidades do vínculo selecionado.
   Não transformar indisponibilidade em uma lista vazia que pareça autorizada.
 - Fotos, importação e exportação precisam preservar organização, privacidade e o
   vínculo existente. Não tratar a importação como autorização de acesso ao aplicativo.
+- A [importação de documentos](../../operations/importacao-documentos-atletas.md) distingue CPF e RG do atleta e CPF do responsável. A central permite buscar e filtrar, conferir a mudança mascarada por ficha, consultar pendências por motivo e baixar o resultado após a confirmação.
 
 ## Documentação existente e precedência
 

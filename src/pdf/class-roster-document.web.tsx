@@ -2,13 +2,14 @@ import React from "react";
 // Use the browser bundle to avoid yoga's import.meta in dev web.
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer/lib/react-pdf.browser";
 import type { ClassRosterPdfData, ClassRosterRow } from "./templates/class-roster";
+import { attendanceFontFamily } from "./attendance-font.web";
 
 const styles = StyleSheet.create({
   page: {
     padding: 20,
     fontSize: 9,
     color: "#111",
-    fontFamily: "Helvetica",
+    fontFamily: attendanceFontFamily,
   },
   title: {
     fontSize: 15,
@@ -39,9 +40,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
   },
-  metaItem: { flexDirection: "row", gap: 4 },
+  metaItem: { flexDirection: "row", maxWidth: "100%", gap: 4 },
   metaLabel: { color: "#666", fontWeight: "bold" },
-  metaValue: { color: "#555" },
+  metaValue: { color: "#555", minWidth: 0, flexShrink: 1 },
   metaSep: { color: "#bbb", fontWeight: "bold", paddingHorizontal: 4 },
   headerRight: { width: 200, alignItems: "flex-end" },
   badge: {

@@ -27,7 +27,7 @@ import {
 type WebCameraCaptureModalProps = {
   visible: boolean;
   onClose: () => void;
-  onCapture: (result: WebCameraCaptureResult) => void | Promise<void>;
+  onCapture: (result: WebCameraCaptureResult & { width: number; height: number }) => void | Promise<void>;
   captureQuality?: number;
   initialFacing?: CameraType;
   title?: string;
@@ -274,7 +274,7 @@ function WebCameraCaptureContent({
         base64: Platform.OS === "web",
         quality: captureQuality,
       });
-      await onCapture(normalizeWebCameraPicture(picture));
+      await onCapture({ ...normalizeWebCameraPicture(picture), width: picture.width, height: picture.height });
       onClose();
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);

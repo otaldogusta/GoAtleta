@@ -1,7 +1,7 @@
 import { scheduleEffectTask } from "../../src/hooks/schedule-effect-task";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useNavigation, useLocalSearchParams, useRouter } from "expo-router";
 import {
   Suspense,
   lazy,
@@ -31,7 +31,9 @@ import type {
   StudentOperationalEvent,
 } from "../../src/core/models";
 import { projectStudentDirectoryRecord, type StudentDirectoryRecord } from "../../src/core/student-read-models";
-import { deriveStudentHealthAssessment } from "../../src/core/student-health";
+import { usePreventRemove } from "expo-router/react-navigation";
+import { registerPendingEditsNavigation } from "../../src/navigation/pending-edits-navigation";
+import { registerBrowserPendingEdits } from "../../src/navigation/browser-pending-edits";
 import { useStudentProfileDetail } from "../../src/screens/students/hooks/useStudentProfileDetail";
 import { getSessionIdentity } from "../../src/auth/session";
 import { getReadCacheGeneration } from "../../src/db/client";
@@ -43,7 +45,8 @@ import { isStudentBirthdayToday } from "../../src/core/students/student-birthday
 import { normalizeUnitKey } from "../../src/core/unit-key";
 import {
   getClasses,
-  getAttendanceByStudent,
+  getActiveAttendanceMemberships,
+  getAttendanceSignalRecords,
   getStudentOperationalHistory,
   getStudentDirectoryRecords,
   getStudentById,
@@ -93,6 +96,7 @@ import {
   deriveStudentFinanceSummary,
   type StudentFinanceSummary,
 } from "../../src/screens/students/application/student-operational-indicators";
+import { getAttendanceFrequencyPeriod } from "../../src/screens/students/application/class-attendance-frequency";
 import {
   buildStudentOperationalHistoryScopeKey,
   isStudentOperationalHistoryScopeCurrent,
@@ -224,7 +228,10 @@ export default function StudentsScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const isCompactForm = Platform.OS !== "web" && windowWidth <= 760;
   const router = useRouter();
-  const { studentProfile } = useLocalSearchParams<{ studentProfile?: string }>();
+  const navigation = useNavigation();
+  const { studentProfile, editProfile, fromClass } = useLocalSearchParams<{
+    studentProfile?: string; editProfile?: string; fromClass?: string;
+  }>();
   const scopedRoutes = useTrainerRouteScope();
   const insets = useSafeAreaInsets();
   const effectiveProfile = useEffectiveProfile();
@@ -637,9 +644,6 @@ export default function StudentsScreen() {
   const createSectionTransitionRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  const editSectionTransitionRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
   const createStudentDataAnim = useCollapsibleAnimation(
     openCreateSection === "studentData",
     accordionAnimOptions,
@@ -664,40 +668,10 @@ export default function StudentsScreen() {
     openCreateSection === "guardian",
     accordionAnimOptions,
   );
-  const editStudentDataAnim = useCollapsibleAnimation(
-    openEditSection === "studentData",
-    accordionAnimOptions,
-  );
-  const editAcademicAnim = useCollapsibleAnimation(
-    openEditSection === "academic",
-    accordionAnimOptions,
-  );
-  const editDocumentsAnim = useCollapsibleAnimation(
-    openEditSection === "documents",
-    accordionAnimOptions,
-  );
-  const editSportAnim = useCollapsibleAnimation(
-    openEditSection === "sportProfile",
-    accordionAnimOptions,
-  );
-  const editHealthAnim = useCollapsibleAnimation(
-    openEditSection === "health",
-    accordionAnimOptions,
-  );
-  const editGuardianAnim = useCollapsibleAnimation(
-    openEditSection === "guardian",
-    accordionAnimOptions,
-  );
-  const editLinksAnim = useCollapsibleAnimation(
-    openEditSection === "links",
-    accordionAnimOptions,
-  );
   useEffect(
     () => () => {
       if (createSectionTransitionRef.current)
         clearTimeout(createSectionTransitionRef.current);
-      if (editSectionTransitionRef.current)
-        clearTimeout(editSectionTransitionRef.current);
     },
     [],
   );
@@ -859,13 +833,19 @@ export default function StudentsScreen() {
       return undefined;
     }
 
+    const analysisDate = new Date();
     void Promise.allSettled([
       canManageFinancialStatus
         ? listOrganizationInvoices(operationalOrganizationId)
         : Promise.resolve(null),
-      getAttendanceByStudent(operationalStudentId, {
-        organizationId: operationalOrganizationId,
-      }),
+      Promise.all([
+        getAttendanceSignalRecords({
+          organizationId: operationalOrganizationId,
+          studentId: operationalStudentId,
+          ...getAttendanceFrequencyPeriod(analysisDate),
+        }),
+        getActiveAttendanceMemberships(operationalOrganizationId, [operationalStudentId]),
+      ]),
     ]).then(([invoiceResult, attendanceResult]) => {
       if (requestId !== operationalIndicatorsRequestIdRef.current) return;
 
@@ -885,9 +865,9 @@ export default function StudentsScreen() {
       }
 
       if (attendanceResult.status === "fulfilled") {
-        setAttendanceIndicator(
-          deriveStudentAttendanceIndicator(attendanceResult.value),
-        );
+        const [records, memberships] = attendanceResult.value;
+        const activeClasses = memberships.get(operationalStudentId)?.classIds ?? new Set<string>();
+        setAttendanceIndicator(deriveStudentAttendanceIndicator(records, analysisDate, classById, activeClasses));
       } else {
         console.warn("StudentsScreen attendance indicator failed");
         setAttendanceIndicator(UNAVAILABLE_ATTENDANCE_INDICATOR);
@@ -899,6 +879,7 @@ export default function StudentsScreen() {
     };
   }, [
     canManageFinancialStatus,
+    classById,
     operationalOrganizationId,
     operationalStudentId,
     showEditModal,
@@ -1074,31 +1055,7 @@ export default function StudentsScreen() {
     },
     [openCreateSection, setOpenCreateSection],
   );
-  const toggleEditSection = useCallback(
-    (
-      section:
-        | "studentData"
-        | "academic"
-        | "documents"
-        | "sportProfile"
-        | "health"
-        | "guardian"
-        | "links",
-    ) => {
-      if (editSectionTransitionRef.current)
-        clearTimeout(editSectionTransitionRef.current);
-      if (openEditSection && openEditSection !== section) {
-        setOpenEditSection(null);
-        editSectionTransitionRef.current = setTimeout(() => {
-          setOpenEditSection(section);
-          editSectionTransitionRef.current = null;
-        }, 120);
-        return;
-      }
-      setOpenEditSection(openEditSection === section ? null : section);
-    },
-    [openEditSection, setOpenEditSection],
-  );
+
 
   const handleSelectUnit = useCallback(
     (value: string) => {
@@ -1566,6 +1523,7 @@ export default function StudentsScreen() {
         error instanceof Error ? error.message : "Erro ao salvar aluno.";
       if (detail.toLowerCase().includes("cpf")) {
         setStudentDocumentsError({ cpf: detail });
+        if (wasEditing) setOpenEditSection("studentData");
       }
       setStudentFormError(detail);
       return false;
@@ -1727,7 +1685,29 @@ export default function StudentsScreen() {
     [setWhatsappNotice],
   );
 
+  const editingProfileInline = Boolean(studentProfile && showEditModal && operationalStudent?.id === studentProfile);
+  const pendingProfileNavigation = useRef<(() => void) | null>(null);
+  const queueProfileNavigation = useCallback((navigate: () => void) => {
+    if (editSaving) return;
+    pendingProfileNavigation.current = navigate;
+    setShowEditCloseConfirm(true);
+  }, [editSaving]);
+  const protectProfileDraft = isFocused && editingProfileInline && (isEditDirty || editSaving);
+  usePreventRemove(protectProfileDraft, ({ data }) => queueProfileNavigation(() => navigation.dispatch(data.action)));
+  useEffect(() => {
+    if (!protectProfileDraft) return;
+    const releaseApp = registerPendingEditsNavigation(queueProfileNavigation);
+    const releaseBrowser = registerBrowserPendingEdits(queueProfileNavigation);
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    if (Platform.OS === "web") window.addEventListener("beforeunload", beforeUnload);
+    return () => {
+      releaseApp();
+      releaseBrowser();
+      if (Platform.OS === "web") window.removeEventListener("beforeunload", beforeUnload);
+    };
+  }, [protectProfileDraft, queueProfileNavigation]);
   const closeEditModal = () => {
+    pendingProfileNavigation.current = null;
     setShowEditModal(false);
     setShowEditCloseConfirm(false);
     setEditUnitFilters([]);
@@ -1736,6 +1716,7 @@ export default function StudentsScreen() {
   };
 
   const requestCloseEditModal = () => {
+    if (editSaving) return;
     if (isEditDirty) {
       setShowEditCloseConfirm(true);
       return;
@@ -1875,51 +1856,6 @@ export default function StudentsScreen() {
           : "Misto";
     return `${cls.name} (${genderLabel})`;
   }, [classById, classId]);
-  const editDocumentsSummary = useMemo(() => {
-    const parts = [
-      cpfDisplay ? "CPF cadastrado" : "CPF não informado",
-      rgDocument ? "RG cadastrado" : "RG não informado",
-    ];
-    return parts.join(" • ");
-  }, [cpfDisplay, rgDocument]);
-  const editAcademicSummary = useMemo(() => {
-    const raLabel = ra.trim() ? `RA ${ra}` : "RA não informado";
-    const courseLabel = collegeCourse.trim()
-      ? collegeCourse
-      : "Curso não informado";
-    return `${raLabel} • ${courseLabel}`;
-  }, [collegeCourse, ra]);
-  const editSportSummary = useMemo(() => {
-    const primaryLabel = positionPrimary.trim() || "indefinido";
-    const secondaryLabel = positionSecondary.trim() || "indefinido";
-    return `${primaryLabel} • ${secondaryLabel}`;
-  }, [positionPrimary, positionSecondary]);
-  const editHealthSummary = useMemo(() => {
-    return deriveStudentHealthAssessment({
-      healthIssue,
-      healthIssueNotes,
-      medicationUse,
-      medicationNotes,
-      healthObservations,
-    }).summary;
-  }, [
-    healthIssue,
-    healthIssueNotes,
-    healthObservations,
-    medicationNotes,
-    medicationUse,
-  ]);
-  const editGuardianSummary = useMemo(() => {
-    const nameLabel = guardianName.trim() || "Responsável não informado";
-    const phoneLabel = guardianPhone.trim() || "Sem telefone";
-    return `${nameLabel} • ${phoneLabel}`;
-  }, [guardianName, guardianPhone]);
-  const editLinksSummary = useMemo(() => {
-    const classLabel = selectedClassLabel || "Sem turma";
-    const unitLabel = unit || "Sem unidade";
-    return `${classLabel} • ${unitLabel}`;
-  }, [selectedClassLabel, unit]);
-
   useEffect(() => {
     if (!birthDate) {
       setAgeNumber(null);
@@ -1980,14 +1916,29 @@ export default function StudentsScreen() {
     setOpenEditSection,
   });
 
-  const onEdit = (student: Student) => {
-    if (!isFocused || student.organizationId !== activeOrganization?.id || !students.some(row => row.id === student.id && row.organizationId === student.organizationId)) return;
+  const onEdit = useCallback((student: Student) => {
+    if (!isFocused || student.organizationId !== activeOrganization?.id || !students.some(row => row.id === student.id && row.organizationId === student.organizationId)) return false;
     const currentIdentity = getSessionIdentity();
-    if (currentIdentity.userId !== studentIdentity.userId || currentIdentity.generation !== studentIdentity.generation) return;
+    if (currentIdentity.userId !== studentIdentity.userId || currentIdentity.generation !== studentIdentity.generation) return false;
     editSelectionEpoch.current++;
     setEditingStudentFull({ scope: studentScope, student });
     onEditForm(student);
-  };
+    return true;
+  }, [isFocused, activeOrganization?.id, students, studentIdentity.userId, studentIdentity.generation, studentScope, onEditForm]);
+
+  const consumedEditRequest = useRef("");
+  useEffect(() => {
+    if (editProfile !== "1") {
+      consumedEditRequest.current = "";
+      return;
+    }
+    const target = profileDetail.student;
+    if (!target || target.id !== studentProfile || directoryReadScope !== studentScope || !isFocused) return;
+    const request = JSON.stringify([studentScope, target.id]);
+    if (consumedEditRequest.current === request || !onEdit(target)) return;
+    consumedEditRequest.current = request;
+    router.setParams({ editProfile: "" });
+  }, [editProfile, profileDetail.student, studentProfile, directoryReadScope, studentScope, isFocused, onEdit, router]);
 
 
 
@@ -2265,7 +2216,13 @@ export default function StudentsScreen() {
   }, [router, scopedRoutes.home]);
 
   const profile = profileTarget && profileDetail.student ? { ...profileTarget, student: profileDetail.student } : null;
-  const closeProfile = () => router.setParams({ studentProfile: "" });
+  const closeProfile = () => {
+    if (fromClass && activeOrganization?.id && classById.get(fromClass)?.organizationId === activeOrganization.id) {
+      navigateBackOrReplace({ router, fallback: { pathname: "/class/[id]/students", params: { id: fromClass } } });
+      return;
+    }
+    router.setParams({ studentProfile: "", editProfile: "", fromClass: "" });
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -2273,14 +2230,16 @@ export default function StudentsScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        {studentProfile ? profile ? (
+        {studentProfile && !editingProfileInline ? profile ? (
           <StudentProfilePage
             key={`${activeOrganization?.id}:${profile.student.id}`}
             student={profile.student}
             classGroup={profile.classGroup}
+            visibleClasses={classes}
             organizationName={activeOrganization?.name ?? ""}
             organizationId={activeOrganization?.id ?? ""}
             canViewFinance={canManageFinancialStatus}
+            showParticipations={!showEditModal && !permissionsLoading && ((activeOrganization?.role_level ?? 0) >= 50 || memberPermissions.students === true)}
             photoUri={resolveStudentPhotoUrl(profile.student)}
             onBack={closeProfile}
             onEdit={() => onEdit(profile.student)}
@@ -2886,11 +2845,17 @@ export default function StudentsScreen() {
           </Animated.View>
         ) : null}
         <StudentEditModal
-          showEditModal={showEditModal && operationalStudent !== null}
+          inline={Boolean(studentProfile)}
+          showEditModal={showEditModal && operationalStudent !== null && (!studentProfile || editingProfileInline)}
           requestCloseEditModal={requestCloseEditModal}
           editModalCardStyle={editModalCardStyle}
           showEditCloseConfirm={showEditCloseConfirm}
-          setShowEditCloseConfirm={setShowEditCloseConfirm}
+          onCancelDiscard={() => { pendingProfileNavigation.current = null; setShowEditCloseConfirm(false); }}
+          onConfirmDiscard={() => {
+            const navigate = pendingProfileNavigation.current;
+            closeEditModal();
+            navigate?.();
+          }}
           closeEditModal={closeEditModal}
           editModalRef={editModalRef}
           setEditContainerWindow={setEditContainerWindow}
@@ -2899,14 +2864,7 @@ export default function StudentsScreen() {
           setShowPhotoSheet={setShowPhotoSheet}
           pickStudentPhoto={pickStudentPhoto}
           openEditSection={openEditSection}
-          toggleEditSection={toggleEditSection}
-          editStudentDataAnim={editStudentDataAnim}
-          editAcademicAnim={editAcademicAnim}
-          editDocumentsAnim={editDocumentsAnim}
-          editSportAnim={editSportAnim}
-          editHealthAnim={editHealthAnim}
-          editGuardianAnim={editGuardianAnim}
-          editLinksAnim={editLinksAnim}
+          selectEditSection={setOpenEditSection}
           name={name}
           setName={setName}
           collegeCourse={collegeCourse}
@@ -2915,7 +2873,6 @@ export default function StudentsScreen() {
           setLoginEmail={setLoginEmail}
           birthDate={birthDate}
           setBirthDate={setBirthDate}
-          ageNumber={ageNumber}
           phone={phone}
           setPhone={setPhone}
           studentFormError={studentFormError}
@@ -2932,17 +2889,11 @@ export default function StudentsScreen() {
           rgDocument={rgDocument}
           setRgDocument={setRgDocument}
           editingId={editingId}
-          canRevealCpf={canRevealCpf}
-          isCpfVisible={isCpfVisible}
-          revealCpfBusy={revealCpfBusy}
-          handleRevealEditingCpf={handleRevealEditingCpf}
           studentDocumentsError={studentDocumentsError}
           setIsCpfVisible={setIsCpfVisible}
           setCpfRevealedValue={setCpfRevealedValue}
           setCpfRevealUnavailable={setCpfRevealUnavailable}
           setStudentDocumentsError={setStudentDocumentsError}
-          editAcademicSummary={editAcademicSummary}
-          editDocumentsSummary={editDocumentsSummary}
           positionPrimary={positionPrimary}
           setPositionPrimary={setPositionPrimary}
           positionSecondary={positionSecondary}
@@ -2951,7 +2902,6 @@ export default function StudentsScreen() {
           setAthleteObjective={setAthleteObjective}
           learningStyle={learningStyle}
           setLearningStyle={setLearningStyle}
-          editSportSummary={editSportSummary}
           healthIssue={healthIssue}
           setHealthIssue={setHealthIssue}
           healthIssueNotes={healthIssueNotes}
@@ -2962,7 +2912,6 @@ export default function StudentsScreen() {
           setMedicationNotes={setMedicationNotes}
           healthObservations={healthObservations}
           setHealthObservations={setHealthObservations}
-          editHealthSummary={editHealthSummary}
           guardianName={guardianName}
           setGuardianName={setGuardianName}
           guardianPhone={guardianPhone}
@@ -2971,7 +2920,6 @@ export default function StudentsScreen() {
           editGuardianRelationTriggerRef={editGuardianRelationTriggerRef}
           toggleEditPicker={toggleEditPicker}
           showEditGuardianRelationPicker={showEditGuardianRelationPicker}
-          editGuardianSummary={editGuardianSummary}
           guardianRelationOptions={guardianRelationOptions}
           showEditGuardianRelationPickerContent={
             showEditGuardianRelationPickerContent
@@ -2986,7 +2934,6 @@ export default function StudentsScreen() {
           selectedClassName={selectedClassLabel}
           editClassTriggerRef={editClassTriggerRef}
           showEditClassPicker={showEditClassPicker}
-          editLinksSummary={editLinksSummary}
           unitOptions={unitOptions}
           showEditUnitPickerContent={showEditUnitPickerContent}
           editContainerWindow={editContainerWindow}
@@ -2994,12 +2941,16 @@ export default function StudentsScreen() {
           selectedUnitFilters={editUnitFilters}
           handleToggleEditUnitFilter={handleToggleEditUnitFilter}
           classOptions={editClassOptions}
+          participationClasses={classes}
           classId={classId}
           showEditClassPickerContent={showEditClassPickerContent}
           editClassPickerAnimStyle={editClassPickerAnimStyle}
           handleSelectEditClass={handleSelectEditClass}
           closeAllEditPickers={closeAllEditPickers}
           operationalStudent={operationalStudent}
+          canManageParticipations={!permissionsLoading && (activeOrganization?.role_level ?? 0) >= 50}
+          canManageGuardians={!permissionsLoading && ((activeOrganization?.role_level ?? 0) >= 50 || memberPermissions.students === true)}
+          canRevealGuardianCpf={canRevealCpf && !permissionsLoading && (activeOrganization?.role_level ?? 0) >= 50}
           operationalStatusSaving={operationalStatusSaving}
           canManageFinancialStatus={canManageFinancialStatus}
           financeIndicator={financeIndicator}

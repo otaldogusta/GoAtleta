@@ -29,7 +29,7 @@ function setup(readiness: { authLoading?: boolean; organizationLoading?: boolean
     getClassById, measureAsync: (_label: string, run: () => Promise<unknown>) => run(),
     resolveEndTime: () => "19:00", parseDurationFromTimeRange: () => 60, parseCycleLength: () => 12,
     DEFAULT_CLASS_CYCLE_LENGTH_WEEKS: 12, coachNameByClass: {},
-    getStudentsByClass: jest.fn().mockResolvedValue([]), getContactPhone: () => ({ status: "ok" }),
+    getClassContactRoster: jest.fn().mockResolvedValue([]), getContactPhone: () => ({ status: "ok" }),
     isAuthSessionError: () => false, isRequestCancellationError: () => false, Alert: { alert: jest.fn() },
   };
   const load = new Function(...Object.keys(scope), code)(...Object.values(scope)) as () => () => void;
@@ -41,6 +41,7 @@ test("retained class header loads using the explicit organization scope", async 
   const h = setup(); const cleanup = h.load(); h.resolveClass(group); await flush();
   expect(h.getClassById).toHaveBeenCalledWith("class-a", { organizationId: "org-a" });
   expect(h.setters.setCls).toHaveBeenCalledWith(group);
+  expect(h.scope.getClassContactRoster).toHaveBeenCalledWith("class-a", "org-a");
   expect(h.setters.setLoadedDetailDataScope).toHaveBeenCalledWith("scope-a");
   cleanup();
 });
@@ -53,7 +54,7 @@ test.each(["session", "organization", "unmount"])("old class response is discard
   h.resolveClass(group); await flush();
   expect(h.setters.setCls).not.toHaveBeenCalled();
   expect(h.setters.setLoadedDetailDataScope).not.toHaveBeenCalled();
-  expect(h.scope.getStudentsByClass).not.toHaveBeenCalled();
+  expect(h.scope.getClassContactRoster).not.toHaveBeenCalled();
   cleanup();
 });
 
@@ -71,7 +72,7 @@ test("an empty authorized response stays distinct from a failed query and does n
   expect(h.setters.setCls).toHaveBeenCalledWith(null);
   expect(h.setters.setClassLoadError).toHaveBeenCalledWith(false);
   expect(h.setters.setClassLoadError).not.toHaveBeenCalledWith(true);
-  expect(h.scope.getStudentsByClass).not.toHaveBeenCalled();
+  expect(h.scope.getClassContactRoster).not.toHaveBeenCalled();
   expect(h.setters.setLoadedDetailDataScope).toHaveBeenCalledWith("scope-a");
   cleanup();
 });
@@ -87,4 +88,37 @@ test("a failed query offers recovery and a subsequent load clears its error", as
   expect(h.setters.setClassLoadError).toHaveBeenLastCalledWith(false);
   expect(h.setters.setCls).toHaveBeenLastCalledWith(group);
   cleanupRetry();
+});
+
+test("the workspace only reads attendance for the summary when the overview is visible", async () => {
+  let callback: ts.CallExpression | undefined;
+  function findLoader(node: ts.Node) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === "loadLessonOperationalSnapshot" &&
+      node.initializer && ts.isCallExpression(node.initializer)) callback = node.initializer;
+    ts.forEachChild(node, findLoader);
+  }
+  findLoader(source);
+  if (!callback) throw new Error("Overview snapshot loader missing");
+  expect(callback.arguments[1].getText(source)).toContain("workspaceSection");
+  const run = ts.transpileModule(`return ${callback.arguments[0].getText(source)};`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const scope = {
+    lessonOperationalLoadRequestId: { current: 0 }, operationalClassId: "class-a",
+    operationalOrganizationId: "org-a", selectedLessonDateKey: "2026-10-05", workspaceSection: "attendance",
+    setLessonOperationalLoading: jest.fn(), setLessonOperationalUnavailable: jest.fn(), setLessonOperationalSnapshot: jest.fn(),
+    resolveAttendanceStudentsForDate: jest.fn(),
+    loadEmbeddedAttendance: jest.fn().mockResolvedValue({
+      records: [], students: [], origin: { organizationId: "org-a" }, assertCurrent: jest.fn(),
+    }),
+    getSessionLogByDate: jest.fn().mockResolvedValue(null),
+  };
+  const load = () => new Function(...Object.keys(scope), run)(...Object.values(scope))();
+  await load();
+  expect(scope.loadEmbeddedAttendance).not.toHaveBeenCalled();
+  expect(scope.getSessionLogByDate).not.toHaveBeenCalled();
+  scope.workspaceSection = "overview";
+  await load();
+  expect(scope.loadEmbeddedAttendance).toHaveBeenCalledTimes(1);
+  expect(scope.setLessonOperationalSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({ markedStudentCount: 0 }));
 });

@@ -355,4 +355,28 @@ describe("student relationship invite API", () => {
       { p_org_id: "org-1", p_student_id: "student-1" },
     );
   });
+
+  it.each([true, false])("sends an explicit health access change (%s) via the versioned relationship RPC", async (canViewHealth) => {
+    postMock.mockResolvedValueOnce(null).mockResolvedValueOnce([]);
+    await updateStudentRelationship({
+      organizationId: "org-1",
+      studentId: "student-1",
+      relationshipId: "relationship-1",
+      relationshipKind: "guardian",
+      updateHealthAccess: true,
+      permissions: {
+        canViewProfile: true,
+        canViewSchedule: true,
+        canViewAttendance: true,
+        canViewProgress: true,
+        canViewHealth,
+        canSignConsents: false,
+        canViewFinancial: false,
+        canPay: false,
+      },
+    });
+    expect(postMock).toHaveBeenCalledWith("/rpc/update_student_relationship_v2", expect.objectContaining({
+      p_relationship_id: "relationship-1", p_can_view_health: canViewHealth,
+    }), "return=minimal");
+  });
 });

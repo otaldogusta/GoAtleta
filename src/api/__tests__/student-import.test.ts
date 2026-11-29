@@ -111,6 +111,28 @@ describe("student import api", () => {
     ).rejects.toThrow("Forbidden");
   });
 
+  test("document preview sends distinct protected fields and fails closed with an older importer", async () => {
+    mockGetValidAccessToken.mockResolvedValue(jwtToken);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      text: async () => JSON.stringify({ mode: "preview", runId: "older", summary: { create: 0 }, rows: [] }),
+    } as Response);
+    await expect(previewStudentsImport({ organizationId: "org", documentsOnly: true, policy: "misto",
+      rows: [{ name: "Aluno", rg: "00000000000", guardianCpf: "11111111111", loginEmail: "ignored@example.invalid" }],
+    })).rejects.toThrow(/atualização exclusiva/);
+    const sent = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+    expect(sent.rows).toEqual([{ name: "Aluno", athleteDocument: "00000000000", guardianCpf: "11111111111" }]);
+    expect(sent.documentsOnly).toBe(true);
+  });
+
+  test("requires the original rows and preview for document apply", async () => {
+    mockGetValidAccessToken.mockResolvedValue(jwtToken);
+    global.fetch = jest.fn();
+    await expect(applyStudentsImport({ organizationId: "org", policy: "misto", documentsOnly: true, runId: "preview" }))
+      .rejects.toThrow(/prévia/);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   test("previewStudentsImport retries once after 401 with refreshed token", async () => {
     mockGetValidAccessToken.mockResolvedValue("bad-token");
     mockForceRefreshAccessToken.mockResolvedValue(jwtToken);

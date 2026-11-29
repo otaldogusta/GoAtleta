@@ -1018,6 +1018,7 @@ export const StudentsListTab = memo(function StudentsListTab({
               >
                 {pageRows.map((student) => {
                   const cls = classById.get(student.classId);
+                  const classLabel = cls?.name ?? "Sem turma";
                   const scheduleLabel = classScheduleById.get(student.classId) ?? "";
                   const primaryStatus = resolveStudentListPrimaryStatus(student);
                   const familyAccess = familyAccessByStudent.get(student.id);
@@ -1100,7 +1101,7 @@ export const StudentsListTab = memo(function StudentsListTab({
                               numberOfLines={1}
                               style={{ color: colors.muted, fontSize: 10 }}
                             >
-                              {student.age || "—"} anos{!showTable ? ` · ${cls?.name ?? "Turma"}` : ""}
+                              {student.age || "—"} anos{!showTable ? ` · ${classLabel}` : ""}
                             </Text>
                           ) : null}
                           {canManageFamilyAccess && !showTable && scheduleLabel ? (
@@ -1112,7 +1113,7 @@ export const StudentsListTab = memo(function StudentsListTab({
                                 numberOfLines={1}
                                 style={{ color: colors.muted, fontSize: 10 }}
                               >
-                                {cls?.name ?? "Turma"} · {student.age || "—"} anos
+                                {classLabel} · {student.age || "—"} anos
                               </Text>
                             </>
                           ) : null}
@@ -1149,7 +1150,7 @@ export const StudentsListTab = memo(function StudentsListTab({
                                 fontWeight: "700",
                               }}
                             >
-                              {cls?.name ?? "Turma"}
+                              {classLabel}
                             </Text>
                             {scheduleLabel ? (
                               <Text

@@ -27,6 +27,9 @@ const initialContext = (): OrganizationContextValue => ({
   memberPermissions: {}, permissionsLoading: false, devProfilePreview: "auto",
   setActiveOrganizationId: async () => {}, fetchOrganizations: async () => {},
   createOrganization: async () => "", setDevProfilePreview: async () => {},
+  updateOrganizationProfile: async (_, profile) => profile,
+  updateOrganizationUnitProfile: jest.fn(),
+  canRenameActiveOrganization: false, renameOrganization: async () => "",
   refreshMemberPermissions: async () => {},
 });
 const routes = [

@@ -1,5 +1,19 @@
 import { videoRange, type VideoContact, type VideoDocument } from '../../../core/scouting-video';
 
+/** Return contacts in [start, end) from a timeline already ordered by time. */
+export function contactsInRange(ordered: VideoContact[], start: number, end: number) {
+    function lowerBound(time: number) {
+        let low = 0, high = ordered.length;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (ordered[middle].time < time) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+    return ordered.slice(lowerBound(start), lowerBound(end));
+}
+
 /** Match the contact/point markers visible in the timeline, including an unsaved preview. */
 export function timelineNavigationMarks(doc: VideoDocument, focus: string | null, draftContact?: VideoContact | null) {
     const [start, end] = videoRange(doc, focus);

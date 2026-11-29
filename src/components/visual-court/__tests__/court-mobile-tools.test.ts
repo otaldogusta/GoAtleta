@@ -139,6 +139,62 @@ describe("court mobile tool flow", () => {
     expect(editor.stepIndex).toBe(0);
   });
 
+  it("keeps the selected six-zero rotation across attack and defense, even after visiting another rotation's defense", async () => {
+    await mount(990, { payload: buildSimulatedReceptionRotationPreset("6-0") });
+    const mode = (value: string) => act(() => tree.root.findByType("Modes" as never).props.onChange(value));
+    const quick = () => tree.root.findByType("QuickControls" as never).props;
+    const active = () => editor.payload.timeline.steps[editor.stepIndex].simulation!;
+    const team = active().teamActorIds;
+    mode("defense");
+    const firstDefense = editor.stepIndex;
+    mode("receive");
+    act(() => quick().onChange({ rotation: 1 }));
+    mode("attack");
+    act(() => quick().onChange({ preset: "fundo-1" }));
+    expect(active()).toMatchObject({ mode: "attack", system: "6-0", rotation: 1, preset: "fundo-1", teamActorIds: team });
+    mode("defense");
+    expect(editor.stepIndex).not.toBe(firstDefense);
+    act(() => quick().onDefensePresetChange("1"));
+    expect(active()).toMatchObject({ mode: "defense", system: "6-0", rotation: 1, blockers: 1, teamActorIds: team });
+    mode("attack");
+    expect(active()).toMatchObject({ mode: "attack", rotation: 1, preset: "fundo-1", teamActorIds: team });
+    mode("receive");
+    expect(active()).toMatchObject({ mode: "receive", rotation: 1, system: "6-0", teamActorIds: team });
+    act(() => quick().onChange({ rotation: 0 }));
+    mode("defense");
+    expect(editor.stepIndex).toBe(firstDefense);
+  });
+
+  it.each(["5-1", "4-2", "6-2", "6-0"] as const)("previews reception rotation changes in %s", async system => {
+    await mount(990, { payload: buildSimulatedReceptionRotationPreset(system) });
+    act(() => tree.root.findByType("QuickControls" as never).props.onChange({ rotation: 1 }));
+    expect(editor.stepIndex).toBe(1);
+    expect(canvas().progress).toBe(0);
+    expect(Object.keys(canvas().rotationPreview?.paths ?? {})).toHaveLength(6);
+  });
+
+  it("walks the first middle off and brings the second middle in from outside the court at P5", async () => {
+    await mount(990, { payload: buildSimulatedReceptionRotationPreset("5-1"), stepIndex: 1 });
+    act(() => tree.root.findByType("QuickControls" as never).props.onChange({ rotation: 2 }));
+    const preview = canvas().rotationPreview!;
+    const leaving = Object.keys(preview.exiting!)[0];
+    const entering = preview.entering![0];
+    expect(preview.exiting![leaving].label).toBe("Central¹");
+    expect(Math.abs(preview.paths[leaving][1][0])).toBeGreaterThan(4.5);
+    expect(Math.abs(preview.paths[entering][0][0])).toBeGreaterThan(4.5);
+    expect(Math.abs(preview.paths[entering][1][0])).toBeLessThan(4.5);
+  });
+
+  it("takes the six-zero team from the active rotation when changing systems in settings", async () => {
+    await mount(990, { payload: buildSimulatedReceptionRotationPreset("5-1"), stepIndex: 2 });
+    act(() => tree.root.findByType("QuickControls" as never).props.onChange({ system: "6-0" }));
+    const sims = editor.payload.timeline.steps.map(step => step.simulation!);
+    expect(new Set(sims[2].teamActorIds).size).toBe(6);
+    for (const [rotation, sim] of sims.entries()) {
+      expect(sim).toMatchObject({ system: "6-0", rotation, teamActorIds: sims[2].teamActorIds });
+    }
+  });
+
   it("opens hydrated defense at contact and preserves voluntary seeking and playback", async () => {
     await mount();
     const next = ensureCourtDefenseStep(editor.payload);
@@ -157,17 +213,20 @@ describe("court mobile tool flow", () => {
     expect(canvas().progress).toBe(.5);
   });
 
-  it("only opens an existing defense in read-only mode without authoring", async () => {
-    await mount(390, {}, { readOnly: true });
+  it("opens defense from a shared 6-0 reception without changing the original board", async () => {
+    const original = buildSimulatedReceptionRotationPreset("6-0");
+    const before = JSON.stringify(original);
+    await mount(390, { payload: original }, { readOnly: true });
     const modes = () => tree.root.findByType("Modes" as never).props;
-    expect(modes().defenseAvailable).toBe(false);
     act(() => modes().onChange("defense"));
-    expect(editor.commit).not.toHaveBeenCalled();
-    const next = ensureCourtDefenseStep(editor.payload);
-    editor = { ...editor, payload: next.payload }; act(() => render({ readOnly: true }));
-    expect(modes().defenseAvailable).toBe(true);
-    act(() => modes().onChange("defense"));
-    expect(editor.stepIndex).toBe(next.stepIndex);
+    expect(modes().mode).toBe("defense");
+    const quick = () => tree.root.findByType("QuickControls" as never).props;
+    act(() => quick().onDefensePresetChange("5"));
+    expect(canvas().payload.timeline.steps[canvas().stepIndex].simulation).toMatchObject({ mode: "defense" });
+    act(() => modes().onChange("receive"));
+    expect(modes().mode).toBe("receive");
+    expect(JSON.stringify(original)).toBe(before);
+    expect(editor.payload).toBe(original);
     expect(editor.commit).not.toHaveBeenCalled();
   });
 
@@ -189,11 +248,11 @@ describe("court mobile tool flow", () => {
     await mount();
     const sheet = () => tree.root.findByType("WorkspacePanel" as never).props;
     const transport = () => tree.root.findByType("Transport" as never).props;
-    expect(transport().editingControls).toBeTruthy();
+    expect(transport().editingControls).toBeUndefined();
     act(() => transport().onOpenSteps());
     expect(sheet().tab).toBe("adjustments");
     act(() => sheet().onRequestClose());
-    act(() => paletteButton("Ferramentas").props.onPress());
+    press("Mais ferramentas");
     expect(sheet()).toMatchObject({ open: true, tab: "tools" });
     act(() => render({ suspended: true }));
     expect(sheet().open).toBe(false);
@@ -201,7 +260,7 @@ describe("court mobile tool flow", () => {
     expect(sheet()).toMatchObject({ open: true, tab: "tools" });
     act(() => sheet().onTabChange("steps"));
     act(() => sheet().onRequestClose());
-    act(() => paletteButton("Ferramentas").props.onPress());
+    press("Mais ferramentas");
     expect(sheet()).toMatchObject({ open: true, tab: "tools" });
     press("Bola");
     expect(sheet().open).toBe(false);

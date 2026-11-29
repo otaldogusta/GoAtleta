@@ -10,12 +10,67 @@ a instituição de trabalho. Coordenação administra pessoas da própria instit
 plataforma tem uma fronteira de acesso própria. Leia este módulo ao alterar login,
 recuperação, `/pending`, provedores globais, permissões ou navegação por papel.
 
+Em `/pending`, **Quero me inscrever** abre os planos que a instituição exibiu
+na inscrição. A confirmação guarda a oferta e seus valores com o pedido de
+vínculo. **Solicitar vínculo** continua disponível para quem já tem cadastro.
+
+A retomada offline da chamada no Android depende da sessão, da organização e
+do desbloqueio biométrico quando habilitado. O destino salvo identifica a
+última chamada aberta e acompanha o ciclo dos caches de leitura da conta.
+[Contrato de chamada](../../architecture/offline-write-identity.md#contrato-de-chamada).
+
 A busca no Painel da Plataforma reutiliza os nomes de instituições já carregadas
 pela tela autorizada e oferece o atalho para Acessos.
+
+Em **Gestão → Instituição**, administradores podem selecionar, pré-visualizar,
+editar a foto e a capa pelo cabeçalho. Clicar na imagem da capa abre a foto inteira com as ações **Alterar capa** e **Remover capa**. No computador, o ícone de câmera e a ação **Alterar capa** abrem direto os arquivos. **Configurações → Gerenciar capa** também abre a prévia. Na busca, contas conectadas
+veem a foto institucional e podem consultar a capa. A foto cadastrada da
+unidade tem prioridade. Imagens são armazenadas em bucket privado, consultadas
+por URLs assinadas de até uma hora e publicadas separadamente dos dados de
+contato. A troca ou remoção atualiza o ponteiro; versões anteriores ficam
+retidas no Storage e links já emitidos podem funcionar até expirar.
+A [migração da foto e da capa](../../../supabase/migrations/20261127170706_organization_branding.sql)
+foi aplicada em 27/11/2026 ao Supabase usado pelo localhost. Os dois editores
+foram conferidos com o seletor habilitado na ficha da instituição ativa.
 
 Em `/pending`, a solicitação profissional pede a instituição. O formulário
 não apresenta escolha de plano. Na web, os resultados se sobrepõem ao
 formulário logo abaixo do campo de busca.
+O resultado selecionado fecha a lista. **Trocar instituição** limpa o campo e
+mantém a ficha atual disponível enquanto a pessoa digita e consulta resultados.
+A ficha muda ao escolher outra instituição. Enquanto o texto diverge da seleção,
+o pedido de vínculo fica desabilitado. Fechar a lista ou pressionar Escape restaura
+o nome selecionado. A mesma consulta reaproveita o último resultado da conta e
+falhas oferecem nova tentativa no próprio seletor.
+
+Ao selecionar uma instituição, a conta autenticada pode ver o endereço, a foto
+e o telefone que a instituição publicou, antes de solicitar vínculo. Em
+**Gestão → Instituição → Ficha na busca**, a administração cadastra os campos,
+pode copiar o endereço oficial e controla a publicação dos dados gerais. Cada
+unidade tem exibição independente em **Unidades na busca**. A busca lê nome,
+endereço, foto e WhatsApp próprios das unidades ativadas. A seleção troca esses
+campos antes do pedido de vínculo, que continua associado à instituição. O CNPJ
+e as prévias do Maps ficam fora dessa ficha. Em **Gestão → Instituição → Unidades**,
+selecionar uma unidade abre **Editar perfil do local** diretamente em um único
+modal. O cartão de vinculação fica em **Mídia**, consulta a ficha publicada e
+sinaliza quando a unidade está fora da busca. O formulário tem três abas. **Geral** reúne
+nomes, contatos, endereço e descrição. **Estrutura** reúne piso e comodidades.
+**Mídia** reúne a prévia na busca e dois ícones sobre a foto. O ícone de link
+abre um campo flutuante sobre a foto e atualiza a imagem do rascunho no mesmo cartão. O outro abre arquivos no computador
+e oferece câmera e galeria no celular.
+O rascunho é compartilhado entre
+as abas. O rodapé fica visível durante a rolagem, e o fechamento com mudanças
+pendentes pede confirmação. Em Geral, **Localização** aceita endereço manual e
+sugere locais ao digitar. Escolher uma sugestão preenche o endereço e mantém
+o ponto no rascunho até **Salvar alterações**. A [RPC de perfil e ponto](../../../supabase/migrations/20261127191700_organization_unit_profile_with_place.sql)
+grava os dois na mesma transação. A migração foi validada em banco isolado e aplicada em 27/11/2026 ao Supabase usado pelo localhost. A gravação com dados reais ficou para teste na ficha.
+**Salvar alterações** grava o nome oficial e a ficha numa operação com controle
+de revisão. O nome público da unidade preserva sua chave nas turmas.
+A [migração do perfil da unidade](../../../supabase/migrations/20261127175426_organization_unit_inline_preview.sql)
+foi testada em banco isolado e aplicada em 27/11/2026 ao Supabase usado pelo localhost.
+O endereço e o WhatsApp da unidade pedem confirmação antes de abrir outra aba na web. A [migração da ficha na busca](../../../supabase/migrations/20261127134504_organization_discovery_profiles.sql)
+autoriza leitura apenas dos campos publicados e protege a edição por organização
+e revisão. Aplicada em 27/11/2026 ao Supabase usado pelo localhost. A leitura do formulário de Gestão foi conferida com a instituição ativa. A [migração do seletor de unidades](../../../supabase/migrations/20261127140048_organization_discovery_units.sql) foi aplicada em 27/11/2026 ao Supabase usado pelo localhost. A [Política de Privacidade](../../../app/privacy.tsx) descreve a visibilidade.
 
 | Arquivo principal | Responsabilidade atual |
 | --- | --- |
@@ -31,6 +86,16 @@ formulário logo abaixo do campo de busca.
 | [PlatformDashboard.tsx](../../../src/screens/platform/PlatformDashboard.tsx), [platform-institutions.ts](../../../src/api/platform-institutions.ts) | Gestão de instituições e ciclo de vida na plataforma. |
 
 ## Contratos a preservar
+
+- Em **Gestão → Instituição**, a ficha usa a capa dos perfis e abre na **Visão geral** com nome oficial, CNPJ e endereço. **Unidades** reúne os locais cadastrados e **Editar perfil** abre **Configurações**, onde a administração edita os dados e a ficha na busca.
+  A coordenação pode cadastrar uma unidade mesmo antes de criar sua primeira turma.
+  O nome da unidade abre a ficha do local. Coordenação e dono editam a descrição, o endereço, a estrutura, os contatos e a capa opcional por link. A ficha reutiliza o vínculo de mapa existente e o nome usado nas turmas. O [perfil por unidade](../../../supabase/migrations/20261127111218_organization_unit_profiles.sql) é isolado por instituição e usa revisão para preservar alterações concorrentes. A migração foi aplicada em 27/11/2026 ao banco usado pelo localhost. A ficha real de Pinhais abriu com edição disponível. Ao abrir uma ficha com identificador Google e endereço próprio vazio, o app consulta e exibe o endereço atual com atribuição. O endereço consultado fica fora do rascunho e a informação gravada pela coordenação tem prioridade.
+  A busca de locais consulta a Places API do Google pela função `organization-unit-places`, com `GOOGLE_PLACES_API_KEY` no servidor. A Geoapify atende ambientes sem essa chave e filtra correspondências parciais. A seleção usa a mesma sessão da busca e consulta apenas o endereço e as atribuições antes da confirmação. A função está publicada no Supabase usado pelo localhost, com busca e consulta de endereço reais verificadas em Pinhais. A coordenação confirma o local antes de vincular. O [vínculo existente](../../../supabase/migrations/20261127004249_organization_unit_places.sql) guarda o identificador do Google, as coordenadas de resultados Geoapify (`geoapify:`) ou o link colado (`google-maps:`). A ficha aceita links completos e compartilhados do Google Maps e mantém a abertura do ponto no mapa.
+  Para Capão da Imbuia na Rede Esportes Promoon, confirmar um resultado Google grava o vínculo e solicita uma prévia da foto quando falta capa própria. A função verifica a administração da instituição e o vínculo antes de consultar Places. A prévia com créditos dura enquanto a ficha está aberta. A busca usa a capa que a instituição cadastrou. O tratamento dos dados externos consta na [política de privacidade](../../../app/privacy.tsx).
+  O [editor da unidade](../../../src/screens/coordination/OrganizationUnitProfile.tsx) abre diretamente e mostra o cartão da busca em Mídia. Em **Editar perfil do local → Geral → Localização**, a pessoa pode buscar por nome ou endereço e salvar o ponto junto com o perfil. A lista de unidades também mantém o acesso ao mapa.
+  A exportação usa o nome oficial da instituição ativa como padrão.
+  A personalização feita no PDF vale apenas para aquela exportação.
+  A [migração do perfil](../../../supabase/migrations/20261127003507_organization_profile.sql) foi aplicada ao banco usado pelo localhost em 26/11/2026.
 
 - A preferência local de workspace é salva por conta e sobrevive ao logout.
   A restauração usa somente instituições retornadas por `get_my_organizations`

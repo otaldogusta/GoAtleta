@@ -1,4 +1,4 @@
-const sanitizeDocumentFilePart = (value: string) =>
+export const sanitizeDocumentFilePart = (value: string) =>
   value
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")

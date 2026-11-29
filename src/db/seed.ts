@@ -78,9 +78,9 @@ export {
 
 export {
     convertStudentPreRegistration, createAbsenceNotice, deleteStudentPreRegistration, getAbsenceNotices, getAthleteIntakesByClass, getAttendanceAll, getAttendanceSignalRecords, type AttendanceSignalRecord, getAttendanceByClass,
-    getAttendanceByDate, loadEmbeddedAttendance, type AttendanceEditorStudent,
+    getActiveAttendanceMemberships, getAttendanceByDate, loadEmbeddedAttendance, type AttendanceEditorStudent,
     getAttendanceByStudent, getStudentBirthdayCandidates, getStudentById, getStudentDirectoryRecords, getClassStudentRecords, getStudentOperationalHistory, getStudentPreRegistrations, getStudents,
-    getStudentClassIds, getStudentsByClass, inactivateStudents, linkExistingStudentByIdentity, listWeeklyAutopilotProposals, moveStudentsToClass, revealStudentCpf, saveAttendanceRecords, saveStudent, saveStudentPreRegistration, saveWeeklyAutopilotProposal, setStudentClassIds, syncGoogleFormsAthleteIntakes, updateAbsenceNoticeStatus, updateStudent, updateStudentOperationalStatus, updateStudentPhoto, updateStudentPreRegistration, updateWeeklyAutopilotProposalStatus, type LinkExistingStudentByIdentityResult, type SyncGoogleFormsAthleteIntakesResult
+    getStudentClassIds, getClassContactRoster, getStudentsByClass, inactivateStudents, reactivateStudents, linkExistingStudentByIdentity, listWeeklyAutopilotProposals, moveStudentsToClass, revealStudentCpf, saveAttendanceRecords, saveStudent, saveStudentPreRegistration, saveWeeklyAutopilotProposal, setStudentClassIds, syncGoogleFormsAthleteIntakes, updateAbsenceNoticeStatus, updateStudent, updateStudentOperationalStatus, updateStudentPhoto, updateStudentPreRegistration, updateWeeklyAutopilotProposalStatus, type LinkExistingStudentByIdentityResult, type SyncGoogleFormsAthleteIntakesResult
 } from "./students";
 
 export {

@@ -436,17 +436,15 @@ export function useMonthlyPlans(classId: string, monthKey: string) {
     });
   }, [load]);
 
+  const monthPlans = useMemo(
+    () => filterClassPlansBySessionMonth(classPlans, selectedClass, calendarExceptions, monthKey),
+    [calendarExceptions, classPlans, monthKey, selectedClass],
+  );
+
   // Carregamento incremental sob demanda de planos diários ao alternar de mês (sem travar a tela)
   useEffect(() => {
-    if (!selectedClass || !classPlans.length || !monthKey) return;
-    const currentMonthPlans = filterClassPlansBySessionMonth(
-      classPlans,
-      selectedClass,
-      calendarExceptions,
-      monthKey,
-    );
-    const weekIds = currentMonthPlans.map((plan) => plan.id);
-    if (!weekIds.length) return;
+    if (!selectedClass || !monthKey || !monthPlans.length) return;
+    const weekIds = monthPlans.map((plan) => plan.id);
 
     let isMounted = true;
     listDailyLessonPlansByWeekIds(weekIds)
@@ -470,18 +468,7 @@ export function useMonthlyPlans(classId: string, monthKey: string) {
     return () => {
       isMounted = false;
     };
-  }, [calendarExceptions, classPlans, monthKey, selectedClass]);
-
-  const monthPlans = useMemo(
-    () =>
-      filterClassPlansBySessionMonth(
-        classPlans,
-        selectedClass,
-        calendarExceptions,
-        monthKey,
-      ),
-    [calendarExceptions, classPlans, monthKey, selectedClass],
-  );
+  }, [monthKey, monthPlans, selectedClass]);
 
   const weeklyItems = useMemo(
     () =>

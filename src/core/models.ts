@@ -1140,6 +1140,7 @@ export type Student = {
   phone: string;
   loginEmail: string;
   guardianName: string;
+  guardianCpfLast4?: string | null;
   guardianPhone: string;
   guardianRelation: string;
   address?: string;

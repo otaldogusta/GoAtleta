@@ -3,11 +3,14 @@ import TestRenderer, { act } from "react-test-renderer";
 import { TextInput } from "react-native";
 
 import type { ThemeColors } from "../../../../ui/app-theme";
+import { listRegisteredOrganizationUnits } from "../../../../db/organization-profile";
 import {
   buildExistingUnitOptions,
   ClassUnitAutocomplete,
   filterExistingUnitOptions,
 } from "../ClassUnitAutocomplete";
+
+jest.mock("../../../../db/organization-profile", () => ({ listRegisteredOrganizationUnits: jest.fn() }));
 
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: (props: Record<string, unknown>) => {
@@ -47,6 +50,24 @@ const colors = {
 } as ThemeColors;
 
 describe("ClassUnitAutocomplete", () => {
+  it("suggests registered units before their first class and discards responses from previous organizations", async () => {
+    let finishFirst!: (names: string[]) => void;
+    jest.mocked(listRegisteredOrganizationUnits)
+      .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+      .mockResolvedValueOnce(["Nova sede"]);
+    const field = (organizationId: string) => React.createElement(ClassUnitAutocomplete, {
+      colors, organizationId, value: "", units: ["Centro"], onChangeText: jest.fn(),
+    });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => { renderer = TestRenderer.create(field("org-a")); });
+    act(() => renderer.root.findByType(TextInput).props.onFocus());
+    await act(async () => { renderer.update(field("org-b")); });
+    await act(async () => { finishFirst(["Sede anterior"]); });
+    expect(renderer.root.findByProps({ accessibilityLabel: "Usar unidade Nova sede" })).toBeTruthy();
+    expect(renderer.root.findByProps({ accessibilityLabel: "Usar unidade Centro" })).toBeTruthy();
+    expect(renderer.root.findAllByProps({ accessibilityLabel: "Usar unidade Sede anterior" })).toHaveLength(0);
+    act(() => renderer.unmount());
+  });
   test("supports autofocus and prevents the suggestion picker while disabled", () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     act(() => { renderer = TestRenderer.create(React.createElement(ClassUnitAutocomplete, {

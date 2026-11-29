@@ -118,6 +118,7 @@ export type StudentRow = {
   inactivation_reason?: string | null;
   source_pre_registration_id?: string | null;
   guardian_cpf_hmac?: string | null;
+  guardian_cpf_last4?: string | null;
   classid: string | null;
   age: number;
   phone: string;

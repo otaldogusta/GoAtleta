@@ -12,7 +12,7 @@ export function useGuardianAthleteInvite(organizationId: string, studentId: stri
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<{ url: string; error?: string } | null>(null);
   const lock = useRef(false);
   const create = async () => {
     if (lock.current) return;
@@ -24,9 +24,13 @@ export function useGuardianAthleteInvite(organizationId: string, studentId: stri
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível criar o convite."); }
     finally { lock.current = false; setBusy(false); }
   };
-  return { email, url, busy, error, copied, create,
+  const currentCopyStatus = url && copyStatus?.url === url ? copyStatus : null;
+  return { email, url, busy, error: error || currentCopyStatus?.error || "",
+    copied: Boolean(currentCopyStatus && !currentCopyStatus.error), create,
+    prepareReplacement: () => { setUrl(""); setCopyStatus(null); setError(""); },
     changeEmail: (value: string) => { setEmail(value); setError(""); },
-    copy: () => Clipboard.setStringAsync(url).then(() => setCopied(true)).catch(() => setError("Não foi possível copiar. Tente novamente.")),
+    copy: () => Clipboard.setStringAsync(url).then(() => setCopyStatus({ url }))
+      .catch(() => setCopyStatus({ url, error: "Não foi possível copiar. Tente novamente." })),
   };
 }
 
@@ -48,7 +52,10 @@ export function GuardianAthleteInviteView({ state }: { state: ReturnType<typeof 
     </View>
     {url ? <>
       <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Convite criado para este atleta. Envie o link ao destinatário.</Text>
-      <FamilyButton label={copied ? "Link copiado" : "Copiar convite"} variant="primary" onPress={() => { void copy(); }} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: metrics.gap }}>
+        <FamilyButton label={copied ? "Link copiado" : "Copiar convite"} variant="primary" onPress={() => { void copy(); }} />
+        <FamilyButton label="Gerar outro convite" onPress={state.prepareReplacement} />
+      </View>
     </> : <FamilyButton label="Criar convite" variant="primary" loading={busy} loadingLabel="Criando convite…"
       disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())} onPress={() => void create()} />}
     {error ? <Text accessibilityRole="alert" style={{ color: colors.dangerText, fontSize: metrics.bodyFontSize }}>{error}</Text> : null}

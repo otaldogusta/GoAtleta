@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEmbeddedClassAttendance } from "../use-embedded-class-attendance";
 import { loadEmbeddedAttendance, saveAttendanceRecords } from "../../../db/seed";
+import { getStudentPhotoAccessUrl } from "../../../api/student-photo-storage";
 import type { AttendanceRecord, Student } from "../../../core/models";
 import {
   clearAttendanceDraftIfCurrent, getAttendanceDraft, listOfflineAttendanceDrafts,
@@ -11,6 +12,7 @@ import {
 jest.mock("../../../db/seed", () => ({
   loadEmbeddedAttendance: jest.fn(), saveAttendanceRecords: jest.fn(),
 }));
+jest.mock("../../../api/student-photo-storage", () => ({ getStudentPhotoAccessUrl: jest.fn() }));
 jest.mock("../use-attendance-date-guard", () => ({useAttendanceDateGuard: () => (run: () => void) => run()}));
 jest.mock("../../../hooks/schedule-effect-task", () => ({scheduleEffectTask: (run: () => void) => {run(); return () => undefined;}}));
 jest.mock("../../../hooks/use-is-online", () => ({ useIsOnline: () => mockOnline }));
@@ -20,11 +22,12 @@ jest.mock("../../../db/pending-write-identity", () => ({
   getCurrentPendingWriteOrigin: async () => mockActiveOrigin,
 }));
 
-const history = ["2026-09-07", "2026-09-14", "2026-09-21", "2026-09-28"].map(date => ({
-  id: date, classId: "class", studentId: "review", date, status: "faltou",
-} as AttendanceRecord));
+const existingRecord: AttendanceRecord = {
+  id: "prior", classId: "class", studentId: "review", date: "2026-09-28", status: "faltou",
+  note: "", painScore: 0, createdAt: "2026-09-28T12:00:00Z",
+};
 const students = [
-  {id: "active", membershipStatus: "active"}, {id: "review", membershipStatus: "active"},
+  {id: "active", membershipStatus: "active"},
   {id: "inactive", membershipStatus: "inactive"},
 ] as Student[];
 const origin = { userId: "coach", organizationId: "organization" };
@@ -42,27 +45,72 @@ beforeEach(async () => {
   mockOnline = true;
   dayRecords = [];
   jest.mocked(loadEmbeddedAttendance).mockImplementation(async (_classId, _date, resolveRoster) => ({
-    students: resolveRoster(students, dayRecords, history), records: dayRecords,
+    students: resolveRoster(students, dayRecords), records: dayRecords,
     origin, assertCurrent, offline: false,
   }));
   (saveAttendanceRecords as jest.Mock).mockResolvedValue({status: "synced"});
 });
 afterEach(() => jest.useRealTimers());
 
-test("loads the same review-aware roster and preserves hidden saved records", async () => {
-  const opaque = {...history[0], studentId: "moved", date: "2026-10-05"};
-  dayRecords = [opaque];
-  const {result} = renderHook(() => useEmbeddedClassAttendance({classId: "class", date: "2026-10-05", enabled: true}));
+test.each(["synced", "queued"] as const)("records local commit timings and distinguishes a %s save", async status => {
+  const measure = jest.spyOn(performance, "measure");
+  try {
+    jest.mocked(saveAttendanceRecords).mockResolvedValue({status});
+    const { result } = renderHook(() => useEmbeddedClassAttendance({classId: "class", date, enabled: true}));
+    await waitFor(() => expect(result.current.students.map(s => s.id)).toEqual(["active"]));
+    act(() => result.current.setStudentStatus("active", "presente"));
+    await act(async () => { await result.current.save(); });
+    const names = measure.mock.calls.map(([name]) => name);
+    expect(names).toContain("attendance.roster.commit");
+    expect(names).toContain("attendance.mark.commit");
+    expect(names.includes("attendance.save.confirmed")).toBe(status === "synced");
+  } finally {
+    measure.mockRestore();
+  }
+});
+
+test("marks attendance before a slow photo is signed and ignores photos from the previous day", async () => {
+  let resolvePhoto!: (value: string) => void;
+  jest.mocked(getStudentPhotoAccessUrl).mockImplementationOnce(() =>
+    new Promise(resolve => { resolvePhoto = resolve; }));
+  jest.mocked(loadEmbeddedAttendance).mockResolvedValueOnce({
+    students: [{ id: "first", name: "Ana", photoUrl: "private-path" }],
+    records: [], origin, assertCurrent, offline: false,
+  });
+  let selectedDate = date;
+  const { result, rerender } = renderHook(() => useEmbeddedClassAttendance({
+    classId: "class", date: selectedDate, enabled: true,
+  }));
+  await waitFor(() => expect(result.current.students).toEqual([{ id: "first", name: "Ana" }]));
+  expect(result.current.isLoading).toBe(false);
+  act(() => result.current.setStudentStatus("first", "presente"));
+  await waitFor(() => expect(result.current.isDraftDurable).toBe(true));
+  expect(result.current.statusById.first).toBe("presente");
+  selectedDate = "2026-10-04";
+  rerender({});
   await waitFor(() => expect(result.current.students.map(s => s.id)).toEqual(["active"]));
+  await act(async () => { resolvePhoto("signed-url"); });
+  expect(result.current.students.map(s => s.id)).toEqual(["active"]);
+});
+
+test("records the return of an active student and preserves hidden historical records", async () => {
+  const opaque = {...existingRecord, studentId: "moved", date};
+  dayRecords = [opaque];
+  jest.mocked(loadEmbeddedAttendance).mockImplementationOnce(async (_classId, _date, resolveRoster) => ({
+    students: resolveRoster([...students, { id: "review", name: "Bia", membershipStatus: "active" }], dayRecords),
+    records: dayRecords, origin, assertCurrent, offline: false,
+  }));
+  const {result} = renderHook(() => useEmbeddedClassAttendance({classId: "class", date: "2026-10-05", enabled: true}));
+  await waitFor(() => expect(result.current.students.map(s => s.id)).toEqual(["active", "review"]));
   expect(result.current.markedCount).toBe(0);
-  act(() => result.current.setStudentStatus("active", "presente"));
+  act(() => result.current.setStudentStatus("review", "presente"));
   await act(async () => {await result.current.save();});
   expect(saveAttendanceRecords).toHaveBeenCalledWith("class", "2026-10-05", expect.arrayContaining([
-    opaque, expect.objectContaining({studentId: "active", status: "presente"}),
+    opaque, expect.objectContaining({studentId: "review", status: "presente"}),
   ]), { origin });
 });
 
-test("does not offer an unchecked roster if review history fails to load", async () => {
+test("keeps the editor unavailable when the roster cannot be loaded", async () => {
   jest.mocked(loadEmbeddedAttendance).mockRejectedValue(new Error("offline"));
   const {result} = renderHook(() => useEmbeddedClassAttendance({classId: "class", date: "2026-10-05", enabled: true}));
   await waitFor(() => expect(result.current.loadFailed).toBe(true));
@@ -159,7 +207,7 @@ test("a conflicting draft blocks a blind replacement until the teacher reviews i
   await setAttendanceDraftEdit({ classId: "class", date, origin, studentId: "active", before: null, after: marked, offline: true });
   const [conflict] = await listOfflineAttendanceDrafts();
   await markAttendanceDraftConflict(conflict);
-  dayRecords = [{ ...history[0], date, studentId: "active", status: "faltou" }];
+  dayRecords = [{ ...existingRecord, date, studentId: "active", status: "faltou" }];
   const { result } = renderHook(() => useEmbeddedClassAttendance({ classId: "class", date, enabled: true }));
   await waitFor(() => expect(result.current.draftConflict).toBe(true));
   await act(async () => { expect(await result.current.save()).toBeNull(); });

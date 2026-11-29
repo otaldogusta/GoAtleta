@@ -1,4 +1,5 @@
 import {
+  getFamilyAthletePhotoAccessUrl,
   getStudentPhotoAccessUrl,
   getStudentPhotoObjectPath,
 } from "../student-photo-storage";
@@ -47,6 +48,21 @@ describe("student photo storage access", () => {
         "https://project.supabase.co/storage/v1/object/public/student-photos/org-1/student-1/avatar?v=123"
       )
     ).toBe("org-1/student-1/avatar");
+  });
+
+  it("signs the current versioned photo in an explicitly selected family scope", async () => {
+    const path = "org-2/student-2/guardian-00000000-0000-4000-8000-000000000001";
+    const reference = `/storage/v1/object/public/student-photos/${path}`;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, json: async () => ({ signedURL: `/object/sign/student-photos/${path}?token=fixture` }),
+    }) as typeof fetch;
+    const assertCurrent = jest.fn();
+    expect(getStudentPhotoObjectPath(reference)).toBe(path);
+    await expect(getFamilyAthletePhotoAccessUrl(reference, { organizationId: "org-1", studentId: "student-2", assertCurrent })).resolves.toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+    await expect(getFamilyAthletePhotoAccessUrl(reference, { organizationId: "org-2", studentId: "student-2", assertCurrent }))
+      .resolves.toBe(`https://project.supabase.co/storage/v1/object/sign/student-photos/${path}?token=fixture`);
+    expect(assertCurrent).toHaveBeenCalledTimes(3);
   });
 
   it("keeps external photos unchanged", async () => {

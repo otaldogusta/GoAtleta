@@ -48,8 +48,13 @@ export function UnderlineTabs({ value, onChange, items, accessibilityLabel, stre
           style={{ flex: stretch ? 1 : undefined, minWidth: compactUiMetrics.touchTarget, minHeight: compactUiMetrics.touchTarget,
             justifyContent: "center", alignItems: stretch ? "center" : "flex-start", borderRadius: 0,
             borderBottomWidth: 2, marginBottom: -1, borderBottomColor: value === item.value ? colors.primaryBg : "transparent" }}>
-          <Text style={{ fontSize: compactUiMetrics.bodyFontSize, lineHeight: compactUiMetrics.bodyLineHeight,
-            fontWeight: value === item.value ? "600" : "400", color: value === item.value ? colors.text : colors.muted }}>{item.label}</Text>
+          {(state) => (
+            <Text style={{ fontSize: compactUiMetrics.bodyFontSize, lineHeight: compactUiMetrics.bodyLineHeight,
+              fontWeight: value === item.value ? "600" : "400",
+              color: value === item.value || ("hovered" in state && state.hovered) ? colors.text : colors.muted }}>
+              {item.label}
+            </Text>
+          )}
         </Pressable>
       ))}
     </View>

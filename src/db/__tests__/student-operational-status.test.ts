@@ -43,9 +43,12 @@ jest.mock("../../auth/session", () => ({
 }));
 
 // eslint-disable-next-line import/first -- load the module only after its Jest dependencies are mocked
+import { getActiveOrganizationId } from "../client";
+// eslint-disable-next-line import/first -- load the module only after its Jest dependencies are mocked
 import {
   getStudents,
   inactivateStudents,
+  reactivateStudents,
   saveStudent,
   updateStudent,
   updateStudentOperationalStatus,
@@ -105,6 +108,29 @@ describe("updateStudentOperationalStatus", () => {
     );
     expect(updated.membershipStatus).toBe("inactive");
     expect(updated.inactivatedAt).toBe("2026-08-14T12:00:00.000Z");
+  });
+
+  it("reactivates the membership within the organization and clears the current inactivation fields", async () => {
+    const changes = {
+      membership_status: "active",
+      inactivated_at: null,
+      inactivated_by: null,
+      inactivation_reason: null,
+    };
+    mockSupabasePatch.mockResolvedValue([{ ...inactiveStudentRow, ...changes }]);
+
+    const student = await updateStudentOperationalStatus(
+      "student-1",
+      { membershipStatus: "active" },
+      { organizationId: "org-1" },
+    );
+
+    expect(mockSupabasePatch).toHaveBeenCalledWith(
+      "/students?id=eq.student-1&organization_id=eq.org-1",
+      changes,
+      { Prefer: "return=representation" },
+    );
+    expect(student.membershipStatus).toBe("active");
   });
 
   it("rejects a successful HTTP response that updated no row", async () => {
@@ -234,6 +260,64 @@ describe("inactivateStudents", () => {
         { organizationId: "org-1" },
       ),
     ).rejects.toThrow("não confirmou a inativação de todos");
+  });
+});
+
+describe("reactivateStudents", () => {
+  const active = {
+    id: "student-1", organization_id: "org-1", membership_status: "active",
+    inactivated_at: null, inactivated_by: null, inactivation_reason: null,
+  };
+  const scope = { organizationId: "org-1" };
+  beforeEach(() => { jest.clearAllMocks(); });
+
+  it("updates only inactive rows in the current organization in a single authenticated write", async () => {
+    const secondId = "student,2";
+    mockSupabasePatch.mockResolvedValue([active, { ...active, id: secondId }]);
+    const result = await reactivateStudents(["student-1", secondId, "student-1"], scope);
+
+    expect(mockSupabasePatch).toHaveBeenCalledTimes(1);
+    expect(mockSupabasePatch).toHaveBeenCalledWith(
+      "/students?organization_id=eq.org-1&membership_status=eq.inactive&id=in.(%22student-1%22,%22student%2C2%22)&select=id,organization_id,membership_status,inactivated_at,inactivated_by,inactivation_reason",
+      { membership_status: "active", inactivated_at: null, inactivated_by: null, inactivation_reason: null },
+      { Prefer: "return=representation" },
+      { userId: "user-1", generation: 1 },
+    );
+    expect(result).toEqual([{ id: "student-1" }, { id: secondId }]);
+    expect(mockSupabaseGet).not.toHaveBeenCalled();
+  });
+
+  it("rejects empty selections and an organization outside the current workspace before sending", async () => {
+    await expect(reactivateStudents([], scope)).rejects.toThrow("Selecione os alunos");
+    await expect(reactivateStudents(["student-1", " "], scope)).rejects.toThrow("Selecione os alunos");
+    await expect(reactivateStudents(["student-1"], { organizationId: "org-2" })).rejects.toThrow("organização");
+    expect(mockSupabasePatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["partial", [active]],
+    ["duplicated", [active, active]],
+    ["unselected", [active, { ...active, id: "student-3" }]],
+    ["foreign", [active, { ...active, id: "student-2", organization_id: "org-2" }]],
+    ["inactive", [active, { ...active, id: "student-2", membership_status: "inactive" }]],
+    ["uncleared", [active, { ...active, id: "student-2", inactivation_reason: "Pausa" }]],
+  ])("rejects invalid receipts (%s)", async (_label, rows) => {
+    mockSupabasePatch.mockResolvedValue(rows);
+    await expect(reactivateStudents(["student-1", "student-2"], scope)).rejects.toThrow("não confirmou");
+  });
+
+  it("discards a completed write after the active organization changes", async () => {
+    const getOrganization = jest.mocked(getActiveOrganizationId);
+    mockSupabasePatch.mockImplementationOnce(async () => {
+      getOrganization.mockResolvedValue("org-2");
+      return [active];
+    });
+    try {
+      await expect(reactivateStudents(["student-1"], scope)).rejects.toThrow();
+      expect(mockWriteCache).not.toHaveBeenCalled();
+    } finally {
+      getOrganization.mockResolvedValue("org-1");
+    }
   });
 });
 

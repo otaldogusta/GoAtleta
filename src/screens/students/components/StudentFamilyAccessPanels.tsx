@@ -74,7 +74,7 @@ const permissionsFromRelationship = (relationship: StudentRelationship): Student
     canViewSchedule: relationship.canViewSchedule,
     canViewAttendance: relationship.canViewAttendance,
     canViewProgress: relationship.canViewProgress,
-    canViewHealth: false,
+    canViewHealth: relationship.kind === "guardian" && relationship.canViewHealth,
     canSignConsents: false,
     canViewFinancial: relationship.canViewFinancial,
     canPay: relationship.canPay,
@@ -396,9 +396,15 @@ function RelationshipEditor({ organizationId, student, relationship, onCancel, o
     });
     const [permissions, setPermissions] = useState(() => permissionsFromRelationship(relationship));
     const [busy, setBusy] = useState(false);
+    const permissionChoices = choice.kind === "guardian" ? [
+        { key: "canViewProfile", label: "Cadastro do atleta" } as const,
+        ...(permissions.canViewProfile ? [{ key: "canViewHealth", label: "Dados de saúde" } as const] : []),
+        ...PERMISSION_CHOICES,
+    ] : PERMISSION_CHOICES;
 
     const save = async () => {
         if (busy) return;
+        const canViewHealth = choice.kind === "guardian" && permissions.canViewProfile && permissions.canViewHealth;
         setBusy(true);
         try {
             await updateStudentRelationship({
@@ -407,7 +413,11 @@ function RelationshipEditor({ organizationId, student, relationship, onCancel, o
                 relationshipId: relationship.id,
                 relationshipKind: choice.kind,
                 relationshipLabel: choice.label,
-                permissions: normalizeRelationshipPermissions(permissions),
+                updateHealthAccess: canViewHealth !== relationship.canViewHealth,
+                permissions: {
+                    ...normalizeRelationshipPermissions(permissions),
+                    canViewHealth,
+                },
             });
             showSaveToast({ message: "Vínculo atualizado.", variant: "success" });
             await onSaved();
@@ -466,19 +476,17 @@ function RelationshipEditor({ organizationId, student, relationship, onCancel, o
                 })}
             </View>
             <View style={styles.permissionList}>
-                {PERMISSION_CHOICES.map((option) => {
+                {permissionChoices.map((option) => {
                     const selected = permissions[option.key];
                     return (
                         <Pressable
                             key={option.key}
-                            onPress={() =>
-                                setPermissions((current) =>
-                                    normalizeRelationshipPermissions({
-                                        ...current,
-                                        [option.key]: !current[option.key],
-                                    }),
-                                )
-                            }
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: selected }}
+                            onPress={() => setPermissions((current) => {
+                                const next = { ...current, [option.key]: !current[option.key] };
+                                return { ...normalizeRelationshipPermissions(next), canViewHealth: next.canViewProfile && next.canViewHealth };
+                            })}
                             style={[
                                 styles.permission,
                                 {

@@ -11,9 +11,10 @@ const center = { x: 0, y: 0 };
 const maxZoom = 3;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export function ProfilePhotoCropEditor({ uri, saving, onCancel, onSave }: {
+export function ProfilePhotoCropEditor({ uri, saving, saveLabel = "Salvar foto", onCancel, onSave }: {
   uri: string;
   saving: boolean;
+  saveLabel?: string;
   onCancel: () => void;
   onSave: (crop: ProfilePhotoCrop) => void;
 }) {
@@ -196,7 +197,7 @@ export function ProfilePhotoCropEditor({ uri, saving, onCancel, onSave }: {
     </View>
     <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
       <Button label="Cancelar" variant="secondary" disabled={saving} onPress={onCancel} />
-      <Button label="Salvar foto" loading={saving} loadingLabel="Salvando" disabled={busy} onPress={save} />
+      <Button label={saveLabel} loading={saving} loadingLabel="Salvando" disabled={busy} onPress={save} />
     </View>
   </View>;
 }

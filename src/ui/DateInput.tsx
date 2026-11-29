@@ -51,6 +51,7 @@ export const parseDateInputToIso = (value: string) => {
 
 export type DateInputProps = {
   compact?: boolean;
+  backgroundColor?: string;
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
@@ -65,6 +66,7 @@ export type DateInputProps = {
 
 function DateInputField({
   compact = false,
+  backgroundColor,
   value,
   onChange,
   placeholder = "Selecione a data",
@@ -121,7 +123,7 @@ function DateInputField({
         borderWidth: invalid ? 2 : 1,
         borderColor: invalid ? colors.dangerSolidBg : colors.border,
         borderRadius: 12,
-        backgroundColor: compact && mode === "dark" ? "#121c30" : colors.inputBg,
+        backgroundColor: backgroundColor ?? (compact && mode === "dark" ? "#121c30" : colors.inputBg),
         paddingHorizontal: compact ? 10 : 14,
         overflow: "hidden",
         minHeight: compact ? 39 : 50,
@@ -160,6 +162,8 @@ function DateInputField({
         accessibilityLabel={`Abrir calendário: ${accessibilityLabel ?? placeholder}`}
         onPress={openCalendar}
         disabled={!canOpenCalendar}
+        suppressWebHoverFeedback
+        disableWebPressScale
         style={{
           position: "absolute",
           right: 6,
@@ -171,11 +175,11 @@ function DateInputField({
           opacity: canOpenCalendar ? 1 : 0.45,
         }}
       >
-        <GoAtletaIcon
+        {(state) => <GoAtletaIcon
           name="calendar"
           size={18}
-          color={canOpenCalendar ? colors.muted : colors.placeholder}
-        />
+          color={canOpenCalendar ? ("hovered" in state && state.hovered ? colors.text : colors.muted) : colors.placeholder}
+        />}
       </Pressable>
       {Platform.OS === "web" && !onOpenCalendar ? (
         <input

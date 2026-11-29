@@ -1,4 +1,5 @@
 import { listAdminPendingSessionLogs } from "../api/reports";
+import { buildAttendanceFrequencyByClass, getAttendanceFrequencyPeriod } from "../screens/students/application/class-attendance-frequency";
 import { assertSessionIdentity, getSessionIdentity, SessionIdentityChangedError } from "../auth/session";
 import { listCheckinsByRange } from "../data/attendance-checkins";
 import { getActiveOrganizationId, getReadCacheGeneration } from "../db/client";
@@ -7,7 +8,7 @@ import {
   type AttendanceSignalRecord,
   getClasses,
   getSessionLogsByRange,
-  getClassStudentRecords,
+  getActiveAttendanceMemberships,
 } from "../db/seed";
 
 export type SignalType =
@@ -84,10 +85,7 @@ const parseDateOrNull = (value: string | undefined | null) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-const utcDayStartMs = (isoDate: string) => {
-  const parsed = Date.parse(`${isoDate}T00:00:00.000Z`);
-  return Number.isFinite(parsed) ? parsed : null;
-};
+
 
 const toFixed = (value: number) => Number(value.toFixed(3));
 
@@ -222,72 +220,49 @@ const buildAttendanceDropSignals = (params: {
   return signals;
 };
 
-const buildRepeatedAbsenceSignals = (params: {
+const buildRepeatedAbsenceSignals = async (params: {
   organizationId: string;
-  nowMs: number;
-  nowIso: string;
+  now: Date;
   attendanceLogs: AttendanceSignalRecord[];
-  studentsById: Map<string, { name: string; classId: string }>;
-}): Signal[] => {
-  const logsByStudent = new Map<string, typeof params.attendanceLogs>();
-  for (const row of params.attendanceLogs) {
-    const studentRows = logsByStudent.get(row.studentId) ?? [];
-    studentRows.push(row);
-    logsByStudent.set(row.studentId, studentRows);
-  }
-
-  const signals: Signal[] = [];
-  for (const [studentId, rows] of logsByStudent.entries()) {
-    const sorted = [...rows].sort((a, b) => {
-      const dateDiff = String(b.date).localeCompare(String(a.date));
-      if (dateDiff !== 0) return dateDiff;
-      return String(b.createdAt).localeCompare(String(a.createdAt));
-    });
-
-    let streak = 0;
-    for (const row of sorted) {
-      if (row.status !== "faltou") break;
-      streak += 1;
+  classesById: Map<string, { name: string }>;
+}): Promise<Signal[]> => {
+  const summaries = buildAttendanceFrequencyByClass(params.attendanceLogs, params.now);
+  const candidates = new Set<string>();
+  for (const students of summaries.values()) {
+    for (const [studentId, frequency] of students) {
+      if (frequency.consecutiveAbsences >= 3) candidates.add(studentId);
     }
-    if (streak < 3) continue;
-
-    const third = sorted[2];
-    const thirdMs = utcDayStartMs(third.date);
-    if (thirdMs === null) continue;
-    if (params.nowMs - thirdMs > 30 * MS_PER_DAY) continue;
-
-    const severity: SignalSeverity = streak >= 4 ? "high" : "medium";
-    const student = params.studentsById.get(studentId);
-    const latestDate = sorted[0]?.date;
-    const detectedAt = latestDate
-      ? `${latestDate}T00:00:00.000Z`
-      : params.nowIso;
-
-    signals.push({
-      id: buildSignalId({
-        type: "repeated_absence",
-        organizationId: params.organizationId,
-        classId: student?.classId,
-        studentId,
-      }),
-      type: "repeated_absence",
-      severity,
-      scope: "student",
-      organizationId: params.organizationId,
-      classId: student?.classId,
-      studentId,
-      title: `Faltas consecutivas de ${student?.name ?? "aluno"}`,
-      summary: `${streak} faltas seguidas em até 30 dias.`,
-      evidence: {
-        streak,
-        latestDate,
-        oldestDateInWindow: third.date,
-      },
-      recommendedActionIds: recommendedActionsByType.repeated_absence,
-      detectedAt,
-    });
   }
-
+  if (!candidates.size) return [];
+  const memberships = await getActiveAttendanceMemberships(params.organizationId, [...candidates]);
+  const signals: Signal[] = [];
+  for (const [classId, students] of summaries) {
+    for (const [studentId, frequency] of students) {
+      const streak = frequency.consecutiveAbsences;
+      const membership = memberships.get(studentId);
+      if (streak < 3 || !frequency.latestDate || !membership?.classIds.has(classId)) continue;
+      const target = { organizationId: params.organizationId, classId, studentId };
+      const className = params.classesById.get(classId)?.name;
+      signals.push({
+        ...target,
+        id: buildSignalId({ ...target, type: "repeated_absence" }),
+        type: "repeated_absence",
+        severity: streak >= 4 ? "high" : "medium",
+        scope: "student",
+        title: `Faltas consecutivas de ${membership.name}`,
+        summary: `${frequency.detail}${className ? ` na turma ${className}` : ""} nos últimos 30 dias.`,
+        evidence: {
+          streak,
+          latestDate: frequency.latestDate,
+          oldestDateInWindow: frequency.streakStartDate,
+          presentCount: frequency.presentCount,
+          absentCount: frequency.absentCount,
+        },
+        recommendedActionIds: recommendedActionsByType.repeated_absence,
+        detectedAt: `${frequency.latestDate}T00:00:00.000Z`,
+      });
+    }
+  }
   return signals;
 };
 
@@ -417,9 +392,9 @@ const buildEngagementRiskSignal = (params: {
       item.type === "attendance_drop" &&
       (item.severity === "high" || item.severity === "medium")
   ).length;
-  const repeatedAbsenceCount = params.currentSignals.filter(
-    (item) => item.type === "repeated_absence"
-  ).length;
+  const repeatedAbsenceCount = new Set(params.currentSignals
+    .filter(item => item.type === "repeated_absence")
+    .map(item => item.studentId)).size;
   const reportDelayCount = params.currentSignals.filter(
     (item) => item.type === "report_delay"
   ).length;
@@ -464,11 +439,10 @@ export const __clearSignalEngineCacheForTests = () => {
 };
 
 async function loadSignals(organizationId: string, now: ReturnType<typeof getNowContext>): Promise<Signal[]> {
-  const [classes, students, attendanceLogs, sessionLogs, pendingReports, nfcCheckins] =
+  const [classes, attendanceLogs, sessionLogs, pendingReports, nfcCheckins] =
     await Promise.all([
       getClasses({ organizationId }),
-      getClassStudentRecords({ organizationId }),
-      getAttendanceSignalRecords({ organizationId }),
+      getAttendanceSignalRecords({ organizationId, ...getAttendanceFrequencyPeriod(now.now) }),
       getSessionLogsByRange(now.longFromIso, now.nowIso, { organizationId }),
       listAdminPendingSessionLogs({ organizationId }),
       listCheckinsByRange({
@@ -479,10 +453,6 @@ async function loadSignals(organizationId: string, now: ReturnType<typeof getNow
     ]);
 
   const classesById = new Map(classes.map((item) => [item.id, { name: item.name }]));
-  const studentsById = new Map(
-    students.map((item) => [item.id, { name: item.name, classId: item.classId }])
-  );
-
   const signals: Signal[] = [];
   signals.push(
     ...buildAttendanceDropSignals({
@@ -495,12 +465,11 @@ async function loadSignals(organizationId: string, now: ReturnType<typeof getNow
     })
   );
   signals.push(
-    ...buildRepeatedAbsenceSignals({
+    ...await buildRepeatedAbsenceSignals({
       organizationId,
-      nowMs: now.nowMs,
-      nowIso: now.nowIso,
+      now: now.now,
       attendanceLogs,
-      studentsById,
+      classesById,
     })
   );
   signals.push(

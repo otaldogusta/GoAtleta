@@ -37,6 +37,7 @@ export function shouldAllowBiometricLoginPrompt(params: {
 }
 
 type BiometricLockContextValue = {
+  preferenceLoaded: boolean;
   isEnabled: boolean;
   isUnlocked: boolean;
   isPrompting: boolean;
@@ -63,6 +64,7 @@ export function BiometricLockProvider({
 }) {
   const isNative = Platform.OS !== "web";
   const [isEnabled, setIsEnabled] = useState(false);
+  const [preferenceLoaded, setPreferenceLoaded] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(true);
   const [isPrompting, setIsPrompting] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -74,10 +76,12 @@ export function BiometricLockProvider({
   useEffect(() => {
     let alive = true;
     (async () => {
-      const enabled = await getBiometricsEnabled();
+      const enabled = await getBiometricsEnabled(true);
       if (!alive) return;
+      if (enabled && !skipNextAutoLockRef.current) setIsUnlocked(false);
       setIsEnabled(enabled);
-    })();
+      setPreferenceLoaded(true);
+    })().catch(() => { /* Keep offline recovery locked when the preference is unreadable. */ });
     return () => {
       alive = false;
     };
@@ -191,6 +195,7 @@ export function BiometricLockProvider({
   const setEnabled = useCallback(async (enabled: boolean) => {
     await setBiometricsEnabled(enabled);
     setIsEnabled(enabled);
+    setPreferenceLoaded(true);
     if (enabled) {
       skipNextAutoLockRef.current = true;
       setHasCredentialLoginBypass(false);
@@ -220,6 +225,7 @@ export function BiometricLockProvider({
 
   const value = useMemo(
     () => ({
+      preferenceLoaded,
       isEnabled,
       isUnlocked,
       isPrompting,
@@ -233,6 +239,7 @@ export function BiometricLockProvider({
       ensureUnlocked,
     }),
     [
+      preferenceLoaded,
       failedAttempts,
       hasCredentialLoginBypass,
       isEnabled,

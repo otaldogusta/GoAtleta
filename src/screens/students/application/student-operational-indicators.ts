@@ -1,5 +1,5 @@
 import type { OrganizationInvoice } from "../../../api/finance";
-import type { AttendanceRecord } from "../../../core/models";
+import { buildAttendanceFrequencyByClass, type FrequencyRecord } from "./class-attendance-frequency";
 import { getInvoiceOutstandingCents } from "../../../finance/application/finance-format";
 
 export type StudentOperationalIndicatorTone =
@@ -19,7 +19,7 @@ export type StudentFinanceSummary = {
   lastPaidAt: string | null;
 };
 
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
 const ACTIONABLE_INVOICE_STATUSES = new Set([
   "open",
   "awaiting_payment",
@@ -148,59 +148,33 @@ export const deriveStudentFinanceIndicator = (
 };
 
 export const deriveStudentAttendanceIndicator = (
-  records: AttendanceRecord[],
+  records: readonly FrequencyRecord[],
   now = new Date(),
+  classNames?: ReadonlyMap<string, { name: string }>,
+  activeClassIds?: ReadonlySet<string>,
 ): StudentOperationalIndicator => {
-  if (records.length === 0) {
-    return {
-      label: "Sem registros",
-      detail: "Nenhuma chamada registrada",
-      tone: "neutral",
-    };
+  if (activeClassIds?.size === 0) {
+    return { label: "Sem matrícula ativa", detail: "Sem turma ativa para acompanhamento", tone: "neutral" };
   }
-
-  const today = startOfLocalDay(now);
-  const thirtyDaysAgo = new Date(today.getTime() - 29 * DAY_IN_MS);
-  const ordered = records
-    .map((record) => ({ record, date: parseLocalDate(record.date) }))
-    .filter((entry): entry is { record: AttendanceRecord; date: Date } =>
-      Boolean(entry.date && entry.date <= today),
-    )
-    .sort((left, right) => right.date.getTime() - left.date.getTime());
-  const recentAbsences = ordered.filter(
-    ({ record, date }) => record.status === "faltou" && date >= thirtyDaysAgo,
+  const currentRecords = activeClassIds ? records.filter(record => activeClassIds.has(record.classId)) : records;
+  const summaries = buildAttendanceFrequencyByClass(currentRecords, now);
+  const frequencies = [...summaries].flatMap(([classId, students]) =>
+    [...students.values()].map(frequency => ({ classId, frequency })),
   );
-  let consecutiveAbsences = 0;
-  for (const { record } of ordered) {
-    if (record.status !== "faltou") break;
-    consecutiveAbsences += 1;
-  }
+  const alerts = frequencies.filter(({ frequency }) => frequency.group === "follow_up")
+    .sort((a, b) => b.frequency.consecutiveAbsences - a.frequency.consecutiveAbsences);
+  const relevant = alerts.length > 0 ? alerts : frequencies;
+  const first = relevant[0]?.frequency;
+  if (!first) return { label: "Sem chamada", detail: "Sem chamada nos últimos 30 dias", tone: "neutral" };
 
-  if (consecutiveAbsences >= 3) {
-    return {
-      label: "Atenção",
-      detail: pluralize(
-        consecutiveAbsences,
-        "falta seguida",
-        "faltas seguidas",
-      ),
-      tone: "danger",
-    };
+  const detail = relevant.map(({ classId, frequency }) => {
+    const name = classNames?.get(classId)?.name;
+    return name ? `${name} · ${frequency.detail}` : frequency.detail;
+  }).join("\n");
+  if (alerts.length) {
+    return { label: "Acompanhar faltas", detail, tone: first.consecutiveAbsences >= 3 ? "danger" : "warning" };
   }
-
-  if (recentAbsences.length > 0) {
-    return {
-      label: "Acompanhar",
-      detail: `${pluralize(recentAbsences.length, "falta", "faltas")} nos últimos 30 dias`,
-      tone: "warning",
-    };
-  }
-
-  return {
-    label: "Sem alerta",
-    detail: "Nenhuma falta nos últimos 30 dias",
-    tone: "success",
-  };
+  return { label: "Com presença", detail, tone: "success" };
 };
 
 export const LOADING_FINANCE_INDICATOR: StudentOperationalIndicator = {

@@ -75,8 +75,9 @@ describe("shared court workspace panel", () => {
     }
     const value = { ...props(), adjustments: React.createElement(Content, { id: "adjustments" }), steps: React.createElement(Content, { id: "steps" }), library: React.createElement(Content, { id: "library" }) };
     await mount(value);
-    act(() => tree!.root.findByProps({ accessibilityLabel: "Biblioteca" }).props.onPress());
-    expect(value.onTabChange).toHaveBeenCalledWith("library");
+    expect(tree!.root.findAllByProps({ accessibilityLabel: "Biblioteca", accessibilityRole: "tab" })).toHaveLength(0);
+    act(() => tree!.root.findByProps({ accessibilityLabel: "Etapas" }).props.onPress());
+    expect(value.onTabChange).toHaveBeenCalledWith("steps");
     expect(tree!.root.findByProps({ accessibilityLabel: "Ajustes" }).props.accessibilityState.selected).toBe(true);
     expect(StyleSheet.flatten(content("Biblioteca").props.style).display).toBe("none");
     expect(content("Biblioteca").props.inert).toBe(true);
@@ -88,6 +89,18 @@ describe("shared court workspace panel", () => {
     expect(content("Ajustes").props["aria-hidden"]).toBe(true);
     expect(mounted).toHaveBeenCalledTimes(3);
     expect(unmounted).not.toHaveBeenCalled();
+  });
+
+  it("keeps the library centered during dismissal when the host resets to adjustments", async () => {
+    const value = props();
+    await mount({ ...value, tab: "library" });
+    act(() => pending.at(-1)!.complete());
+    update({ ...value, open: false });
+    expect(tree!.root.findByProps({ accessibilityLabel: "Biblioteca da quadra" }).props.inert).toBe(true);
+    expect(StyleSheet.flatten(content("Ajustes").props.style).display).toBe("none");
+    act(() => pending.at(-1)!.complete());
+    expect(tree!.root.findAllByProps({ accessibilityLabel: "Biblioteca da quadra" })).toHaveLength(0);
+    expect(tree!.root.findByProps({ accessibilityLabel: "Abrir controles" }).props.accessibilityState.expanded).toBe(false);
   });
 
   it("makes closing contents inert during the retained fade and keeps the toggle available", async () => {

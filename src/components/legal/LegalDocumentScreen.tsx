@@ -19,7 +19,7 @@ export type LegalSection = {
   title: string;
   paragraphs: string[];
   bullets?: string[];
-  links?: { label: string; href: "/privacy" | "/data-deletion" }[];
+  links?: { label: string; href: "/privacy" | "/data-deletion" | `https://${string}` }[];
   contact?: { subject?: string };
 };
 
@@ -27,10 +27,12 @@ export function LegalDocumentScreen({
   title,
   summary,
   sections,
+  updatedOn = "23 de setembro de 2026",
 }: {
   title: string;
   summary: string;
   sections: LegalSection[];
+  updatedOn?: string;
 }) {
   const router = useRouter();
   const { colors } = useAppTheme();
@@ -61,7 +63,7 @@ export function LegalDocumentScreen({
         <ResponsivePage gap={spacing.lg} style={{ maxWidth: 920 }}>
           <ScreenPageHeader
             title={title}
-            subtitle="Atualizado em 23 de setembro de 2026"
+            subtitle={`Atualizado em ${updatedOn}`}
             horizontalBleed={0}
             onBack={() => navigateBackOrReplace({ router, fallback: "/welcome" })}
           />

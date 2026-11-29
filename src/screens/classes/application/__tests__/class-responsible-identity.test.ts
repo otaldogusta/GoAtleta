@@ -4,6 +4,7 @@ import {
   applyMemberIdentitiesToClassStaff,
   applyMemberNamesToClassResponsibles,
   reconcileClassResponsiblesWithStaff,
+  resolveRosterProfessorNames,
 } from "../class-responsible-identity";
 
 const responsible: ClassResponsible = {
@@ -15,6 +16,18 @@ const responsible: ClassResponsible = {
   email: null,
   photoUrl: null,
 };
+
+test("lista de chamada imprime o titular da turma, mesmo quando outra pessoa exporta", () => {
+  const group = { id: "class-1", name: "A" };
+  const staff = [
+    { classId: group.id, userId: "exportador", staffRole: "assistant" as const, displayName: "Auxiliar A" },
+    { classId: group.id, userId: "titular", staffRole: "head" as const, displayName: "Professor B" },
+    { classId: "outra", userId: "outro", staffRole: "head" as const, displayName: "Professor C" },
+  ];
+  expect(resolveRosterProfessorNames(group, [], staff)).toBe("Professor B");
+  expect(resolveRosterProfessorNames(group, [], [staff[0]])).toBe("Professor não definido");
+  expect(resolveRosterProfessorNames(group, [{ ...responsible, displayName: "Professora D" }], [])).toBe("Professora D");
+});
 
 const member: OrgMember = {
   organizationId: "org-1",

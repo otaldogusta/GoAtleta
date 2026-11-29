@@ -19,6 +19,7 @@ próprias. Segurança também atravessa cada módulo, não fica restrita a esta 
 | [BiometricGate.tsx](../../../src/security/BiometricGate.tsx) | Bloqueio local da interface; não substitui autorização remota |
 | [lgpd-process-dsr](../../../supabase/functions/lgpd-process-dsr/index.ts), [lgpd-deletion-worker.ts](../../../supabase/functions/_shared/lgpd-deletion-worker.ts) | Solicitações e processamento de exclusão |
 | [lgpd-export](../../../supabase/functions/lgpd-export/index.ts), [lgpd-retention-cron](../../../supabase/functions/lgpd-retention-cron/index.ts) | Exportação e retenção; exigir contexto e autorização próprios |
+| [Política de privacidade](../../../app/privacy.tsx), [exclusão de dados](../../../app/data-deletion.tsx) | Informam categorias de dados, uso de fornecedores conforme o recurso e canais do titular. Conferir as integrações ativas ao preencher a declaração da loja. |
 
 ## Contratos a preservar
 

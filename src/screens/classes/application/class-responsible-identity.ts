@@ -174,3 +174,21 @@ export const reconcileClassResponsiblesWithStaff = ({
 
   return reconciled;
 };
+
+export function resolveRosterProfessorNames(
+  group: { id: string; name: string; unit?: string | null },
+  heads: readonly ClassResponsible[],
+  staff: readonly ClassStaffAssignment[],
+) {
+  const responsibles = applyMemberNamesToClassResponsibles(heads.filter(head => head.classId === group.id), []);
+  const assignments = applyMemberIdentitiesToClassStaff({
+    assignments: staff.filter(person => person.classId === group.id), members: [], responsibles,
+  });
+  const namedStaffHeads = assignments.filter(person =>
+    person.staffRole === "head" && person.displayName && person.displayName !== PROFILE_NAME_FALLBACK
+  );
+  const names = namedStaffHeads.length
+    ? namedStaffHeads.map(person => person.displayName!)
+    : responsibles.map(person => person.displayName).filter(name => name !== PROFILE_NAME_FALLBACK);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, "pt-BR")).join(", ") || "Professor não definido";
+}

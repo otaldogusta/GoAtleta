@@ -25,6 +25,16 @@ export function getMissingImportantStudentFields(
   return missing;
 }
 
+export function getMissingClassRosterFields(
+  student: ImportantStudentProfileInput & { rg?: string | null }
+): ImportantStudentProfileField[] {
+  const missing = getMissingImportantStudentFields(student);
+  if (student.rg?.trim() || student.cpfMasked?.trim()) {
+    return missing.filter((field) => field === "name" || field === "birthDate");
+  }
+  return missing;
+}
+
 export function formatImportantStudentFields(
   fields: ImportantStudentProfileField[]
 ): string {

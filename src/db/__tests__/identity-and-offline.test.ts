@@ -201,6 +201,100 @@ const getAttendanceEditor = () => {
   return () => loadEmbeddedAttendance(attendanceClass, attendanceDay, resolveAttendanceStudentsForDate);
 };
 
+test("a new attendance includes an active student after four absent weeks and only requests the selected day", async () => {
+  await setup();
+  const datesRead: (string | null)[] = [];
+  const history = ["2026-09-07", "2026-09-14", "2026-09-21", "2026-09-28"].map(date => ({
+    id: date, classid: attendanceClass, studentid: "student-1", date, status: "faltou", createdat: date,
+  }));
+  jest.spyOn(global, "fetch").mockImplementation(async url => {
+    const location = new URL(String(url));
+    if (!location.pathname.endsWith("/attendance_logs")) return response(attendanceRoster(String(url)));
+    const filter = location.searchParams.get("date");
+    datesRead.push(filter);
+    return response(filter ? history.filter(row => `eq.${row.date}` === filter) : history);
+  });
+  await expect(getAttendanceEditor()()).resolves.toMatchObject({ students: [{ id: "student-1" }], records: [] });
+  expect(datesRead).toEqual([`eq.${attendanceDay}`]);
+});
+
+test.each(["photo_url", "membership_status"])("projects only attendance fields on a schema missing %s", async missing => {
+  await setup();
+  const selects: string[] = [];
+  jest.spyOn(global, "fetch").mockImplementation(async url => {
+    const location = new URL(String(url));
+    if (!location.pathname.endsWith("/students")) return response(attendanceRoster(String(url)));
+    expect(location.searchParams.get("organization_id")).toBe("eq.org-A");
+    const select = location.searchParams.get("select")!;
+    selects.push(select);
+    if (select.split(",").includes(missing)) return response({ code: "42703", message: `column students.${missing} does not exist` }, 400);
+    return response(location.searchParams.has("id") ? [{ id: "student-1", name: "Student One" }] : []);
+  });
+  await expect(getAttendanceEditor()()).resolves.toMatchObject({ students: [{ id: "student-1" }] });
+  const projection = ["id", "name", "membership_status", "photo_url"];
+  const legacy = projection.filter(column => column !== missing).join(",");
+  expect(selects).toEqual([projection.join(","), legacy, legacy]);
+});
+
+test("the Android launcher resumes only the day explicitly opened by this account in the active organization", async () => {
+  const { client, auth } = await setup("android");
+  const { forgetAttendanceResumeTarget, getAttendanceResumeTarget, rememberAttendanceResumeTarget } = jest.requireActual<typeof import("../attendance-resume")>("../attendance-resume");
+  const origin = { userId: "A", organizationId: "org-A" };
+  const first = { classId: attendanceClass, date: attendanceDay, origin };
+  const second = { classId: "class-2", date: "2026-10-12", origin };
+  await expect(getAttendanceResumeTarget("A")).resolves.toBeNull();
+  await rememberAttendanceResumeTarget(first);
+  await rememberAttendanceResumeTarget(second);
+  await rememberAttendanceResumeTarget({ ...first, date: "2026-02-31" });
+  await rememberAttendanceResumeTarget({ ...first, origin: { userId: "B", organizationId: "org-A" } });
+  await rememberAttendanceResumeTarget({ ...first, origin: { userId: "A", organizationId: "org-B" } });
+  await expect(getAttendanceResumeTarget("A")).resolves.toMatchObject({ classId: second.classId, date: second.date });
+
+  mockValues.set("active-org-id", "org-B");
+  await expect(getAttendanceResumeTarget("A")).resolves.toBeNull();
+  await forgetAttendanceResumeTarget("A");
+  mockValues.set("active-org-id", "org-A");
+  await expect(getAttendanceResumeTarget("A")).resolves.toBeNull();
+  await rememberAttendanceResumeTarget(first);
+  await expect(getAttendanceResumeTarget("A")).resolves.toMatchObject(first);
+  await auth.saveSession(sessionFor("B"));
+  await expect(getAttendanceResumeTarget("B")).resolves.toBeNull();
+  await expect(getAttendanceResumeTarget("A")).resolves.toBeNull();
+  await auth.saveSession(null);
+  await expect(getAttendanceResumeTarget("A")).resolves.toBeNull();
+
+  // Logout clears authorized reads while durable attendance drafts have their own lifecycle.
+  await client.clearLocalReadCaches();
+  await auth.saveSession(sessionFor("A"));
+  await expect(getAttendanceResumeTarget("A")).resolves.toBeNull();
+});
+
+test("a denied secondary enrollment read fails the complete editor", async () => {
+  await setup();
+  jest.spyOn(global, "fetch").mockImplementation(async url => {
+    if (String(url).includes("id=in.")) return response({ message: "permission denied" }, 403);
+    return response(attendanceRoster(String(url)));
+  });
+  await expect(getAttendanceEditor()()).rejects.toThrow();
+});
+
+test("the class contact summary includes active secondary enrollments and requests only contact fields", async () => {
+  await setup();
+  const { getClassContactRoster } = jest.requireActual<typeof import("../students")>("../students");
+  jest.spyOn(global, "fetch").mockImplementation(async url => {
+    const location = new URL(String(url));
+    if (!location.pathname.endsWith("/students")) return response([{ student_id: "extra" }]);
+    expect(location.searchParams.get("organization_id")).toBe("eq.org-A");
+    expect(location.searchParams.get("select")).toBe("id,name,membership_status,phone,guardian_phone");
+    return response(location.searchParams.has("id")
+      ? [{ id: "extra", name: "B", guardian_phone: "9999" }]
+      : [{ id: "main", name: "A", phone: "8888" }, { id: "old", name: "C", membership_status: "inactive" }]);
+  });
+  await expect(getClassContactRoster(attendanceClass, "org-A")).resolves.toEqual([
+    { phone: "8888", guardianPhone: "" }, { phone: "", guardianPhone: "9999" },
+  ]);
+});
+
 test("reopens a locally saved attendance from a checked roster when the API is unreachable", async () => {
   const { auth } = await setup();
   const { getCachedAttendanceEditor, saveAttendanceRecords } = jest.requireActual<typeof import("../students")>("../students");
@@ -257,7 +351,7 @@ test("a queued empty attendance wins over the server, but a 403 prevents reuse o
   await expect(open()).resolves.toMatchObject({ students: [] });
 
   fetchMock.mockImplementation(async (url) => {
-    if (String(url).includes("order=date.desc")) return response({}, 403);
+    if (String(url).includes("/attendance_logs?")) return response({}, 403);
     throw new TypeError("Failed to fetch");
   });
   await expect(open()).rejects.toThrow("403");

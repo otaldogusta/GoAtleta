@@ -45,6 +45,20 @@ jest.mock("../load-xlsx", () => ({
 
 describe("exportWorkbookXlsx on Android", () => {
   beforeEach(() => jest.clearAllMocks());
+  it("measures only columns without a valid fixed width", async () => {
+    const runtime = await loadXlsx();
+    jest.mocked(loadXlsx).mockResolvedValueOnce(runtime);
+    const fixedCell = { toString: jest.fn(() => "valor fixo") };
+    await exportWorkbookXlsx({
+      fileName: "larguras.xlsx",
+      sheets: [{ name: "Turmas", rows: [[fixedCell, "A"], [fixedCell, "Coluna medida", "C"]],
+        options: { columnWidths: [50, 0], autoFilterHeaderRow: true } }],
+    });
+    expect(fixedCell.toString).not.toHaveBeenCalled();
+    expect(runtime.utils.book_append_sheet).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ "!cols": [{ wch: 42 }, { wch: 15 }, { wch: 10 }],
+        "!autofilter": { ref: "A1:C1" } }), "Turmas");
+  });
   it("does not write/open/share after the caller scope changes during deferred XLSX loading", async () => {
     const runtime = await loadXlsx();
     let release!: (value: typeof runtime) => void;

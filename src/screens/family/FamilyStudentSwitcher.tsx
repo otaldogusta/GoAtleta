@@ -10,7 +10,7 @@ import { useAppTheme } from "../../ui/app-theme";
 import { GoAtletaIcon } from "../../ui/icon-registry";
 import { useResponsiveLayout } from "../../ui/use-responsive-layout";
 
-export function FamilyStudentSwitcher() {
+export function FamilyStudentSwitcher({ compact = false }: { compact?: boolean } = {}) {
   const { colors } = useAppTheme();
   const layout = useResponsiveLayout("dashboard");
   const padding = layout.density.cardPadding;
@@ -62,7 +62,7 @@ export function FamilyStudentSwitcher() {
 
   const content = (
     <>
-      <View
+      {!compact ? <View
         style={{
           width: metrics.controlHeight,
           height: metrics.controlHeight,
@@ -73,21 +73,21 @@ export function FamilyStudentSwitcher() {
         }}
       >
         <GoAtletaIcon name="student" size={metrics.iconSize} color={colors.successText} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      </View> : null}
+      <View style={{ flex: compact ? undefined : 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: metrics.gap }}>
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.text, fontSize: metrics.bodyFontSize, lineHeight: metrics.bodyLineHeight, fontWeight: "700" }}>
+          <Text numberOfLines={1} style={{ flex: compact ? undefined : 1, flexShrink: 1, minWidth: 0, color: colors.text, fontSize: metrics.bodyFontSize, lineHeight: metrics.bodyLineHeight, fontWeight: "700" }}>
             {selectedFamilyStudent.studentName}
           </Text>
-          <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize, lineHeight: metrics.metadataLineHeight }}>{selectedFamilyStudent.relationshipLabel}</Text>
+          {!compact ? <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize, lineHeight: metrics.metadataLineHeight }}>{selectedFamilyStudent.relationshipLabel}</Text> : null}
         </View>
         <Text numberOfLines={1} style={{ color: colors.muted, fontSize: metrics.metadataFontSize, lineHeight: metrics.metadataLineHeight }}>
           {selectedFamilyStudent.organizationName}
-          {selectedFamilyStudent.className ? ` · ${selectedFamilyStudent.className}` : ""}
+          {!compact && selectedFamilyStudent.className ? ` · ${selectedFamilyStudent.className}` : ""}
         </Text>
       </View>
       {familyContexts.length > 1 ? (
-        <GoAtletaIcon name="chevronDown" size={metrics.secondaryIconSize} color={colors.muted} />
+        <GoAtletaIcon name={compact ? "swap" : "chevronDown"} size={metrics.secondaryIconSize} color={colors.muted} />
       ) : null}
     </>
   );
@@ -99,20 +99,21 @@ export function FamilyStudentSwitcher() {
           nativeID={triggerId}
           accessibilityRole="button"
           accessibilityLabel="Trocar atleta acompanhado"
+          accessibilityValue={compact ? { text: `${selectedFamilyStudent.studentName}, ${selectedFamilyStudent.organizationName}` } : undefined}
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen(true)}
           suppressWebHoverFeedback disableWebPressScale
           style={state => ({
             minHeight: metrics.touchTarget,
-            borderRadius: radius.card,
+            borderRadius: compact ? radius.internal : radius.card,
             borderWidth: 1,
             borderColor: state.pressed || Boolean((state as { hovered?: boolean }).hovered) ? colors.borderStrong : colors.border,
             backgroundColor: colors.card,
-            paddingHorizontal: padding,
+            paddingHorizontal: compact ? metrics.gap : padding,
             paddingVertical: metrics.smallGap,
             flexDirection: "row",
             alignItems: "center",
-            gap: metrics.gap,
+            gap: compact ? metrics.smallGap : metrics.gap,
           })}
         >
           {content}
@@ -121,15 +122,15 @@ export function FamilyStudentSwitcher() {
         <View
           style={{
             minHeight: metrics.touchTarget,
-            borderRadius: radius.card,
+            borderRadius: compact ? radius.internal : radius.card,
             borderWidth: 1,
             borderColor: colors.border,
             backgroundColor: colors.card,
-            paddingHorizontal: padding,
+            paddingHorizontal: compact ? metrics.gap : padding,
             paddingVertical: metrics.smallGap,
             flexDirection: "row",
             alignItems: "center",
-            gap: metrics.gap,
+            gap: compact ? metrics.smallGap : metrics.gap,
           }}
         >
           {content}

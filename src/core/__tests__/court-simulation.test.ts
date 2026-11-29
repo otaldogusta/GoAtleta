@@ -11,6 +11,18 @@ import { actorPoint, continueStepFromEnd, deleteSelection, duplicateStep, frameD
 const receiveBoard = () => upgradeCourtEditor(buildEditable5x1ReceptionPreset(), "Recepção da turma");
 const attackBoard = () => configureCourtSimulation(receiveBoard(), 0, { mode: "attack" });
 
+it("moves the jump server from its visible approach position when dragging before or after the strike", () => {
+  const board = configureCourtSimulation(receiveBoard(), 0, { serve: "Topspin" });
+  for (const time of [0, 1]) {
+    const before = sampleCourtSimulation(board, 0, time)!.actors[6];
+    const delta = { x: -.04, y: .03 };
+    const moved = moveSelection(board, 0, [before.id], delta, false, undefined, time);
+    const after = sampleCourtSimulation(moved, 0, time)!.actors[6];
+    expect(after.position[0]).toBeCloseTo(before.position[0] + 9 * delta.x, 5);
+    expect(after.position[2]).toBeCloseTo(before.position[2] + 18 * delta.y, 5);
+  }
+});
+
 it("sends a fast set to the opposite running along zone one", () => {
   const board = configureCourtSimulation(attackBoard(), 0, { preset: "fundo-1" });
   const timing = sampleCourtSimulation(board, 0, 0)!;
@@ -84,8 +96,8 @@ const near = (actual: number[], expected: number[], tolerance = 1e-8) => expect(
 describe("shared canonical volleyball simulation", () => {
   it("keeps unchanged mockup engines exact while attack extensions retain behavioral parity", () => {
     // Attack curve editing extends motion/physics/settings in the shared engine.
-    // Node parity tests cover attack extensions and reception net clearance.
-    for (const name of ["attack-calibration", "reception-target", "formations"]) {
+    // The extended formation engine is compared by rotation against the same frozen reference.
+    for (const name of ["attack-calibration", "reception-target"]) {
       const original = fs.readFileSync(path.join(__dirname, "fixtures/court-reference", `${name}.mjs`), "utf8").replace(/\.mjs/g, ".js").replace(/\r\n/g, "\n");
       const actual = fs.readFileSync(path.join(__dirname, "../court-simulation", `${name}.js`), "utf8").replace(/\r\n/g, "\n");
       expect(actual).toBe(original);

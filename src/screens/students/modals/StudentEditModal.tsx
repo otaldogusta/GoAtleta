@@ -27,12 +27,14 @@ import {
     getValidationFieldStyle,
 } from "../../../ui/form-validation-feedback";
 import { ModalSheet } from "../../../ui/ModalSheet";
+import { UnderlineTabs } from "../../../ui/UnderlineTabs";
 import { Pressable } from "../../../ui/Pressable";
-import type { ClassModalityFilterValue } from "../components/ClassModalityFilterChips";
-import { getClassModalityLabel } from "../../../core/class-modality";
+import { StudentSportsParticipations } from "../components/StudentSportsParticipations";
 import { StudentAcademicFields } from "../components/StudentAcademicFields";
+import { StudentAdditionalGuardians } from "../components/StudentAdditionalGuardians";
 import { StudentClassDropdownList } from "../components/StudentClassDropdownPanel";
 import { StudentDocumentsFields } from "../components/StudentDocumentsFields";
+import { PrimaryGuardianCpfField } from "../components/PrimaryGuardianCpfField";
 import { StudentMultiSelectOption } from "../components/StudentDropdownOptions";
 import { GoAtletaIcon } from "../../../ui/icon-registry";
 import { useCollapsibleAnimation } from "../../../ui/use-collapsible";
@@ -43,10 +45,14 @@ import { StudentFinanceSummaryPopover } from "../components/StudentFinanceSummar
 import { StudentOperationalHistoryModal } from "./StudentOperationalHistoryModal";
 import { overlayLayers } from "../../../ui/overlay-layers";
 
-type CollapsibleAnim = {
-    animatedStyle: any;
-    isVisible: boolean;
-};
+const profileEditTabs = [
+    { value: "studentData", label: "Dados pessoais", id: "profile-edit-studentData", panelId: "profile-fields-studentData" },
+    { value: "guardian", label: "Responsáveis", id: "profile-edit-guardian", panelId: "profile-fields-guardian" },
+    { value: "academic", label: "Acadêmico", id: "profile-edit-academic", panelId: "profile-fields-academic" },
+    { value: "sportProfile", label: "Esporte", id: "profile-edit-sportProfile", panelId: "profile-fields-sportProfile" },
+    { value: "health", label: "Saúde", id: "profile-edit-health", panelId: "profile-fields-health" },
+    { value: "links", label: "Matrícula", id: "profile-edit-links", panelId: "profile-fields-links" },
+] as const;
 
 type Layout = { x: number; y: number; width: number; height: number };
 type Point = { x: number; y: number };
@@ -382,6 +388,7 @@ type SelectOptionProps = {
 };
 
 export type StudentEditModalProps = {
+    inline?: boolean;
     // Modal visibility / card style
     showEditModal: boolean;
     requestCloseEditModal: () => void;
@@ -389,7 +396,8 @@ export type StudentEditModalProps = {
 
     // Confirm close overlay
     showEditCloseConfirm: boolean;
-    setShowEditCloseConfirm: (value: boolean) => void;
+    onCancelDiscard: () => void;
+    onConfirmDiscard: () => void;
     closeEditModal: () => void;
 
     // Container ref / window
@@ -402,18 +410,11 @@ export type StudentEditModalProps = {
     setShowPhotoSheet: (value: boolean) => void;
     pickStudentPhoto: (source: "camera" | "library" | "remove") => Promise<void>;
 
-    // Section accordion
+    // Selected edit tab
     openEditSection: string | null;
-    toggleEditSection: (
+    selectEditSection: (
         section: "studentData" | "academic" | "documents" | "sportProfile" | "health" | "guardian" | "links"
     ) => void;
-    editStudentDataAnim: CollapsibleAnim;
-    editAcademicAnim: CollapsibleAnim;
-    editDocumentsAnim: CollapsibleAnim;
-    editSportAnim: CollapsibleAnim;
-    editHealthAnim: CollapsibleAnim;
-    editGuardianAnim: CollapsibleAnim;
-    editLinksAnim: CollapsibleAnim;
 
     // Student data fields
     name: string;
@@ -424,7 +425,6 @@ export type StudentEditModalProps = {
     setLoginEmail: (value: string) => void;
     birthDate: string;
     setBirthDate: (value: string) => void;
-    ageNumber: number | null;
     phone: string;
     setPhone: (value: string) => void;
     studentFormError: string;
@@ -445,10 +445,6 @@ export type StudentEditModalProps = {
     rgDocument: string;
     setRgDocument: (value: string) => void;
     editingId: string | null;
-    canRevealCpf: boolean;
-    isCpfVisible: boolean;
-    revealCpfBusy: boolean;
-    handleRevealEditingCpf: () => Promise<void>;
     studentDocumentsError: { ra?: string; cpf?: string; rg?: string };
     setIsCpfVisible: (value: boolean) => void;
     setCpfRevealedValue: (value: string | null) => void;
@@ -458,8 +454,6 @@ export type StudentEditModalProps = {
             | { ra?: string; cpf?: string; rg?: string }
             | ((prev: { ra?: string; cpf?: string; rg?: string }) => { ra?: string; cpf?: string; rg?: string })
     ) => void;
-    editAcademicSummary: string;
-    editDocumentsSummary: string;
 
     // Sport profile
     positionPrimary: string;
@@ -470,7 +464,6 @@ export type StudentEditModalProps = {
     setAthleteObjective: (value: Student["athleteObjective"]) => void;
     learningStyle: string;
     setLearningStyle: (value: Student["learningStyle"]) => void;
-    editSportSummary: string;
 
     // Health
     healthIssue: boolean;
@@ -483,7 +476,6 @@ export type StudentEditModalProps = {
     setMedicationNotes: (value: string) => void;
     healthObservations: string;
     setHealthObservations: (value: string) => void;
-    editHealthSummary: string;
 
     // Guardian
     guardianName: string;
@@ -494,7 +486,6 @@ export type StudentEditModalProps = {
     editGuardianRelationTriggerRef: RefObject<View | null>;
     toggleEditPicker: (target: "unit" | "class" | "guardianRelation") => void;
     showEditGuardianRelationPicker: boolean;
-    editGuardianSummary: string;
     guardianRelationOptions: string[];
     showEditGuardianRelationPickerContent: boolean;
     editGuardianRelationTriggerLayout: Layout | null;
@@ -507,7 +498,6 @@ export type StudentEditModalProps = {
     selectedClassName: string;
     editClassTriggerRef: RefObject<View | null>;
     showEditClassPicker: boolean;
-    editLinksSummary: string;
     unitOptions: string[];
     showEditUnitPickerContent: boolean;
     editContainerWindow: Point | null;
@@ -515,6 +505,7 @@ export type StudentEditModalProps = {
     selectedUnitFilters: string[];
     handleToggleEditUnitFilter: (value: string) => void;
     classOptions: ClassGroup[];
+    participationClasses: ClassGroup[];
     classId: string;
     showEditClassPickerContent: boolean;
     editClassPickerAnimStyle: any;
@@ -525,6 +516,9 @@ export type StudentEditModalProps = {
 
     // Delete / Save
     operationalStudent: Student | null;
+    canManageParticipations?: boolean;
+    canManageGuardians?: boolean;
+    canRevealGuardianCpf?: boolean;
     operationalStatusSaving: boolean;
     canManageFinancialStatus: boolean;
     financeIndicator: StudentOperationalIndicator;
@@ -555,11 +549,13 @@ export type StudentEditModalProps = {
 };
 
 export function StudentEditModal({
+    inline = false,
     showEditModal,
     requestCloseEditModal,
     editModalCardStyle,
     showEditCloseConfirm,
-    setShowEditCloseConfirm,
+    onCancelDiscard,
+    onConfirmDiscard,
     closeEditModal,
     editModalRef,
     setEditContainerWindow,
@@ -568,14 +564,7 @@ export function StudentEditModal({
     setShowPhotoSheet,
     pickStudentPhoto,
     openEditSection,
-    toggleEditSection,
-    editStudentDataAnim,
-    editAcademicAnim,
-    editDocumentsAnim,
-    editSportAnim,
-    editHealthAnim,
-    editGuardianAnim,
-    editLinksAnim,
+    selectEditSection,
     name,
     setName,
     collegeCourse,
@@ -584,7 +573,6 @@ export function StudentEditModal({
     setLoginEmail,
     birthDate,
     setBirthDate,
-    ageNumber,
     phone,
     setPhone,
     studentFormError,
@@ -601,17 +589,11 @@ export function StudentEditModal({
     rgDocument,
     setRgDocument,
     editingId,
-    canRevealCpf,
-    isCpfVisible,
-    revealCpfBusy,
-    handleRevealEditingCpf,
     studentDocumentsError,
     setIsCpfVisible,
     setCpfRevealedValue,
     setCpfRevealUnavailable,
     setStudentDocumentsError,
-    editAcademicSummary,
-    editDocumentsSummary,
     positionPrimary,
     setPositionPrimary,
     positionSecondary,
@@ -620,7 +602,6 @@ export function StudentEditModal({
     setAthleteObjective,
     learningStyle,
     setLearningStyle,
-    editSportSummary,
     healthIssue,
     setHealthIssue,
     healthIssueNotes,
@@ -631,7 +612,6 @@ export function StudentEditModal({
     setMedicationNotes,
     healthObservations,
     setHealthObservations,
-    editHealthSummary,
     guardianName,
     setGuardianName,
     guardianPhone,
@@ -640,7 +620,9 @@ export function StudentEditModal({
     editGuardianRelationTriggerRef,
     toggleEditPicker,
     showEditGuardianRelationPicker,
-    editGuardianSummary,
+    canManageParticipations,
+    canManageGuardians,
+    canRevealGuardianCpf = false,
     guardianRelationOptions,
     showEditGuardianRelationPickerContent,
     editGuardianRelationTriggerLayout,
@@ -651,7 +633,6 @@ export function StudentEditModal({
     selectedClassName,
     editClassTriggerRef,
     showEditClassPicker,
-    editLinksSummary,
     unitOptions,
     showEditUnitPickerContent,
     editContainerWindow,
@@ -659,6 +640,7 @@ export function StudentEditModal({
     selectedUnitFilters,
     handleToggleEditUnitFilter,
     classOptions,
+    participationClasses,
     classId,
     showEditClassPickerContent,
     editClassPickerAnimStyle,
@@ -780,13 +762,6 @@ export function StudentEditModal({
         return () => clearTimeout(timer);
     }, [showEditModal, validationIssue]);
 
-    const [classModalityFilter, setClassModalityFilter] = useState<ClassModalityFilterValue>("all");
-    const [showSportModalityPicker, setShowSportModalityPicker] = useState(false);
-    const sportModalityPickerAnim = useCollapsibleAnimation(showSportModalityPicker, {
-        durationIn: 160,
-        durationOut: 120,
-        translateY: -3,
-    });
     const [showPositionPicker, setShowPositionPicker] = useState(false);
     const positionPickerAnim = useCollapsibleAnimation(showPositionPicker, {
         durationIn: 160,
@@ -800,32 +775,11 @@ export function StudentEditModal({
     const selectedPositionsLabel = selectedPositions.length
         ? selectedPositions.map((position) => VOLLEYBALL_POSITION_OPTIONS.find((option) => option.value === position)?.label ?? position).join(" • ")
         : "Indefinido";
-    const selectedClass = useMemo(
-        () => classOptions.find((item) => item.id === classId) ?? null,
-        [classId, classOptions]
-    );
-    const selectedClassModality = selectedClass?.modality ?? null;
-    const selectedModalityLabel = classModalityFilter !== "all"
-          ? getClassModalityLabel(classModalityFilter)
-          : selectedClassModality
-            ? getClassModalityLabel(selectedClassModality)
-            : "Modalidade não informada";
-    const classModalities = useMemo(
-        () => Array.from(new Set(classOptions.map((item) => item.modality))),
-        [classOptions]
-    );
     const selectedUnitFilterLabel = useMemo(() => {
         if (selectedUnitFilters.length === 0) return "Todas as unidades";
         if (selectedUnitFilters.length === 1) return selectedUnitFilters[0] ?? "Todas as unidades";
         return `${selectedUnitFilters.length} unidades selecionadas`;
     }, [selectedUnitFilters]);
-    const filteredClassOptions = useMemo(
-        () =>
-            classModalityFilter === "all"
-                ? classOptions
-                : classOptions.filter((item) => item.modality === classModalityFilter),
-        [classModalityFilter, classOptions]
-    );
     const editHealthAssessment = useMemo(
         () =>
             deriveStudentHealthAssessment({
@@ -838,38 +792,7 @@ export function StudentEditModal({
         [healthIssue, healthIssueNotes, healthObservations, medicationNotes, medicationUse]
     );
 
-    useEffect(() => {
-        if (!showEditClassPicker) return;
-        Promise.resolve().then(() => {
-          setClassModalityFilter(selectedClassModality ?? "all");
-        });
-    }, [selectedClassModality, showEditClassPicker]);
-
-    useEffect(() => {
-        if (!showEditClassPicker) return;
-        if (classModalityFilter === "all") return;
-        if (!classModalities.includes(classModalityFilter)) {
-            Promise.resolve().then(() => {
-              setClassModalityFilter(selectedClassModality ?? "all");
-            });
-        }
-    }, [classModalities, classModalityFilter, selectedClassModality, showEditClassPicker]);
-
-    return (
-        <>
-        <ModalSheet
-            visible={showEditModal}
-            onClose={
-                showOperationalHistory
-                    ? () => setShowOperationalHistory(false)
-                    : activeOperationalOverlay
-                        ? () => setActiveOperationalOverlay(null)
-                        : requestCloseEditModal
-            }
-            cardStyle={[editModalCardStyle, { height: Platform.OS === "web" ? "92%" : "90%" }]}
-            position="center"
-            containerPadding={Platform.OS === "web" ? 16 : 8}
-        >
+    const editor = (
             <View
                 ref={editModalRef}
                 onLayout={() => {
@@ -881,17 +804,22 @@ export function StudentEditModal({
             >
                 <ConfirmCloseOverlay
                     visible={showEditCloseConfirm}
-                    onCancel={() => setShowEditCloseConfirm(false)}
-                    onConfirm={() => {
-                        setShowEditCloseConfirm(false);
-                        closeEditModal();
-                    }}
+                    onCancel={onCancelDiscard}
+                    onConfirm={onConfirmDiscard}
                 />
                 <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                        <Text style={{ fontSize: compactUiMetrics.titleFontSize, fontWeight: "800", color: colors.text }}>
-                            Editar aluno
-                        </Text>
+                        {inline ? (
+                            <Pressable accessibilityRole="button" accessibilityLabel="Voltar ao perfil do atleta"
+                                onPress={requestCloseEditModal} disabled={editSaving} suppressWebHoverFeedback
+                                style={{ minWidth: compactUiMetrics.touchTarget, minHeight: compactUiMetrics.touchTarget, justifyContent: "center", alignItems: "center", marginRight: 4 }}>
+                                <GoAtletaIcon name="chevronBack" size={18} color={colors.text} />
+                            </Pressable>
+                        ) : null}
+                        <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                            <Text style={{ fontSize: compactUiMetrics.titleFontSize, fontWeight: "800", color: colors.text }}>Editar perfil</Text>
+                            <Text numberOfLines={2} style={{ color: colors.muted, fontSize: compactUiMetrics.bodyFontSize }}>{operationalStudent?.name}</Text>
+                        </View>
                         <View style={operationalStyles.modalHeaderActions}>
                             {operationalStudent ? (
                                 <Pressable
@@ -913,29 +841,44 @@ export function StudentEditModal({
                                     <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>Histórico</Text>
                                 </Pressable>
                             ) : null}
-                            <Pressable
-                                onPress={requestCloseEditModal}
-                                accessibilityRole="button"
-                                accessibilityLabel="Fechar edição do aluno"
-                                hitSlop={8}
-                                style={{
-                                    width: 40,
-                                    height: 40,
-                                    borderRadius: 20,
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    backgroundColor: colors.secondaryBg,
-                                    borderWidth: 1,
-                                    borderColor: colors.border,
-                                }}
-                            >
-                                <GoAtletaIcon name="close" size={18} color={colors.text} />
-                            </Pressable>
+                            {!inline ? (
+                                <Pressable
+                                    onPress={requestCloseEditModal}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Fechar edição do aluno"
+                                    disabled={editSaving}
+                                    hitSlop={8}
+                                    style={{
+                                        width: 40,
+                                        height: 40,
+                                        borderRadius: 20,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        backgroundColor: colors.secondaryBg,
+                                        borderWidth: 1,
+                                        borderColor: colors.border,
+                                    }}
+                                >
+                                    <GoAtletaIcon name="close" size={18} color={colors.text} />
+                                </Pressable>
+                            ) : null}
                         </View>
                     </View>
+                    <UnderlineTabs value={openEditSection ?? "studentData"} items={profileEditTabs}
+                        accessibilityLabel="Seções do perfil" style={{ flexWrap: "wrap", rowGap: 0 }}
+                        onChange={(value) => {
+                            const tab = profileEditTabs.find((item) => item.value === value);
+                            if (!tab || tab.value === openEditSection) return;
+                            closeAllEditPickers();
+                            setShowPositionPicker(false);
+                            setActiveOperationalOverlay(null);
+                            selectEditSection(tab.value);
+                        }}
+                    />
                     <ScrollView
-                        style={{ width: "100%", flex: 1 }}
-                        contentContainerStyle={{ gap: 10, paddingBottom: 96 }}
+                        key={openEditSection}
+                        style={{ width: "100%", flexGrow: inline ? 0 : 1, flexShrink: 1 }}
+                        contentContainerStyle={{ gap: 10, paddingVertical: 16, paddingHorizontal: 2 }}
                         keyboardShouldPersistTaps="handled"
                         automaticallyAdjustKeyboardInsets
                         onScrollBeginDrag={() => {
@@ -943,55 +886,59 @@ export function StudentEditModal({
                             setActiveOperationalOverlay(null);
                         }}
                     >
-                        <View style={{ gap: 10 }}>
-                            <View style={{ flexDirection: "row", alignItems: "stretch", flexWrap: "wrap", gap: 12 }}>
-                            <View
-                                style={{
-                                    flexBasis: 190,
-                                    minWidth: 190,
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 12,
-                                    paddingHorizontal: 4,
-                                }}
-                            >
-                                <Pressable
-                                    onPress={() => setShowPhotoSheet(true)}
+                        <View nativeID={`profile-fields-${openEditSection}`} role="tabpanel" aria-labelledby={`profile-edit-${openEditSection}`} style={{ gap: 12 }}>
+                            {openEditSection === "studentData" ? (
+                                <View
                                     style={{
-                                        width: 72,
-                                        height: 72,
-                                        borderRadius: 36,
-                                        backgroundColor: colors.secondaryBg,
-                                        borderWidth: 1,
-                                        borderColor: colors.border,
+                                        alignSelf: "flex-start",
+                                        flexDirection: "row",
                                         alignItems: "center",
                                         justifyContent: "center",
-                                        overflow: "hidden",
+                                        gap: 12,
+                                        paddingHorizontal: 4,
                                     }}
                                 >
-                                    <BirthdayAvatar
-                                        colors={colors}
-                                        photoUrl={photoDisplayUrl ?? undefined}
-                                        size={72}
-                                    />
-                                </Pressable>
-                                <View style={{ gap: 6 }}>
-                                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
-                                        {photoUrl ? "Alterar foto" : "Adicionar foto"}
-                                    </Text>
-                                    <View style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
-                                        <Pressable onPress={() => void pickStudentPhoto("library")}>
-                                            <Text style={{ fontSize: 12, color: colors.text, fontWeight: "700" }}>Galeria</Text>
-                                        </Pressable>
-                                        <Pressable onPress={() => void pickStudentPhoto("camera")}>
-                                            <Text style={{ fontSize: 12, color: colors.text, fontWeight: "700" }}>Tirar foto</Text>
-                                        </Pressable>
+                                    <Pressable
+                                        onPress={() => setShowPhotoSheet(true)}
+                                        style={{
+                                            width: 56,
+                                            height: 56,
+                                            borderRadius: 28,
+                                            backgroundColor: colors.secondaryBg,
+                                            borderWidth: 1,
+                                            borderColor: colors.border,
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            overflow: "hidden",
+                                        }}
+                                    >
+                                        <BirthdayAvatar
+                                            colors={colors}
+                                            photoUrl={photoDisplayUrl ?? undefined}
+                                            size={56}
+                                        />
+                                    </Pressable>
+                                    <View style={{ gap: 6 }}>
+                                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
+                                            {photoUrl ? "Alterar foto" : "Adicionar foto"}
+                                        </Text>
+                                        <View style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
+                                            {([["library", "Galeria"], ["camera", "Tirar foto"]] as const).map(([source, label]) => (
+                                                <Pressable key={source} accessibilityRole="button" onPress={() => void pickStudentPhoto(source)}
+                                                    suppressWebHoverFeedback disableWebPressScale>
+                                                    {(state) => (
+                                                        <Text style={{ fontSize: 12, color: colors.text, fontWeight: "700", textDecorationLine: "hovered" in state && state.hovered ? "underline" : "none" }}>
+                                                            {label}
+                                                        </Text>
+                                                    )}
+                                                </Pressable>
+                                            ))}
+                                        </View>
                                     </View>
                                 </View>
-                            </View>
+                            ) : null}
 
-                            {operationalStudent ? (
+                            {operationalStudent && openEditSection === "links" ? (
                                 <View
                                     style={[
                                         operationalStyles.card,
@@ -1244,602 +1191,449 @@ export function StudentEditModal({
                                     ) : null}
                                 </View>
                             ) : null}
-                            </View>
 
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("studentData")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Dados do aluno</Text>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>Nome, contato e login</Text>
-                                    </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "studentData" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "studentData" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editStudentDataAnim.isVisible ? (
-                                    <Animated.View style={[editStudentDataAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Nome do aluno</Text>
-                                                    <FormFieldValidationFeedback
-                                                        message={validationIssue?.field === "name" ? validationIssue.message : ""}
-                                                        attempt={validationIssue?.field === "name" ? validationIssue.attempt : 0}
-                                                    >
-                                                        <TextInput
-                                                            ref={nameInputRef}
-                                                            placeholder="Nome do aluno"
-                                                            value={name}
-                                                            onChangeText={(value) => {
-                                                                onClearValidation?.("name");
-                                                                setName(value);
-                                                            }}
-                                                            accessibilityLabel="Nome do aluno"
-                                                            placeholderTextColor={colors.placeholder}
-                                                            style={[
-                                                                compactContactFieldStyle,
-                                                                getValidationFieldStyle(validationIssue?.field === "name", colors.dangerSolidBg),
-                                                            ]}
-                                                        />
-                                                    </FormFieldValidationFeedback>
-                                                </View>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Email do aluno (login)</Text>
-                                                    <TextInput
-                                                        placeholder="email@exemplo.com"
-                                                        value={loginEmail}
-                                                        onChangeText={setLoginEmail}
-                                                        keyboardType="email-address"
-                                                        autoCapitalize="none"
-                                                        autoCorrect={false}
-                                                        placeholderTextColor={colors.placeholder}
-                                                        style={compactContactFieldStyle}
-                                                    />
-                                                </View>
-                                            </View>
-                                            {studentFormError ? <Text style={{ color: colors.dangerText, fontSize: 12 }}>{studentFormError}</Text> : null}
-                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <FormFieldValidationFeedback
-                                                        message={validationIssue?.field === "birthDate" ? validationIssue.message : ""}
-                                                        attempt={validationIssue?.field === "birthDate" ? validationIssue.attempt : 0}
-                                                    >
-                                                        <DateInput
-                                                            compact
-                                                            inputRef={birthDateInputRef}
-                                                            value={birthDate}
-                                                            onChange={(value) => {
-                                                                onClearValidation?.("birthDate");
-                                                                setBirthDate(value);
-                                                            }}
-                                                            placeholder="Data de nascimento"
-                                                            onOpenCalendar={() => setShowCalendar(true)}
-                                                            invalid={validationIssue?.field === "birthDate"}
-                                                        />
-                                                    </FormFieldValidationFeedback>
-                                                    <Text style={{ color: colors.muted, fontSize: 12 }}>{ageNumber !== null ? `Idade: ${ageNumber} anos` : "Idade calculada automaticamente"}</Text>
-                                                </View>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <TextInput
-                                                        placeholder="Telefone"
-                                                        value={phone}
-                                                        onChangeText={(value) => setPhone(formatPhone(value))}
-                                                        keyboardType="phone-pad"
-                                                        placeholderTextColor={colors.placeholder}
-                                                        style={compactContactFieldStyle}
-                                                    />
-                                                </View>
-                                            </View>
+                            {openEditSection === "studentData" ? (
+                                <View style={{ gap: 10 }}>
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Nome do aluno</Text>
+                                            <FormFieldValidationFeedback
+                                                message={validationIssue?.field === "name" ? validationIssue.message : ""}
+                                                attempt={validationIssue?.field === "name" ? validationIssue.attempt : 0}
+                                            >
+                                                <TextInput
+                                                    ref={nameInputRef}
+                                                    placeholder="Nome do aluno"
+                                                    value={name}
+                                                    onChangeText={(value) => {
+                                                        onClearValidation?.("name");
+                                                        setName(value);
+                                                    }}
+                                                    accessibilityLabel="Nome do aluno"
+                                                    placeholderTextColor={colors.placeholder}
+                                                    style={[
+                                                        compactContactFieldStyle,
+                                                        { backgroundColor: colors.background },
+                                                        getValidationFieldStyle(validationIssue?.field === "name", colors.dangerSolidBg),
+                                                    ]}
+                                                />
+                                            </FormFieldValidationFeedback>
                                         </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
-
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("academic")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Perfil Acadêmico</Text>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>{editAcademicSummary}</Text>
-                                    </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "academic" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "academic" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editAcademicAnim.isVisible ? (
-                                    <Animated.View style={[editAcademicAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <StudentAcademicFields
-                                                ra={ra}
-                                                collegeCourse={collegeCourse}
-                                                onChangeRa={(value) => {
-                                                    onClearValidation?.("ra");
-                                                    setRa(normalizeRaDigits(value));
-                                                    setStudentDocumentsError((prev) => ({ ...prev, ra: undefined }));
-                                                }}
-                                                onChangeCollegeCourse={setCollegeCourse}
-                                                errors={{
-                                                    ...studentDocumentsError,
-                                                    ra: validationIssue?.field === "ra" ? validationIssue.message : studentDocumentsError.ra,
-                                                }}
-                                                raInputRef={raInputRef}
-                                                validationAttempt={validationIssue?.field === "ra" ? validationIssue.attempt : 0}
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Email do aluno (login)</Text>
+                                            <TextInput
+                                                placeholder="email@exemplo.com"
+                                                value={loginEmail}
+                                                onChangeText={setLoginEmail}
+                                                keyboardType="email-address"
+                                                autoCapitalize="none"
+                                                autoCorrect={false}
+                                                placeholderTextColor={colors.placeholder}
+                                                style={[compactContactFieldStyle, { backgroundColor: colors.background }]}
                                             />
                                         </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
-
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("documents")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Documentos</Text>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>{editDocumentsSummary}</Text>
                                     </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "documents" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "documents" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editDocumentsAnim.isVisible ? (
-                                    <Animated.View style={[editDocumentsAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <StudentDocumentsFields
-                                                cpfDisplay={cpfDisplay}
-                                                rg={rgDocument}
-                                                onChangeCpf={(value) => {
-                                                    setCpfDisplay(value);
-                                                    setIsCpfVisible(false);
-                                                    setCpfRevealedValue(null);
-                                                    setCpfRevealUnavailable(false);
-                                                    setStudentDocumentsError((prev) => ({ ...prev, cpf: undefined }));
-                                                }}
-                                                onChangeRg={setRgDocument}
-                                                showRevealCpfButton={Boolean(editingId && canRevealCpf)}
-                                                isCpfVisible={isCpfVisible}
-                                                revealCpfBusy={revealCpfBusy}
-                                                onRevealCpf={handleRevealEditingCpf}
-                                                errors={studentDocumentsError}
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Data de nascimento</Text>
+                                            <FormFieldValidationFeedback
+                                                message={validationIssue?.field === "birthDate" ? validationIssue.message : ""}
+                                                attempt={validationIssue?.field === "birthDate" ? validationIssue.attempt : 0}
+                                            >
+                                                <DateInput
+                                                    compact
+                                                    backgroundColor={colors.background}
+                                                    inputRef={birthDateInputRef}
+                                                    value={birthDate}
+                                                    onChange={(value) => {
+                                                        onClearValidation?.("birthDate");
+                                                        setBirthDate(value);
+                                                    }}
+                                                    placeholder="Data de nascimento"
+                                                    onOpenCalendar={() => setShowCalendar(true)}
+                                                    invalid={validationIssue?.field === "birthDate"}
+                                                />
+                                            </FormFieldValidationFeedback>
+                                        </View>
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Telefone do aluno</Text>
+                                            <TextInput
+                                                accessibilityLabel="Telefone do aluno"
+                                                placeholder="Telefone"
+                                                value={phone}
+                                                onChangeText={(value) => setPhone(formatPhone(value))}
+                                                keyboardType="phone-pad"
+                                                placeholderTextColor={colors.placeholder}
+                                                style={[compactContactFieldStyle, { backgroundColor: colors.background }]}
                                             />
                                         </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
-
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("sportProfile")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Perfil esportivo</Text>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>{editSportSummary}</Text>
                                     </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "sportProfile" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "sportProfile" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editSportAnim.isVisible ? (
-                                    <Animated.View style={[editSportAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <View style={{ gap: 4 }}>
-                                                <Text style={{ color: colors.muted, fontSize: 11 }}>Modalidade que pratica</Text>
+                                </View>
+                            ) : null}
+
+                            {openEditSection === "studentData" ? (
+                                <View style={{ gap: 10 }}>
+                                    <StudentDocumentsFields
+                                        cpfDisplay={cpfDisplay}
+                                        rg={rgDocument}
+                                        onChangeCpf={(value) => {
+                                            setCpfDisplay(value);
+                                            setIsCpfVisible(false);
+                                            setCpfRevealedValue(null);
+                                            setCpfRevealUnavailable(false);
+                                            setStudentDocumentsError((prev) => ({ ...prev, cpf: undefined }));
+                                        }}
+                                        onChangeRg={setRgDocument}
+                                        errors={studentDocumentsError}
+                                    />
+                                </View>
+                            ) : null}
+
+                            {openEditSection === "academic" ? (
+                                <View style={{ gap: 10 }}>
+                                    <StudentAcademicFields
+                                        ra={ra}
+                                        collegeCourse={collegeCourse}
+                                        onChangeRa={(value) => {
+                                            onClearValidation?.("ra");
+                                            setRa(normalizeRaDigits(value));
+                                            setStudentDocumentsError((prev) => ({ ...prev, ra: undefined }));
+                                        }}
+                                        onChangeCollegeCourse={setCollegeCourse}
+                                        errors={{
+                                            ...studentDocumentsError,
+                                            ra: validationIssue?.field === "ra" ? validationIssue.message : studentDocumentsError.ra,
+                                        }}
+                                        raInputRef={raInputRef}
+                                        validationAttempt={validationIssue?.field === "ra" ? validationIssue.attempt : 0}
+                                    />
+                                </View>
+                            ) : null}
+
+                            {openEditSection === "sportProfile" ? (
+                                <View style={{ gap: 10 }}>
+                                    {showEditModal && openEditSection === "sportProfile" && canManageParticipations && operationalStudent?.organizationId && operationalStudent.id === editingId ? (
+                                        <StudentSportsParticipations organizationId={operationalStudent.organizationId} studentId={operationalStudent.id}
+                                            classes={participationClasses} classId={operationalStudent.classId} membershipStatus={operationalStudent.membershipStatus} editable showInterestEditor />
+                                    ) : null}
+                                    <View style={{ gap: 4 }}>
+                                        <Text style={{ color: colors.muted, fontSize: 11 }}>Posições que joga</Text>
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Selecionar posições do voleibol"
+                                            accessibilityState={{ expanded: showPositionPicker }}
+                                            onPress={() => setShowPositionPicker((current) => !current)}
+                                            style={selectFieldStyle as StyleProp<ViewStyle>}
+                                        >
+                                            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedPositionsLabel}</Text>
+                                            <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showPositionPicker ? "180deg" : "0deg" }] }} />
+                                        </Pressable>
+                                        {positionPickerAnim.isVisible ? (
+                                            <Animated.View style={[positionPickerAnim.animatedStyle, { overflow: "hidden" }]}>
+                                                <View style={{ maxHeight: 190, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: "hidden" }}>
+                                                    <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{ padding: 6, gap: 4 }}>
+                                                        {VOLLEYBALL_POSITION_OPTIONS.map((option, index) => {
+                                                            const active = selectedPositions.includes(option.value);
+                                                            return (
+                                                                <StudentMultiSelectOption
+                                                                    key={option.value}
+                                                                    label={option.label}
+                                                                    value={option.value}
+                                                                    active={active}
+                                                                    onToggle={(value) => {
+                                                                        const position = value as Student["positionPrimary"];
+                                                                        const next = active
+                                                                            ? selectedPositions.filter((item) => item !== position)
+                                                                            : [...selectedPositions.filter((item) => item !== position), position].slice(-2);
+                                                                        setPositionPrimary((next[0] as Student["positionPrimary"]) ?? "indefinido");
+                                                                        setPositionSecondary((next[1] as Student["positionSecondary"]) ?? "indefinido");
+                                                                    }}
+                                                                    isFirst={index === 0}
+                                                                    compact
+                                                                />
+                                                            );
+                                                        })}
+                                                    </ScrollView>
+                                                </View>
+                                            </Animated.View>
+                                        ) : null}
+                                    </View>
+                                </View>
+                            ) : null}
+
+                            {openEditSection === "health" ? (
+                                <View style={{ gap: 10 }}>
+                                    {editHealthAssessment.level !== "apto" ? (
+                                        <Text style={{ color: editHealthAssessment.level === "revisar" ? colors.dangerText : colors.warningText, fontWeight: "700" }}>
+                                            {editHealthAssessment.label}
+                                        </Text>
+                                    ) : null}
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                        <View style={{ flex: 1, minWidth: 140, gap: 8 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Observações sobre saúde do aluno</Text>
+                                            <View style={{ flexDirection: "row", gap: 8 }}>
                                                 <Pressable
-                                                    accessibilityRole="button"
-                                                    accessibilityLabel="Selecionar modalidade esportiva"
-                                                    accessibilityState={{ expanded: showSportModalityPicker }}
-                                                    onPress={() => setShowSportModalityPicker((current) => !current)}
-                                                    style={selectFieldStyle as StyleProp<ViewStyle>}
+                                                    onPress={() => {
+                                                        setHealthIssue(false);
+                                                        setHealthIssueNotes("");
+                                                    }}
+                                                    style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: !healthIssue ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: !healthIssue ? colors.primaryBg : colors.border }}
                                                 >
-                                                    <Text style={{ color: colors.inputText, fontSize: 13, fontWeight: "600" }}>{selectedModalityLabel}</Text>
-                                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showSportModalityPicker ? "180deg" : "0deg" }] }} />
+                                                    <Text style={{ color: !healthIssue ? colors.primaryText : colors.text, fontWeight: "700" }}>Não</Text>
                                                 </Pressable>
-                                                {sportModalityPickerAnim.isVisible ? (
-                                                    <Animated.View style={[sportModalityPickerAnim.animatedStyle, { overflow: "hidden" }]}>
-                                                        <View style={{ maxHeight: 142, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: "hidden" }}>
-                                                            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{ padding: 6, gap: 4 }}>
-                                                                {classModalities.length ? classModalities.map((modality, index) => (
+                                                <Pressable
+                                                    onPress={() => setHealthIssue(true)}
+                                                    style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: healthIssue ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: healthIssue ? colors.primaryBg : colors.border }}
+                                                >
+                                                    <Text style={{ color: healthIssue ? colors.primaryText : colors.text, fontWeight: "700" }}>Sim</Text>
+                                                </Pressable>
+                                            </View>
+                                            {healthIssue ? (
+                                                <TextInput
+                                                    placeholder="Descreva a observação"
+                                                    value={healthIssueNotes}
+                                                    onChangeText={setHealthIssueNotes}
+                                                    placeholderTextColor={colors.placeholder}
+                                                    multiline
+                                                    style={{ borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 12, backgroundColor: colors.background, color: colors.inputText, minHeight: 70, textAlignVertical: "top" }}
+                                                />
+                                            ) : null}
+                                        </View>
+                                        <View style={{ flex: 1, minWidth: 140, gap: 8 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Uso contínuo de medicação</Text>
+                                            <View style={{ flexDirection: "row", gap: 8 }}>
+                                                <Pressable
+                                                    onPress={() => {
+                                                        setMedicationUse(false);
+                                                        setMedicationNotes("");
+                                                    }}
+                                                    style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: !medicationUse ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: !medicationUse ? colors.primaryBg : colors.border }}
+                                                >
+                                                    <Text style={{ color: !medicationUse ? colors.primaryText : colors.text, fontWeight: "700" }}>Não</Text>
+                                                </Pressable>
+                                                <Pressable
+                                                    onPress={() => setMedicationUse(true)}
+                                                    style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: medicationUse ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: medicationUse ? colors.primaryBg : colors.border }}
+                                                >
+                                                    <Text style={{ color: medicationUse ? colors.primaryText : colors.text, fontWeight: "700" }}>Sim</Text>
+                                                </Pressable>
+                                            </View>
+                                            {medicationUse ? (
+                                                <TextInput
+                                                    placeholder="Qual medicação?"
+                                                    value={medicationNotes}
+                                                    onChangeText={setMedicationNotes}
+                                                    placeholderTextColor={colors.placeholder}
+                                                    multiline
+                                                    style={{ borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 12, backgroundColor: colors.background, color: colors.inputText, minHeight: 70, textAlignVertical: "top" }}
+                                                />
+                                            ) : null}
+                                        </View>
+                                    </View>
+                                    <View style={{ gap: 6 }}>
+                                        <Text style={{ color: colors.muted, fontSize: 11 }}>Observações</Text>
+                                        <TextInput
+                                            placeholder="Outras observações"
+                                            value={healthObservations}
+                                            onChangeText={setHealthObservations}
+                                            placeholderTextColor={colors.placeholder}
+                                            multiline
+                                            style={{ borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 12, backgroundColor: colors.background, color: colors.inputText, minHeight: 80, textAlignVertical: "top" }}
+                                        />
+                                    </View>
+                                </View>
+                            ) : null}
+
+                            {openEditSection === "guardian" ? (
+                                <View style={{ gap: 10 }}>
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Nome do responsável principal</Text>
+                                            <TextInput
+                                                placeholder="Nome do responsável"
+                                                value={guardianName}
+                                                onChangeText={setGuardianName}
+                                                placeholderTextColor={colors.placeholder}
+                                                style={[compactContactFieldStyle, { backgroundColor: colors.background }]}
+                                            />
+                                        </View>
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Telefone do responsável</Text>
+                                            <TextInput
+                                                placeholder="Telefone do responsável"
+                                                value={guardianPhone}
+                                                onChangeText={(value) => setGuardianPhone(formatPhone(value))}
+                                                keyboardType="phone-pad"
+                                                placeholderTextColor={colors.placeholder}
+                                                style={[compactContactFieldStyle, { backgroundColor: colors.background }]}
+                                            />
+                                        </View>
+                                    </View>
+                                    <View style={{ gap: 4 }}>
+                                        <Text style={{ color: colors.muted, fontSize: 11 }}>Parentesco</Text>
+                                        <View ref={editGuardianRelationTriggerRef}>
+                                            <Pressable onPress={() => toggleEditPicker("guardianRelation")} style={[selectFieldStyle as StyleProp<ViewStyle>, { backgroundColor: colors.background }]}>
+                                                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{guardianRelation || "Selecione"}</Text>
+                                                <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditGuardianRelationPicker ? "180deg" : "0deg" }] }} />
+                                            </Pressable>
+                                        </View>
+                                        {showEditGuardianRelationPickerContent ? (
+                                            <Animated.View style={[editGuardianRelationPickerAnimStyle, { overflow: "hidden" }]}>
+                                                <View style={{ maxHeight: 160, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: "hidden" }}>
+                                                    <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{ padding: 6, gap: 4 }}>
+                                                        {guardianRelationOptions.map((item, index) => (
+                                                            <SelectOption key={item} label={item} value={item} active={item === guardianRelation} onSelect={handleSelectEditGuardianRelation} isFirst={index === 0} />
+                                                        ))}
+                                                    </ScrollView>
+                                                </View>
+                                            </Animated.View>
+                                        ) : null}
+                                    </View>
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                        <PrimaryGuardianCpfField
+                                            key={JSON.stringify([operationalStudent?.organizationId, editingId, guardianName, canRevealGuardianCpf])}
+                                            studentId={editingId ?? ""}
+                                            last4={guardianName.trim() === operationalStudent?.guardianName.trim() ? operationalStudent.guardianCpfLast4 : null}
+                                            canReveal={canRevealGuardianCpf}
+                                            fieldStyle={[compactContactFieldStyle, { backgroundColor: colors.background }]} />
+                                        <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>RG do responsável principal</Text>
+                                            <TextInput editable={false} accessibilityLabel="RG do responsável principal" value=""
+                                                style={[compactContactFieldStyle, { backgroundColor: colors.background }]} />
+                                        </View>
+                                    </View>
+                                    {showEditModal && openEditSection === "guardian" && canManageGuardians && operationalStudent?.organizationId && operationalStudent.id === editingId ? (
+                                        <StudentAdditionalGuardians organizationId={operationalStudent.organizationId} studentId={operationalStudent.id} />
+                                    ) : null}
+                                </View>
+                            ) : null}
+
+                            {openEditSection === "links" ? (
+                                <View style={{ gap: 10 }}>
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Unidade</Text>
+                                            <View ref={editUnitTriggerRef}>
+                                                <Pressable onPress={() => toggleEditPicker("unit")} style={selectFieldStyle as StyleProp<ViewStyle>}>
+                                                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedUnitFilterLabel}</Text>
+                                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditUnitPicker ? "180deg" : "0deg" }] }} />
+                                                </Pressable>
+                                            </View>
+                                            {showEditUnitPickerContent ? (
+                                                <Animated.View style={[editUnitPickerAnimStyle, { overflow: "hidden" }]}>
+                                                    <View
+                                                        style={{
+                                                            maxHeight: 142,
+                                                            borderWidth: 1,
+                                                            borderColor: colors.border,
+                                                            borderRadius: 12,
+                                                            backgroundColor: colors.card,
+                                                            overflow: "hidden",
+                                                        }}
+                                                    >
+                                                        <ScrollView
+                                                            nestedScrollEnabled
+                                                            showsVerticalScrollIndicator
+                                                            contentContainerStyle={{ padding: 6, gap: 4 }}
+                                                        >
+                                                            {unitOptions.length ? (
+                                                                unitOptions.map((item, index) => (
                                                                     <StudentMultiSelectOption
-                                                                        key={modality}
-                                                                        label={getClassModalityLabel(modality)}
-                                                                        value={modality}
-                                                                        active={classModalityFilter === modality || selectedClassModality === modality}
-                                                                        onToggle={(value) => {
-                                                                            const selectedModality = value as ClassGroup["modality"];
-                                                                            setClassModalityFilter(selectedModality);
-                                                                            const firstCompatibleClass = classOptions.find((item) => item.modality === selectedModality);
-                                                                            if (firstCompatibleClass && selectedClassModality !== selectedModality) handleSelectEditClass(firstCompatibleClass);
-                                                                        }}
+                                                                        key={item}
+                                                                        label={item}
+                                                                        value={item}
+                                                                        active={selectedUnitFilters.includes(item)}
+                                                                        onToggle={handleToggleEditUnitFilter}
                                                                         isFirst={index === 0}
                                                                         compact
                                                                     />
-                                                                )) : (
-                                                                    <Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>Nenhuma modalidade cadastrada.</Text>
-                                                                )}
-                                                            </ScrollView>
-                                                        </View>
-                                                    </Animated.View>
-                                                ) : null}
-                                            </View>
-                                            <View style={{ gap: 4 }}>
-                                                <Text style={{ color: colors.muted, fontSize: 11 }}>Posições que joga</Text>
-                                                <Pressable
-                                                    accessibilityRole="button"
-                                                    accessibilityLabel="Selecionar posições do voleibol"
-                                                    accessibilityState={{ expanded: showPositionPicker }}
-                                                    onPress={() => setShowPositionPicker((current) => !current)}
-                                                    style={selectFieldStyle as StyleProp<ViewStyle>}
-                                                >
-                                                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedPositionsLabel}</Text>
-                                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showPositionPicker ? "180deg" : "0deg" }] }} />
-                                                </Pressable>
-                                                {positionPickerAnim.isVisible ? (
-                                                    <Animated.View style={[positionPickerAnim.animatedStyle, { overflow: "hidden" }]}>
-                                                        <View style={{ maxHeight: 190, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: "hidden" }}>
-                                                            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{ padding: 6, gap: 4 }}>
-                                                                {VOLLEYBALL_POSITION_OPTIONS.map((option, index) => {
-                                                                    const active = selectedPositions.includes(option.value);
-                                                                    return (
-                                                                        <StudentMultiSelectOption
-                                                                            key={option.value}
-                                                                            label={option.label}
-                                                                            value={option.value}
-                                                                            active={active}
-                                                                            onToggle={(value) => {
-                                                                                const position = value as Student["positionPrimary"];
-                                                                                const next = active
-                                                                                    ? selectedPositions.filter((item) => item !== position)
-                                                                                    : [...selectedPositions.filter((item) => item !== position), position].slice(-2);
-                                                                                setPositionPrimary((next[0] as Student["positionPrimary"]) ?? "indefinido");
-                                                                                setPositionSecondary((next[1] as Student["positionSecondary"]) ?? "indefinido");
-                                                                            }}
-                                                                            isFirst={index === 0}
-                                                                            compact
-                                                                        />
-                                                                    );
-                                                                })}
-                                                            </ScrollView>
-                                                        </View>
-                                                    </Animated.View>
-                                                ) : null}
-                                            </View>
-                                        </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
-
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("health")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                                            <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Saúde</Text>
-                                            {editHealthAssessment.level !== "apto" ? (
-                                                <View
-                                                    style={{
-                                                        borderRadius: 999,
-                                                        borderWidth: 1,
-                                                        borderColor:
-                                                            editHealthAssessment.level === "revisar"
-                                                                ? colors.dangerBorder
-                                                                : colors.warningBg,
-                                                        backgroundColor:
-                                                            editHealthAssessment.level === "revisar"
-                                                                ? colors.dangerBg
-                                                                : colors.warningBg,
-                                                        paddingHorizontal: 8,
-                                                        paddingVertical: 2,
-                                                    }}
-                                                >
-                                                    <Text
-                                                        style={{
-                                                            color:
-                                                                editHealthAssessment.level === "revisar"
-                                                                    ? colors.dangerText
-                                                                    : colors.warningText,
-                                                            fontSize: 10,
-                                                            fontWeight: "700",
-                                                        }}
-                                                    >
-                                                        {editHealthAssessment.label}
-                                                    </Text>
-                                                </View>
+                                                                ))
+                                                            ) : (
+                                                                <Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>
+                                                                    Nenhuma unidade cadastrada.
+                                                                </Text>
+                                                            )}
+                                                        </ScrollView>
+                                                    </View>
+                                                </Animated.View>
                                             ) : null}
                                         </View>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>{editHealthSummary}</Text>
-                                    </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "health" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "health" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editHealthAnim.isVisible ? (
-                                    <Animated.View style={[editHealthAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                                                <View style={{ flex: 1, minWidth: 140, gap: 8 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Observações sobre saúde do aluno</Text>
-                                                    <View style={{ flexDirection: "row", gap: 8 }}>
-                                                        <Pressable
-                                                            onPress={() => {
-                                                                setHealthIssue(false);
-                                                                setHealthIssueNotes("");
-                                                            }}
-                                                            style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: !healthIssue ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: !healthIssue ? colors.primaryBg : colors.border }}
-                                                        >
-                                                            <Text style={{ color: !healthIssue ? colors.primaryText : colors.text, fontWeight: "700" }}>Não</Text>
-                                                        </Pressable>
-                                                        <Pressable
-                                                            onPress={() => setHealthIssue(true)}
-                                                            style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: healthIssue ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: healthIssue ? colors.primaryBg : colors.border }}
-                                                        >
-                                                            <Text style={{ color: healthIssue ? colors.primaryText : colors.text, fontWeight: "700" }}>Sim</Text>
-                                                        </Pressable>
-                                                    </View>
-                                                    {healthIssue ? (
-                                                        <TextInput
-                                                            placeholder="Descreva a observação"
-                                                            value={healthIssueNotes}
-                                                            onChangeText={setHealthIssueNotes}
-                                                            placeholderTextColor={colors.placeholder}
-                                                            multiline
-                                                            style={{ borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 12, backgroundColor: colors.background, color: colors.inputText, minHeight: 70, textAlignVertical: "top" }}
-                                                        />
-                                                    ) : null}
-                                                </View>
-                                                <View style={{ flex: 1, minWidth: 140, gap: 8 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Uso contínuo de medicação</Text>
-                                                    <View style={{ flexDirection: "row", gap: 8 }}>
-                                                        <Pressable
-                                                            onPress={() => {
-                                                                setMedicationUse(false);
-                                                                setMedicationNotes("");
-                                                            }}
-                                                            style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: !medicationUse ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: !medicationUse ? colors.primaryBg : colors.border }}
-                                                        >
-                                                            <Text style={{ color: !medicationUse ? colors.primaryText : colors.text, fontWeight: "700" }}>Não</Text>
-                                                        </Pressable>
-                                                        <Pressable
-                                                            onPress={() => setMedicationUse(true)}
-                                                            style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: medicationUse ? colors.primaryBg : colors.secondaryBg, borderWidth: 1, borderColor: medicationUse ? colors.primaryBg : colors.border }}
-                                                        >
-                                                            <Text style={{ color: medicationUse ? colors.primaryText : colors.text, fontWeight: "700" }}>Sim</Text>
-                                                        </Pressable>
-                                                    </View>
-                                                    {medicationUse ? (
-                                                        <TextInput
-                                                            placeholder="Qual medicação?"
-                                                            value={medicationNotes}
-                                                            onChangeText={setMedicationNotes}
-                                                            placeholderTextColor={colors.placeholder}
-                                                            multiline
-                                                            style={{ borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 12, backgroundColor: colors.background, color: colors.inputText, minHeight: 70, textAlignVertical: "top" }}
-                                                        />
-                                                    ) : null}
-                                                </View>
-                                            </View>
-                                            <View style={{ gap: 6 }}>
-                                                <Text style={{ color: colors.muted, fontSize: 11 }}>Observações</Text>
-                                                <TextInput
-                                                    placeholder="Outras observações"
-                                                    value={healthObservations}
-                                                    onChangeText={setHealthObservations}
-                                                    placeholderTextColor={colors.placeholder}
-                                                    multiline
-                                                    style={{ borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 12, backgroundColor: colors.background, color: colors.inputText, minHeight: 80, textAlignVertical: "top" }}
-                                                />
-                                            </View>
-                                        </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
-
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("guardian")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Responsável</Text>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>{editGuardianSummary}</Text>
-                                    </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "guardian" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "guardian" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editGuardianAnim.isVisible ? (
-                                    <Animated.View style={[editGuardianAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Nome do responsável</Text>
-                                                    <TextInput
-                                                        placeholder="Nome do responsável"
-                                                        value={guardianName}
-                                                        onChangeText={setGuardianName}
-                                                        placeholderTextColor={colors.placeholder}
-                                                        style={compactContactFieldStyle}
-                                                    />
-                                                </View>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Telefone do responsável</Text>
-                                                    <TextInput
-                                                        placeholder="Telefone do responsável"
-                                                        value={guardianPhone}
-                                                        onChangeText={(value) => setGuardianPhone(formatPhone(value))}
-                                                        keyboardType="phone-pad"
-                                                        placeholderTextColor={colors.placeholder}
-                                                        style={compactContactFieldStyle}
-                                                    />
-                                                </View>
-                                            </View>
-                                            <View style={{ gap: 4 }}>
-                                                <Text style={{ color: colors.muted, fontSize: 11 }}>Parentesco</Text>
-                                                <View ref={editGuardianRelationTriggerRef}>
-                                                    <Pressable onPress={() => toggleEditPicker("guardianRelation")} style={selectFieldStyle as StyleProp<ViewStyle>}>
-                                                        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{guardianRelation || "Selecione"}</Text>
-                                                        <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditGuardianRelationPicker ? "180deg" : "0deg" }] }} />
+                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Turma</Text>
+                                            <View ref={editClassTriggerRef}>
+                                                <FormFieldValidationFeedback
+                                                    message={validationIssue?.field === "unitClass" ? validationIssue.message : ""}
+                                                    attempt={validationIssue?.field === "unitClass" ? validationIssue.attempt : 0}
+                                                >
+                                                    <Pressable
+                                                        onPress={() => toggleEditPicker("class")}
+                                                        style={[
+                                                            selectFieldStyle as StyleProp<ViewStyle>,
+                                                            getValidationFieldStyle(validationIssue?.field === "unitClass", colors.dangerSolidBg),
+                                                        ]}
+                                                    >
+                                                        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedClassName || "Selecione a turma"}</Text>
+                                                        <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditClassPicker ? "180deg" : "0deg" }] }} />
                                                     </Pressable>
-                                                </View>
-                                                {showEditGuardianRelationPickerContent ? (
-                                                    <Animated.View style={[editGuardianRelationPickerAnimStyle, { overflow: "hidden" }]}>
-                                                        <View style={{ maxHeight: 160, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.card, overflow: "hidden" }}>
-                                                            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{ padding: 6, gap: 4 }}>
-                                                                {guardianRelationOptions.map((item, index) => (
-                                                                    <SelectOption key={item} label={item} value={item} active={item === guardianRelation} onSelect={handleSelectEditGuardianRelation} isFirst={index === 0} />
-                                                                ))}
-                                                            </ScrollView>
-                                                        </View>
-                                                    </Animated.View>
-                                                ) : null}
+                                                </FormFieldValidationFeedback>
                                             </View>
-                                        </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
-
-                            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card, overflow: "hidden" }}>
-                                <Pressable
-                                    onPress={() => toggleEditSection("links")}
-                                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 10 }}
-                                >
-                                    <View style={{ flex: 1, gap: 2 }}>
-                                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>Turma e unidade</Text>
-                                        <Text style={{ color: colors.muted, fontSize: 11 }}>{editLinksSummary}</Text>
-                                    </View>
-                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: openEditSection === "links" ? "180deg" : "0deg" }] }} />
-                                </Pressable>
-                                {openEditSection === "links" ? <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 12 }} /> : null}
-                                {editLinksAnim.isVisible ? (
-                                    <Animated.View style={[editLinksAnim.animatedStyle, { overflow: "hidden" }]}>
-                                        <View style={{ gap: 10, padding: 12 }}>
-                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Unidade</Text>
-                                                    <View ref={editUnitTriggerRef}>
-                                                        <Pressable onPress={() => toggleEditPicker("unit")} style={selectFieldStyle as StyleProp<ViewStyle>}>
-                                                            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedUnitFilterLabel}</Text>
-                                                            <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditUnitPicker ? "180deg" : "0deg" }] }} />
-                                                        </Pressable>
-                                                    </View>
-                                                    {showEditUnitPickerContent ? (
-                                                        <Animated.View style={[editUnitPickerAnimStyle, { overflow: "hidden" }]}>
-                                                            <View
-                                                                style={{
-                                                                    maxHeight: 142,
-                                                                    borderWidth: 1,
-                                                                    borderColor: colors.border,
-                                                                    borderRadius: 12,
-                                                                    backgroundColor: colors.card,
-                                                                    overflow: "hidden",
-                                                                }}
-                                                            >
-                                                                <ScrollView
-                                                                    nestedScrollEnabled
-                                                                    showsVerticalScrollIndicator
-                                                                    contentContainerStyle={{ padding: 6, gap: 4 }}
-                                                                >
-                                                                    {unitOptions.length ? (
-                                                                        unitOptions.map((item, index) => (
-                                                                            <StudentMultiSelectOption
-                                                                                key={item}
-                                                                                label={item}
-                                                                                value={item}
-                                                                                active={selectedUnitFilters.includes(item)}
-                                                                                onToggle={handleToggleEditUnitFilter}
-                                                                                isFirst={index === 0}
-                                                                                compact
-                                                                            />
-                                                                        ))
-                                                                    ) : (
-                                                                        <Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>
-                                                                            Nenhuma unidade cadastrada.
-                                                                        </Text>
-                                                                    )}
-                                                                </ScrollView>
-                                                            </View>
-                                                        </Animated.View>
-                                                    ) : null}
-                                                </View>
-                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Turma</Text>
-                                                    <View ref={editClassTriggerRef}>
-                                                        <FormFieldValidationFeedback
-                                                            message={validationIssue?.field === "unitClass" ? validationIssue.message : ""}
-                                                            attempt={validationIssue?.field === "unitClass" ? validationIssue.attempt : 0}
+                                            {showEditClassPickerContent ? (
+                                                <Animated.View style={[editClassPickerAnimStyle, { overflow: "hidden" }]}>
+                                                    <View
+                                                        style={{
+                                                            maxHeight: 104,
+                                                            borderWidth: 1,
+                                                            borderColor: colors.border,
+                                                            borderRadius: 12,
+                                                            backgroundColor: colors.card,
+                                                            overflow: "hidden",
+                                                        }}
+                                                    >
+                                                        <ScrollView
+                                                            nestedScrollEnabled
+                                                            showsVerticalScrollIndicator
+                                                            contentContainerStyle={{ padding: 6, gap: 4 }}
                                                         >
-                                                            <Pressable
-                                                                onPress={() => toggleEditPicker("class")}
-                                                                style={[
-                                                                    selectFieldStyle as StyleProp<ViewStyle>,
-                                                                    getValidationFieldStyle(validationIssue?.field === "unitClass", colors.dangerSolidBg),
-                                                                ]}
-                                                            >
-                                                                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedClassName || "Selecione a turma"}</Text>
-                                                                <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditClassPicker ? "180deg" : "0deg" }] }} />
-                                                            </Pressable>
-                                                        </FormFieldValidationFeedback>
-                                                    </View>
-                                                    {showEditClassPickerContent ? (
-                                                        <Animated.View style={[editClassPickerAnimStyle, { overflow: "hidden" }]}>
-                                                            <View
-                                                                style={{
-                                                                    maxHeight: 104,
-                                                                    borderWidth: 1,
-                                                                    borderColor: colors.border,
-                                                                    borderRadius: 12,
-                                                                    backgroundColor: colors.card,
-                                                                    overflow: "hidden",
+                                                            <StudentClassDropdownList
+                                                                colors={colors}
+                                                                classOptions={classOptions}
+                                                                filteredClassOptions={classOptions}
+                                                                selectedClassId={classId}
+                                                                onSelectClass={(value) => {
+                                                                    onClearValidation?.("unitClass");
+                                                                    handleSelectEditClass(value);
                                                                 }}
-                                                            >
-                                                                <ScrollView
-                                                                    nestedScrollEnabled
-                                                                    showsVerticalScrollIndicator
-                                                                    contentContainerStyle={{ padding: 6, gap: 4 }}
-                                                                >
-                                                                    <StudentClassDropdownList
-                                                                        colors={colors}
-                                                                        classOptions={classOptions}
-                                                                        filteredClassOptions={filteredClassOptions}
-                                                                        selectedClassId={classId}
-                                                                        onSelectClass={(value) => {
-                                                                            onClearValidation?.("unitClass");
-                                                                            handleSelectEditClass(value);
-                                                                        }}
-                                                                        compact
-                                                                    />
-                                                                </ScrollView>
-                                                            </View>
-                                                        </Animated.View>
-                                                    ) : null}
-                                                </View>
-                                            </View>
-                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                                                {selectedUnitFilters.length ? (
-                                                    selectedUnitFilters.map((item) => (
-                                                        <View key={item} style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
-                                                            <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>{item}</Text>
-                                                        </View>
-                                                    ))
-                                                ) : (
-                                                    <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
-                                                        <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>Todas as unidades</Text>
+                                                                compact
+                                                            />
+                                                        </ScrollView>
                                                     </View>
-                                                )}
-                                                <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
-                                                    <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>{selectedClassName || "Sem turma"}</Text>
-                                                </View>
-                                            </View>
+                                                </Animated.View>
+                                            ) : null}
                                         </View>
-                                    </Animated.View>
-                                ) : null}
-                            </View>
+                                    </View>
+                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                                        {selectedUnitFilters.length ? (
+                                            selectedUnitFilters.map((item) => (
+                                                <View key={item} style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
+                                                    <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>{item}</Text>
+                                                </View>
+                                            ))
+                                        ) : (
+                                            <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
+                                                <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>Todas as unidades</Text>
+                                            </View>
+                                        )}
+                                        <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
+                                            <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>{selectedClassName || "Sem turma"}</Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            ) : null}
 
                         </View>
                     </ScrollView>
-                    <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                    <View style={{ paddingTop: 10, gap: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+                        {studentFormError ? <Text accessibilityRole="alert" style={{ color: colors.dangerText, fontSize: 12 }}>{studentFormError}</Text> : null}
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={editSaving ? "Salvando" : "Salvar"}
@@ -1854,6 +1648,8 @@ export function StudentEditModal({
                             }}
                             disabled={editSaving || !isEditDirty}
                             style={{
+                                alignSelf: inline && !responsiveLayout.isMobile ? "flex-end" : "stretch",
+                                minWidth: 144,
                                 borderRadius: 12,
                                 backgroundColor: colors.primaryBg,
                                 paddingVertical: 11,
@@ -1869,16 +1665,41 @@ export function StudentEditModal({
 
                 </View>
             </View>
-        </ModalSheet>
-        <StudentOperationalHistoryModal
-            visible={showOperationalHistory}
-            loading={operationalHistoryLoading}
-            events={operationalHistory}
-            errorMessage={operationalHistoryError}
-            colors={colors}
-            onClose={() => setShowOperationalHistory(false)}
-            onRetry={() => void onRetryOperationalHistory()}
-        />
+    );
+    return (
+        <>
+            {inline ? (
+                showEditModal && (
+                    <View style={{ flex: 1, width: "100%", maxWidth: 960, alignSelf: "center", padding: responsiveLayout.isMobile ? 12 : 20 }}>
+                        {editor}
+                    </View>
+                )
+            ) : (
+                <ModalSheet
+                    visible={showEditModal}
+                    onClose={
+                        showOperationalHistory
+                            ? () => setShowOperationalHistory(false)
+                            : activeOperationalOverlay
+                                ? () => setActiveOperationalOverlay(null)
+                                : requestCloseEditModal
+                    }
+                    cardStyle={[editModalCardStyle, { height: Platform.OS === "web" ? "92%" : "90%" }]}
+                    position="center"
+                    containerPadding={Platform.OS === "web" ? 16 : 8}
+                >
+                    {editor}
+                </ModalSheet>
+            )}
+            <StudentOperationalHistoryModal
+                visible={showOperationalHistory}
+                loading={operationalHistoryLoading}
+                events={operationalHistory}
+                errorMessage={operationalHistoryError}
+                colors={colors}
+                onClose={() => setShowOperationalHistory(false)}
+                onRetry={() => void onRetryOperationalHistory()}
+            />
         </>
     );
 }

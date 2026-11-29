@@ -383,6 +383,7 @@ const mapStudentRow = (
     phone: row.phone,
     loginEmail: row.login_email ?? "",
     guardianName: row.guardian_name ?? "",
+    guardianCpfLast4: row.guardian_cpf_last4 ?? null,
     guardianPhone: row.guardian_phone ?? "",
     guardianRelation: row.guardian_relation ?? "",
     address: row.address ?? "",
@@ -1400,6 +1401,163 @@ export async function getAttendanceExportStudents(
   }));
 }
 
+/** Sources for blank PDF cells; the attendance record reader stays independent. */
+export async function getAttendancePdfScheduleInputs(
+  organizationId: string, classIds: string[], start: string, end: string,
+) {
+  const context = await captureStudentReadContext(organizationId, "getAttendancePdfScheduleInputs");
+  if (!context) throw new Error("Organização indisponível.");
+  const memberships: { classId: string; studentId: string; since: string }[] = [];
+  const pauses: { classId: string; date: string }[] = [];
+  const org = `organization_id=eq.${encodeURIComponent(context.organizationId)}`;
+  type Link = Pick<StudentClassEnrollmentRow, "id" | "student_id" | "class_id" | "created_at" | "status">;
+  type Legacy = Pick<StudentRow, "id" | "classid" | "createdat">;
+  for (let offset = 0; offset < classIds.length; offset += 100) {
+    const ids = buildStudentsInFilter(classIds.slice(offset, offset + 100));
+    const read = <T extends { id: string }>(query: string) => getAllStudentReadPages<T>(
+      (from, limit) => `${query}&order=id.asc&offset=${from}&limit=${limit}`, "grade de chamada", context,
+    );
+    const [links, legacy, exceptions] = await Promise.all([
+      read<Link>(`/student_class_enrollments?select=id,student_id,class_id,created_at,status&${org}&class_id=in.(${ids})`).catch(error => {
+        if (isMissingRelation(error, "student_class_enrollments")) return [];
+        throw error;
+      }),
+      read<Legacy>(`/students?select=id,classid,createdat&${org}&classid=in.(${ids})`),
+      read<{ id: string; class_id: string; date: string }>(`/class_calendar_exceptions?select=id,class_id,date&${org}&class_id=in.(${ids})&date=gte.${encodeURIComponent(start)}&date=lte.${encodeURIComponent(end)}`).catch(error => {
+        if (isMissingRelation(error, "class_calendar_exceptions")) return [];
+        throw error;
+      }),
+    ]);
+    const linked = new Set(links.map(link => JSON.stringify([link.student_id, link.class_id])));
+    for (const link of links) {
+      if (link.status === "active") memberships.push({ classId: link.class_id, studentId: link.student_id, since: link.created_at?.slice(0, 10) ?? "" });
+    }
+    for (const row of legacy) {
+      if (row.classid && !linked.has(JSON.stringify([row.id, row.classid]))) memberships.push({ classId: row.classid, studentId: row.id, since: row.createdat?.slice(0, 10) ?? "" });
+    }
+    pauses.push(...exceptions.map(row => ({ classId: row.class_id, date: row.date })));
+  }
+  await context.assertCurrent();
+  return { memberships, pauses };
+}
+
+const missingEnrollmentTable = (error: unknown) => {
+  const message = error instanceof Error ? error.message.replace(/\\"/g, '"') : "";
+  const missingTable = /relation "(?:public\.)?student_class_enrollments" does not exist|could not find the table 'public\.student_class_enrollments'/i;
+  return missingTable.test(message);
+};
+
+/** Current memberships for attendance follow-up, restricted to candidate students. */
+export async function getActiveAttendanceMemberships(organizationId: string, studentIds: string[]) {
+  const result = new Map<string, { name: string; classIds: Set<string> }>();
+  const ids = [...new Set(studentIds.filter(Boolean))];
+  if (!ids.length) return result;
+  const context = await captureStudentReadContext(organizationId, "getActiveAttendanceMemberships");
+  if (!context) return result;
+  const org = encodeURIComponent(context.organizationId);
+  for (let index = 0; index < ids.length; index += 100) {
+    const chunk = ids.slice(index, index + 100);
+    const inList = chunk.map(id => encodeURIComponent(`"${id.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`)).join(",");
+    const page = (offset: number, limit: number) => `&order=id.asc&offset=${offset}&limit=${limit}`;
+    const [students, links] = await Promise.all([
+      getAllStudentReadPages<Pick<StudentRow, "id" | "name" | "classid" | "membership_status">>(
+        (offset, limit) => `/students?select=id,name,classid,membership_status&organization_id=eq.${org}&id=in.(${inList})${page(offset, limit)}`,
+        "alunos para acompanhamento", context,
+      ),
+      getAllStudentReadPages<Pick<StudentClassEnrollmentRow, "id" | "student_id" | "class_id">>(
+        (offset, limit) => `/student_class_enrollments?select=id,student_id,class_id&organization_id=eq.${org}&status=eq.active&student_id=in.(${inList})${page(offset, limit)}`,
+        "matrículas para acompanhamento", context,
+      ).catch(error => {
+        if (missingEnrollmentTable(error)) return [];
+        throw error;
+      }),
+    ]);
+    for (const student of students) {
+      if (student.membership_status !== "inactive") {
+        result.set(student.id, { name: student.name, classIds: new Set(student.classid ? [student.classid] : []) });
+      }
+    }
+    for (const link of links) result.get(link.student_id)?.classIds.add(link.class_id);
+  }
+  await context.assertCurrent();
+  return result;
+}
+
+/** Merge the primary class and active additional enrollments under the same identity. */
+async function readClassStudentRows<Row extends { id: string; name: string }>(
+  classId: string,
+  organizationId: string | null | undefined,
+  identity: StudentReadContext["identity"] | undefined,
+  readRows: (filter: string) => Promise<Row[]>,
+  asEnrolled: (row: Row) => Row,
+) {
+  const orgFilter = organizationId ? `&organization_id=eq.${encodeURIComponent(organizationId)}` : "";
+  const target = encodeURIComponent(classId);
+  const direct = await readRows(`&classid=eq.${target}${orgFilter}&order=name.asc`);
+  const byId = new Map(direct.map((row) => [row.id, row]));
+  let enrollments: StudentClassEnrollmentRow[] = [];
+  try {
+    enrollments = await supabaseGet<StudentClassEnrollmentRow[]>(
+      `/student_class_enrollments?select=student_id&class_id=eq.${target}${orgFilter}&status=eq.active`, identity,
+    );
+  } catch (error) {
+    if (!missingEnrollmentTable(error)) throw error;
+  }
+  const missing = new Set(enrollments.map(row => row.student_id).filter(id => id && !byId.has(id)));
+  const ids = buildStudentsInFilter([...missing]);
+  if (ids) {
+    const enrolled = await readRows(`${orgFilter}&id=in.(${ids})&order=name.asc`);
+    for (const row of enrolled) byId.set(row.id, asEnrolled(row));
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function readClassStudentProjection<K extends keyof StudentRow>(
+  classId: string,
+  context: StudentReadContext & { organizationId: string },
+  optionalColumns: K[],
+) {
+  type Row = Pick<StudentRow, "id" | "name"> & Partial<Pick<StudentRow, K>>;
+  let columns: (keyof StudentRow)[] = ["id", "name", ...optionalColumns];
+  return readClassStudentRows(
+    classId, context.organizationId, context.identity,
+    async filter => {
+      while (true) {
+        try {
+          return await supabaseGet<Row[]>(`/students?select=${columns.join(",")}${filter}`, context.identity);
+        } catch (error) {
+          // Older installations may lack an optional roster column.
+          const missing = optionalColumns.find(column => columns.includes(column) &&
+            (isMissingColumnInSchemaCache(error, column) ||
+             (error instanceof Error && error.message.toLowerCase().includes(`column students.${column} does not exist`))));
+          if (!missing) throw error;
+          await context.assertCurrent();
+          columns = columns.filter(column => column !== missing);
+        }
+      }
+    },
+    row => row,
+  );
+}
+
+export async function getClassContactRoster(classId: string, organizationId: string) {
+  const context = await captureStudentReadContext(organizationId, "class-contact-summary");
+  if (!context) return [];
+  try {
+    const rows = await readClassStudentProjection(classId, context, ["membership_status", "phone", "guardian_phone"]);
+    await context.assertCurrent();
+    return rows.filter(row => row.membership_status !== "inactive")
+      .map(row => ({ phone: row.phone ?? "", guardianPhone: row.guardian_phone ?? "" }));
+  } catch (error) {
+    await context.assertCurrent();
+    if (!isNetworkError(error)) throw error;
+    const cached = await readCache<Student[]>(buildStudentsCacheKey(context.organizationId));
+    await context.assertCurrent();
+    return (cached ?? []).filter(row => row.classId === classId && row.membershipStatus !== "inactive")
+      .map(({ phone, guardianPhone }) => ({ phone, guardianPhone }));
+  }
+}
+
 export async function getStudentsByClass(
   classId: string,
   options: { organizationId?: string | null; includeInactive?: boolean; freshContext?: StudentReadContext } = {}
@@ -1407,58 +1565,13 @@ export async function getStudentsByClass(
   try {
     const activeOrganizationId =
       options.organizationId ?? (await getActiveOrganizationId());
-    const rows = await supabaseGet<StudentRow[]>(
-      activeOrganizationId
-        ? "/students?select=*&classid=eq." +
-            encodeURIComponent(classId) +
-            "&organization_id=eq." +
-            encodeURIComponent(activeOrganizationId) +
-            "&order=name.asc"
-        : "/students?select=*&classid=eq." + encodeURIComponent(classId) + "&order=name.asc",
-      options.freshContext?.identity,
+    const rows = await readClassStudentRows(
+      classId, activeOrganizationId, options.freshContext?.identity,
+      filter => supabaseGet<StudentRow[]>(`/students?select=*${filter}`, options.freshContext?.identity),
+      row => ({ ...row, classid: classId }),
     );
-    const directStudents = rows.map((row) => mapStudentRow(row, activeOrganizationId));
-    const byId = new Map(directStudents.map((student) => [student.id, student]));
-
-    try {
-      const enrollmentRows = await supabaseGet<StudentClassEnrollmentRow[]>(
-        activeOrganizationId
-          ? `/student_class_enrollments?select=student_id&class_id=eq.${encodeURIComponent(classId)}&organization_id=eq.${encodeURIComponent(activeOrganizationId)}&status=eq.active`
-          : `/student_class_enrollments?select=student_id&class_id=eq.${encodeURIComponent(classId)}&status=eq.active`,
-        options.freshContext?.identity,
-      );
-      const missingIds = Array.from(
-        new Set(
-          enrollmentRows
-            .map((item) => item.student_id)
-            .filter((studentId) => Boolean(studentId) && !byId.has(studentId))
-        )
-      );
-
-      if (missingIds.length > 0) {
-        const inFilter = buildStudentsInFilter(missingIds);
-        if (inFilter) {
-          const enrolledRows = await supabaseGet<StudentRow[]>(
-            activeOrganizationId
-              ? `/students?select=*&organization_id=eq.${encodeURIComponent(activeOrganizationId)}&id=in.(${inFilter})&order=name.asc`
-              : `/students?select=*&id=in.(${inFilter})&order=name.asc`,
-            options.freshContext?.identity,
-          );
-          for (const row of enrolledRows) {
-            const mapped = mapStudentRow(row, activeOrganizationId);
-            byId.set(mapped.id, { ...mapped, classId });
-          }
-        }
-      }
-    } catch (error) {
-      if (!isMissingRelation(error, "student_class_enrollments")) {
-        throw error;
-      }
-    }
-
-    const filteredStudents = Array.from(byId.values())
-      .filter((student) => options.includeInactive || student.membershipStatus !== "inactive")
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const filteredStudents = rows.map(row => mapStudentRow(row, activeOrganizationId))
+      .filter(student => options.includeInactive || student.membershipStatus !== "inactive");
     if (options.freshContext) return filteredStudents;
     return hydrateStudentFinancialStatuses(
       filteredStudents,
@@ -2045,6 +2158,43 @@ export async function inactivateStudents(
   );
 }
 
+export async function reactivateStudents(ids: string[], { organizationId }: { organizationId: string }) {
+  const studentIds = new Set(ids.map(id => id.trim()));
+  if (!studentIds.size || studentIds.has("")) {
+    throw new Error("Selecione os alunos inativos que deseja reativar.");
+  }
+  if (!organizationId?.trim()) {
+    throw new Error("Selecione a organização da turma.");
+  }
+  const context = await captureStudentReadContext(organizationId, "reactivateStudents");
+  if (!context || await getActiveOrganizationId() !== organizationId) {
+    throw new Error("Selecione a organização da turma.");
+  }
+
+  const inFilter = [...studentIds].map(id => encodeURIComponent(JSON.stringify(id))).join(",");
+  const columns = "id,organization_id,membership_status,inactivated_at,inactivated_by,inactivation_reason";
+  type Receipt = Pick<StudentRow, "id" | "organization_id" | "membership_status" | "inactivated_at" | "inactivated_by" | "inactivation_reason">;
+  await context.assertCurrent();
+  const rows = await supabasePatch<Receipt[]>(
+    `/students?organization_id=eq.${encodeURIComponent(organizationId)}&membership_status=eq.inactive&id=in.(${inFilter})&select=${columns}`,
+    { membership_status: "active", inactivated_at: null, inactivated_by: null, inactivation_reason: null },
+    { Prefer: "return=representation" },
+    context.identity,
+  );
+  await context.assertCurrent();
+  await invalidateStudentDirectoryReads(organizationId, [...studentIds]);
+  await context.assertCurrent();
+
+  const confirmedIds = new Set(rows.map(row => row.id));
+  if (rows.length !== studentIds.size || confirmedIds.size !== studentIds.size ||
+      rows.some(row => !studentIds.has(row.id) || row.organization_id !== organizationId ||
+        row.membership_status !== "active" || row.inactivated_at !== null ||
+        row.inactivated_by !== null || row.inactivation_reason !== null)) {
+    throw new Error("O servidor não confirmou a reativação de todos os alunos. Atualize a lista.");
+  }
+  return rows.map(({ id }) => ({ id }));
+}
+
 // Permanent erasure is intentionally kept separate from operational lifecycle
 // actions. Product screens must inactivate athletes instead of calling these
 // helpers; explicit LGPD workflows may still need physical deletion.
@@ -2109,6 +2259,26 @@ export async function moveStudentsToClass(
       "O servidor não confirmou a movimentação de todos os alunos.",
     );
   }
+}
+
+export async function getProfileStudentEnrollments(studentId: string, organizationId: string) {
+  const context = await captureStudentReadContext(organizationId, "getProfileStudentEnrollments");
+  if (!context || !studentId) throw new Error("Aluno ou organização indisponível.");
+  return getAllStudentReadPages<Pick<StudentClassEnrollmentRow, "id" | "class_id" | "status">>(
+    (offset, limit) => `/student_class_enrollments?select=id,class_id,status&student_id=eq.${encodeURIComponent(studentId)}&organization_id=eq.${encodeURIComponent(context.organizationId)}&order=id.asc&offset=${offset}&limit=${limit}`,
+    "matrículas do perfil", context,
+  );
+}
+
+export async function getOwnStudentClassHistory(studentId: string, organizationId: string) {
+  const context = await captureStudentReadContext(organizationId, "getOwnStudentClassHistory");
+  if (!context || !studentId) throw new Error("Aluno ou organização indisponível.");
+  const rows = await supabasePost<{ class_id: string; class_name: string; unit: string | null; status: string }[]>(
+    "/rpc/get_my_student_class_history", { p_student_id: studentId, p_organization_id: context.organizationId },
+    undefined, context.identity,
+  );
+  await context.assertCurrent();
+  return rows;
 }
 
 export async function getStudentClassIds(
@@ -2719,7 +2889,16 @@ export async function refreshSessionFromSyncedAttendance(classId: string, date: 
 
 export type AttendanceEditorStudent = Pick<Student, "id" | "name" | "photoUrl">;
 
-type ResolveAttendanceRoster = (students: Student[], records: AttendanceRecord[], history: AttendanceRecord[]) => Student[];
+type AttendanceRosterStudent = AttendanceEditorStudent & Pick<Student, "membershipStatus">;
+type ResolveAttendanceRoster = (students: AttendanceRosterStudent[], records: AttendanceRecord[]) => AttendanceRosterStudent[];
+
+async function readAttendanceRoster(classId: string, context: StudentReadContext & { organizationId: string }) {
+  const rows = await readClassStudentProjection(classId, context, ["membership_status", "photo_url"]);
+  return rows.map((row): AttendanceRosterStudent => ({
+    id: row.id, name: row.name, photoUrl: row.photo_url ?? undefined,
+    membershipStatus: row.membership_status === "inactive" ? "inactive" : "active",
+  }));
+}
 type CachedAttendanceEditor = { students: AttendanceEditorStudent[]; records: AttendanceRecord[] };
 const attendanceEditorKey = (classId: string) => `${CACHE_KEYS.attendanceRecords}_editor_${encodeURIComponent(classId)}`;
 
@@ -2754,18 +2933,17 @@ export async function loadEmbeddedAttendance(classId: string, date: string, reso
 
   // Wait for all reads: a permission error must prevent use of the cache even
   // when another request fails first due to a network interruption.
-  const [roster, day, history] = await Promise.allSettled([
-    getStudentsByClass(classId, { includeInactive: true, organizationId, freshContext: context }),
+  const [roster, day] = await Promise.allSettled([
+    readAttendanceRoster(classId, context),
     readAttendanceDay(classId, date, organizationId, identity),
-    getAttendanceByClass(classId, { organizationId, freshContext: context }),
   ]);
   await assertCurrent();
   const pending = (await getPendingAttendanceRecords(classId, date)) ?? pendingAtStart;
   await assertCurrent();
 
-  if (roster.status === "fulfilled" && day.status === "fulfilled" && history.status === "fulfilled") {
+  if (roster.status === "fulfilled" && day.status === "fulfilled") {
     const records = pending?.records ?? day.value;
-    const students = resolveRoster(roster.value, records, history.value).map(({ id, name, photoUrl }) => ({ id, name, photoUrl }));
+    const students = resolveRoster(roster.value, records).map(({ id, name, photoUrl }) => ({ id, name, photoUrl }));
     await writeCache(key, { students: students.map(({ id, name }) => ({ id, name })), records: day.value });
     await assertCurrent();
     await writeCache(`${editorKey}_recent`, date);
@@ -2773,7 +2951,7 @@ export async function loadEmbeddedAttendance(classId: string, date: string, reso
     return { students, records, origin, assertCurrent, offline: false };
   }
 
-  const failures = [roster, day, history].filter((result) => result.status === "rejected");
+  const failures = [roster, day].filter((result) => result.status === "rejected");
   const nonNetworkFailure = failures.find(({ reason }) => isAuthError(reason) || !isNetworkError(reason));
   if (nonNetworkFailure) {
     await writeCache(key, null);
@@ -2786,10 +2964,7 @@ export async function loadEmbeddedAttendance(classId: string, date: string, reso
   if (!cached) throw failures[0].reason;
   let students = cached.students;
   if (roster.status === "fulfilled") {
-    // A fresh, RLS-filtered roster remains authoritative for identity. Preserve
-    // the checked eligibility set while removing any newly inaccessible students.
-    const checkedIds = new Set(cached.students.map(({ id }) => id));
-    students = roster.value.filter(({ id }) => checkedIds.has(id)).map(({ id, name }) => ({ id, name }));
+    students = resolveRoster(roster.value, pending?.records ?? cached.records).map(({ id, name }) => ({ id, name }));
     await writeCache(key, { ...cached, students });
     await assertCurrent();
   }
@@ -2845,8 +3020,8 @@ export async function getAttendanceByStudent(
   }
 }
 
-type AttendanceReadOptions = { organizationId?: string | null; startIso?: string; endIso?: string };
-export type AttendanceSignalRecord = Pick<AttendanceRecord, "id" | "studentId" | "date" | "status" | "createdAt">;
+type AttendanceReadOptions = { organizationId?: string | null; startIso?: string; endIso?: string; classId?: string; studentId?: string };
+export type AttendanceSignalRecord = Pick<AttendanceRecord, "id" | "classId" | "studentId" | "date" | "status" | "createdAt">;
 
 async function readAttendanceRows<Row extends Pick<AttendanceRow, "id" | "date">>(
   options: AttendanceReadOptions,
@@ -2874,6 +3049,8 @@ async function readAttendanceRows<Row extends Pick<AttendanceRow, "id" | "date">
   };
   const startIso = options.startIso?.trim() || "";
   const endIso = options.endIso?.trim() || "";
+  const classFilter = options.classId === undefined ? "" : `&classid=eq.${encodeURIComponent(options.classId)}`;
+  const studentFilter = options.studentId === undefined ? "" : `&studentid=eq.${encodeURIComponent(options.studentId)}`;
   const pageSize = !startIso && !endIso ? 1000 : EXPORT_PAGE_SIZE;
   // The column is DATE: split civil dates, preserving the caller's original
   // timestamp bounds at the edges instead of partitioning hours/time zones.
@@ -2912,7 +3089,7 @@ async function readAttendanceRows<Row extends Pick<AttendanceRow, "id" | "date">
           ? `&or=${encodeURIComponent(`(date.gt.${quoteFilterValue(cursor.date)},and(date.eq.${quoteFilterValue(cursor.date)},id.gt.${quoteFilterValue(cursor.id)}))`)}`
           : "";
         const page: Row[] = await supabaseGet<Row[]>(
-          `/attendance_logs?select=${columns}&organization_id=eq.${encodeURIComponent(organizationId)}${
+          `/attendance_logs?select=${columns}&organization_id=eq.${encodeURIComponent(organizationId)}${classFilter}${studentFilter}${
             lowerDate ? `&date=gte.${encodeURIComponent(lowerDate)}` : ""
           }${range.end ? `&date=lt.${encodeURIComponent(range.end)}` : ""}${cursorFilter}&order=date.asc,id.asc&limit=${pageSize}`,
           identity,
@@ -2960,12 +3137,13 @@ export async function getAttendanceAll(options: AttendanceReadOptions = {}): Pro
 }
 
 export async function getAttendanceSignalRecords(
-  options: { organizationId?: string | null } = {},
+  options: AttendanceReadOptions = {},
 ): Promise<AttendanceSignalRecord[]> {
-  type SignalRow = Pick<AttendanceRow, "id" | "studentid" | "date" | "status" | "createdat">;
-  const rows = await readAttendanceRows<SignalRow>(options, "id,studentid,date,status,createdat", "getAttendanceSignalRecords");
-  return rows.map(row => ({ id: row.id, studentId: row.studentid, date: row.date,
-    status: row.status === "faltou" ? "faltou" : "presente", createdAt: row.createdat }));
+  type SignalRow = Pick<AttendanceRow, "id" | "classid" | "studentid" | "date" | "status" | "createdat">;
+  const rows = await readAttendanceRows<SignalRow>(options, "id,classid,studentid,date,status,createdat", "getAttendanceSignalRecords");
+  return rows.flatMap(row => row.status === "faltou" || row.status === "presente"
+    ? [{ id: row.id, classId: row.classid, studentId: row.studentid, date: row.date, status: row.status, createdAt: row.createdat }]
+    : []);
 }
 
 export async function getAttendanceExportRecords(

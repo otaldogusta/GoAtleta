@@ -4,7 +4,7 @@ import type {
   ClassPlan,
 } from "../../../core/models";
 import type { MonthPlanningSummary } from "../../planning/application/month-planning-summary";
-import { filterClassPlansBySessionMonth } from "../../planning/application/monthly-plan-calendar";
+import { buildPlanSessionCalendar, filterClassPlansBySessionMonth, resolveMonthWindow } from "../../planning/application/monthly-plan-calendar";
 
 export type MonthCyclePresentation = {
   monthKey: string;
@@ -73,14 +73,26 @@ export function buildMonthCyclePresentations(params: {
   selectedClass: ClassGroup | null;
   calendarExceptions: ClassCalendarException[];
 }) {
+  const plansByMonth = new Map<string, ClassPlan[]>();
+  if (params.selectedClass && params.summaries.length) {
+    for (const plan of params.classPlans) {
+      const calendar = buildPlanSessionCalendar({
+        plan, classGroup: params.selectedClass, exceptions: params.calendarExceptions,
+      });
+      const months = new Set(calendar.allSessions.map(session => session.date.slice(0, 7)));
+      for (const month of months) {
+        const plans = plansByMonth.get(month);
+        if (plans) plans.push(plan);
+        else plansByMonth.set(month, [plan]);
+      }
+    }
+  }
   return new Map(
     params.summaries.map((summary) => {
-      const plans = filterClassPlansBySessionMonth(
-        params.classPlans,
-        params.selectedClass,
-        params.calendarExceptions,
-        summary.monthKey,
-      ).sort((a, b) => a.weekNumber - b.weekNumber);
+      const plans = params.selectedClass && resolveMonthWindow(summary.monthKey)
+        ? plansByMonth.get(summary.monthKey) ?? []
+        : filterClassPlansBySessionMonth(params.classPlans, params.selectedClass, params.calendarExceptions, summary.monthKey);
+      plans.sort((a, b) => a.weekNumber - b.weekNumber);
       const weekNumbers = uniqueSortedNumbers(
         plans.map((plan) => plan.weekNumber),
       );

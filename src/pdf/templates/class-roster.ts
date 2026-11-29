@@ -208,6 +208,7 @@ export const classRosterHtml = (data: ClassRosterPdfData) => {
           display: flex;
           gap: 4px;
           min-width: 0;
+          max-width: 100%;
         }
         .meta-sep {
           color: #bbb;
@@ -218,7 +219,7 @@ export const classRosterHtml = (data: ClassRosterPdfData) => {
           font-weight: 700;
           white-space: nowrap;
         }
-        .meta-value { color: #555; }
+        .meta-value { color: #555; min-width: 0; overflow-wrap: anywhere; }
         .header-right {
           width: 200px;
           text-align: right;

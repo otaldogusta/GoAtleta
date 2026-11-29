@@ -15,6 +15,7 @@ autoriza emissão/captura real. Ativação/configuração remota não foi consul
 | [CoordinationFinanceDashboard.tsx](../../../src/screens/finance/CoordinationFinanceDashboard.tsx) | Resumo financeiro da coordenação |
 | [CoordinationReceivables.tsx](../../../src/screens/finance/CoordinationReceivables.tsx), [CoordinationTuitionSetup.tsx](../../../src/screens/finance/CoordinationTuitionSetup.tsx) | Cobranças e configuração de mensalidades |
 | [finance.ts](../../../src/api/finance.ts) | DTOs e RPCs de planos, acordos, faturas e pagamentos manuais |
+| [family-plans.ts](../../../src/api/family-plans.ts), [FamilyPlansPanel.tsx](../../../src/screens/family/FamilyPlansPanel.tsx) | Ofertas institucionais e solicitações do vínculo familiar. |
 | [finance-provider.ts](../../../src/api/finance-provider.ts) | Conexão, verificação, sincronização, webhook e desconexão |
 | [application](../../../src/finance/application/), [provider-receivables.ts](../../../src/finance/domain/provider-receivables.ts) | Permissões de UI, datas, estados e projeções |
 | [payments/types.ts](../../../src/core/payments/types.ts), [providers.ts](../../../src/core/payments/providers.ts) | Dinheiro, escopos e interfaces dos providers |
@@ -22,6 +23,11 @@ autoriza emissão/captura real. Ativação/configuração remota não foi consul
 | [asaas-sync.ts](../../../supabase/functions/_shared/asaas-sync.ts), [provider-secret.ts](../../../supabase/functions/_shared/provider-secret.ts) | Importação e proteção da credencial |
 
 ## Contratos a preservar
+
+- **Planos para famílias → Mostrar na inscrição** publica a oferta também na
+  busca autenticada de instituições. O financeiro consulta o plano escolhido e
+  o estado do vínculo em **Inscrições pela busca de instituições**. A decisão
+  de acesso, a matrícula em turma e as cobranças seguem fluxos próprios.
 
 - Falha ao consultar o Asaas deve ter nova tentativa antes de exibir a ação de
   conectar conta. [Revisão por abas](../../ui/REVISAO_POR_ABAS_LOTE_2_2026-11-13.md).
@@ -35,6 +41,10 @@ autoriza emissão/captura real. Ativação/configuração remota não foi consul
   isolado não basta. Replay deve manter idempotência e histórico ambíguo em quarentena.
 - Perfil do atleta consulta resumo/histórico sem virar gestão financeira paralela.
   Consulte [atletas e famílias](atletas-familias.md) ao mudar esse acesso.
+- A família solicita ofertas publicadas pela instituição em **Pagamentos → Adicionar plano**.
+  O financeiro analisa a solicitação. A aprovação de mensalidade usa o contrato
+  de acordos existente. O fluxo registra a decisão de matrícula e preserva a
+  gestão de turmas no cadastro institucional. [Contrato](../../operations/family-access-package.md#cadastro-do-atleta-e-planos-familiares).
 - Não expor chave do provedor no DTO, log, Git ou documentação; UI recebe estado
   e indicação mascarada. Conectar, rotacionar ou emitir não faz parte de ler contexto.
 

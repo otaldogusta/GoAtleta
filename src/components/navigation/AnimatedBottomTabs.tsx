@@ -11,6 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRenderDiagnostic } from "../../dev/useRenderDiagnostic";
+import { requestPendingEditsNavigation } from "../../navigation/pending-edits-navigation";
 import { navigateToPrimaryRoute } from "../../navigation/primary-route-navigation";
 import { useOptionalOrganization } from "../../providers/organization-context";
 import {
@@ -374,7 +375,7 @@ export const AnimatedBottomTabs = memo(function AnimatedBottomTabs({
                   }
 
                   if (action.type === "navigate") {
-                    navigation.navigate(action.routeName);
+                    requestPendingEditsNavigation(() => navigation.navigate(action.routeName));
                   }
                 }}
                 style={({ pressed }: any) => ({

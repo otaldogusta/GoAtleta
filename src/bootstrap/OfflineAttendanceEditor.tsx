@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { AppState, Platform, ScrollView, View } from "react-native";
+import type { PendingWriteOrigin } from "../db/pending-write-identity";
 
 import { getCachedAttendanceEditor } from "../db/students";
 import { useEmbeddedClassAttendance } from "../screens/attendance/use-embedded-class-attendance";
@@ -16,10 +17,11 @@ function LocalAttendance({ classId, snapshot, expiresAt }: { classId: string; sn
   const { colors } = useAppTheme();
   const { isMobile, density } = useResponsiveLayout();
   const dateLabel = snapshot.date.split("-").reverse().join("/");
-  const attendance = useEmbeddedClassAttendance({ classId, date: snapshot.date, enabled: true, localSnapshot: snapshot });
+  const attendance = useEmbeddedClassAttendance({ classId, date: snapshot.date, enabled: true, localSnapshot: snapshot, localExpiresAt: expiresAt });
 
   useEffect(() => {
-    if (!attendance.hasChanges || attendance.isDraftDurable) return;
+    if (!attendance.hasChanges || attendance.isDraftDurable || Platform.OS !== "web" ||
+      typeof window === "undefined" || typeof window.addEventListener !== "function") return;
     const preventLoss = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", preventLoss);
     return () => window.removeEventListener("beforeunload", preventLoss);
@@ -40,6 +42,7 @@ function LocalAttendance({ classId, snapshot, expiresAt }: { classId: string; sn
           dense={false}
           dateLabel={dateLabel}
           localDraftOnly
+          allowLocalDetails={Platform.OS === "android"}
           draftStatus="Rascunho salvo neste dispositivo. Sincroniza ao reconectar."
           draftStatusVisible={attendance.hasChanges && attendance.isDraftDurable}
           onPrevious={unavailable}
@@ -49,7 +52,9 @@ function LocalAttendance({ classId, snapshot, expiresAt }: { classId: string; sn
           onSetStatus={(studentId, status) => {
             if (Date.now() < expiresAt * 1000) attendance.setStudentStatus(studentId, status);
           }}
-          onSetDetails={unavailable}
+          onSetDetails={(studentId, details) => {
+            if (Platform.OS === "android" && Date.now() < expiresAt * 1000) attendance.setStudentDetails(studentId, details);
+          }}
           onSave={unavailable}
         />
       </View>
@@ -57,10 +62,11 @@ function LocalAttendance({ classId, snapshot, expiresAt }: { classId: string; sn
   );
 }
 
-export default function OfflineAttendanceEditor({ classId, date, expiresAt, fallback }: {
+export default function OfflineAttendanceEditor({ classId, date, expiresAt, expectedOrigin, fallback }: {
   classId: string;
   date?: string;
   expiresAt: number;
+  expectedOrigin?: PendingWriteOrigin;
   fallback: ReactNode;
 }) {
   const [loaded, setLoaded] = useState<{ classId: string; date?: string; expiresAt: number; snapshot: Snapshot } | null>(null);
@@ -79,10 +85,15 @@ export default function OfflineAttendanceEditor({ classId, date, expiresAt, fall
     };
     const expiry = setTimeout(expire, remainingMs);
     // Suspended tabs can resume before their timers run.
-    document.addEventListener("visibilitychange", checkExpiry);
-    window.addEventListener("pageshow", checkExpiry);
+    const web = Platform.OS === "web" && typeof document !== "undefined" && typeof window !== "undefined";
+    if (web) {
+      document.addEventListener("visibilitychange", checkExpiry);
+      window.addEventListener("pageshow", checkExpiry);
+    }
+    const foreground = web ? undefined : AppState.addEventListener("change", checkExpiry);
     void getCachedAttendanceEditor(classId, date).then((cached) => {
-      if (active && cached && Date.now() < expiresAt * 1000) {
+      if (active && cached && Date.now() < expiresAt * 1000 && (!expectedOrigin ||
+        (cached.origin.userId === expectedOrigin.userId && cached.origin.organizationId === expectedOrigin.organizationId))) {
         setLoaded({ classId, date, expiresAt, snapshot: cached });
       }
     }).catch(() => undefined);
@@ -90,12 +101,17 @@ export default function OfflineAttendanceEditor({ classId, date, expiresAt, fall
     return () => {
       active = false;
       clearTimeout(expiry);
-      document.removeEventListener("visibilitychange", checkExpiry);
-      window.removeEventListener("pageshow", checkExpiry);
+      if (web) {
+        document.removeEventListener("visibilitychange", checkExpiry);
+        window.removeEventListener("pageshow", checkExpiry);
+      }
+      foreground?.remove();
     };
-  }, [classId, date, expiresAt]);
+  }, [classId, date, expiresAt, expectedOrigin]);
 
-  if (!loaded || loaded.classId !== classId || loaded.date !== date || loaded.expiresAt !== expiresAt) {
+  if (!loaded || loaded.classId !== classId || loaded.date !== date || loaded.expiresAt !== expiresAt ||
+    (expectedOrigin && (loaded.snapshot.origin.userId !== expectedOrigin.userId ||
+      loaded.snapshot.origin.organizationId !== expectedOrigin.organizationId))) {
     return <>{fallback}</>;
   }
   return <LocalAttendance classId={classId} snapshot={loaded.snapshot} expiresAt={expiresAt} />;

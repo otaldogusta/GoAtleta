@@ -1,5 +1,4 @@
 import type { AttendanceRecord, Student } from "../../core/models";
-import { deriveStudentInactivitySuggestions } from "../students/application/student-inactivity-suggestion";
 
 export function countMarkedAttendanceStudents(
   students: Pick<Student, "id">[],
@@ -11,17 +10,14 @@ export function countMarkedAttendanceStudents(
   );
 }
 
-export function resolveAttendanceStudentsForDate(
-  students: Student[],
+export function resolveAttendanceStudentsForDate<T extends Pick<Student, "id" | "membershipStatus">>(
+  students: T[],
   records: AttendanceRecord[],
-  history: AttendanceRecord[] = [],
-  now = new Date(),
 ) {
   const recordedStudentIds = new Set(records.map((record) => record.studentId));
-  const reviews = deriveStudentInactivitySuggestions(history, 4, now);
   return students.filter(
     (student) =>
-      (student.membershipStatus !== "inactive" && !reviews.has(student.id)) ||
+      student.membershipStatus !== "inactive" ||
       recordedStudentIds.has(student.id),
   );
 }

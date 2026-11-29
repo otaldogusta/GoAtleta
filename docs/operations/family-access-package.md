@@ -7,7 +7,7 @@ Atualizado em 14/09/2026. **Implementação local em validação, não liberada 
 - Entrada em `/pending` com intenção explícita atleta/responsável, nome do atleta e parentesco. `returnTo` não classifica o pedido. Sem pré-cadastro, plano comercial ou matrícula automática.
 - Fila familiar separada da equipe. Revisão consulta somente cadastros da instituição do pedido, exige seleção explícita e explica aprovação bloqueada. Erros preservam seleção; tentativas incertas reutilizam a chave de idempotência.
 - Correção explícita e auditada de pedidos antigos da equipe para atleta/responsável; não concede acesso. A pessoa também pode corrigir seu pedido na entrada.
-- Responsável ativo pode criar link identificado para o atleta do próprio vínculo. A RPC limita tipo e permissões; o destinatário continua passando pela confirmação de identidade existente.
+- Responsável ativo pode criar link identificado para o atleta do próprio vínculo. Em Meu perfil, Gerar outro convite reabre o campo de e-mail. A RPC mantém um único convite pendente de responsável por cadastro e instituição, mesmo entre responsáveis distintos e e-mails diferentes. A revogação anterior e a criação do novo convite são atômicas. A migração local consolida pendentes antigos e prioriza o link mais recente que ainda pode ser usado. O destinatário passa pela confirmação de identidade existente.
 - Aprovação familiar transacional, sem inclusão em `organization_members`, sem criação de atleta ou mudança de turma. Compatibilidade `student_user_id` somente para atleta.
 - Convite não transfere cadastro vinculado. Vínculo do emissor revogado impede consumo; permissões existentes são preservadas. Conflito com outra conta gera notificação deduplicada para a coordenação, sem consumir o convite ou transferir acesso.
 - Preferência de contexto após consumo de convite só muda depois de recibo confirmado. Troca de contexto familiar existente foi preservada.
@@ -76,3 +76,48 @@ Manter local até autorização explícita para aplicar a migração e publicar 
 - PGlite passou novamente após a correção do schema; typecheck, org-scope, perf-hygiene strict e diff check passaram.
 - Os prints anteriores continuam sendo prévias visuais. Não foram promovidos a evidência de jornada autenticada por causa dos testes de API.
 - Não foi alterada a conexão do app aberto em localhost nem o banco Supabase original.
+
+## Cadastro do atleta e planos familiares
+
+Em **Perfil → Vínculos**, ao clicar no nome do atleta, um responsável com acesso ao cadastro
+abre o perfil do atleta da instituição selecionada. O botão **Editar perfil**
+abre **Configurações**, com nome e telefone do cadastro esportivo. A troca de
+foto começa no avatar. Para habilitar a seção **Saúde**, edite o vínculo em
+**Atletas → Acessos familiares** e selecione **Dados de saúde**. A concessão é
+individual. Consultas e alterações de saúde registram o ator e o vínculo no
+histórico de acesso. O conteúdo clínico fica no cadastro.
+
+O formulário envia os campos alterados com seus valores originais. Se outro
+usuário grava um valor diferente no mesmo campo, o responsável pode recarregar
+o cadastro. A foto é recortada no cliente e publicada no salvamento. O Storage
+privado usa um objeto versionado e o cadastro referencia a versão atual.
+
+Em **Pagamentos → Adicionar plano**, o responsável com acesso financeiro e
+permissão para pagar pode solicitar uma oferta de matrícula ou mensalidade.
+A instituição define as ofertas, seus valores e condições. A aprovação de
+mensalidade registra um acordo institucional. A aprovação de matrícula registra
+a solicitação atendida. Turma, cobrança e pagamento seguem os fluxos próprios.
+
+Em **Vincular instituição → Quero me inscrever**, o mesmo catálogo mostra o
+nome, o tipo, o valor, o vencimento e a descrição cadastrados pela instituição.
+Em **Planos para famílias**, a coordenação precisa ativar **Mostrar na inscrição**
+na oferta publicada. A inscrição guarda os valores escolhidos com a solicitação
+de vínculo, que aparece na fila da coordenação e no histórico financeiro. O
+envio usa uma chave idempotente e pede nova confirmação se o preço ou o
+vencimento mudou antes da gravação. A migração da inscrição está ativa no
+Supabase local de QA e pendente no ambiente compartilhado.
+
+O Inventário Visual documenta os estados atuais com dados fictícios e identifica
+o escopo de validação de cada captura.
+
+Em 27/11/2026, o QA local conferiu os fluxos de Família no Chrome em 1386 × 867
+e 390 × 844, em claro e escuro, com Auth, RPCs e Storage simulados. Os recortes
+de Coordenação cobrem a concessão de saúde e a gestão de ofertas. As duas
+suítes SQL rodaram juntas em PostgreSQL isolado com rollback. Passaram ainda
+65 testes focados, a checagem de tipos e a de escopo organizacional.
+
+As versões `20261127210000` e `20261127211000` foram aplicadas ao Supabase
+compartilhado após um dry run que confirmou o escopo. A leitura do histórico e
+dos grants conferiu a ativação. O build web passou. No Supabase local de QA,
+a conta fictícia do Instituto Horizonte abriu o editor com saúde liberada e
+consultou uma oferta de cada tipo pelo navegador, com sessão real de teste.

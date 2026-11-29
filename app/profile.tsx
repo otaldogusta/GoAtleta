@@ -1,4 +1,5 @@
 import { StaffProfilePage } from "../src/screens/coordination/StaffProfilePage";
+import { StudentClassHistoryTab } from "../src/screens/students/StudentClassHistoryTab";
 import { PersonProfilePage } from "../src/screens/profiles/PersonProfilePage";
 import { useOptionalCopilotOpen } from "../src/copilot/CopilotProvider";
 import { usesProfileAssistantButton } from "../src/copilot/route-visibility";
@@ -43,6 +44,7 @@ import { resolveProfileInstitution } from "../src/screens/student/profile-instit
 import { ENABLE_SOCIAL_LOGIN } from "../src/api/config";
 import { getMyProfilePhoto, setMyProfilePhoto } from "../src/api/profile-photo";
 import { ProfilePhotoCropEditor } from "../src/screens/profiles/ProfilePhotoCropEditor";
+import { ProfileImageAction, ProfileImageSheet, ProfileImageSources } from "../src/screens/profiles/ProfileImageSheet";
 import { cropProfilePhoto, type ProfilePhotoCrop } from "../src/utils/profile-photo";
 import {
   getMyProfessionalProfile,
@@ -107,6 +109,7 @@ import { maskCpf, validateCpf } from "../src/utils/cpf";
 import { PositionPicker } from "../src/ui/PositionPicker";
 import { CLASS_MODALITY_OPTIONS } from "../src/core/class-modality";
 import { useAthleteModalities } from "../src/screens/student/useAthleteModalities";
+import { SportInterestChips } from "../src/screens/students/components/SportInterestChips";
 import { useInstitutionClasses } from "../src/screens/student/useInstitutionClasses";
 import { GenderIdentityField } from "../src/screens/student/GenderIdentityField";
 import { formatRg } from "../src/utils/rg";
@@ -787,8 +790,6 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   const googleMenuTriggerRef = useRef<View | null>(null);
   const mobileCountryTriggerRef = useRef<View | null>(null);
   const mobileGuardianCountryTriggerRef = useRef<View | null>(null);
-  const photoPreviewStyle = useModalCardStyle({ maxHeight: "92%", maxWidth: 400, radius: 22 });
-  const photoActionStyle = { width: 44, height: 44, borderRadius: radius.full, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center" } as const;
   const accountEditorStyle = useModalCardStyle({
     maxHeight: "92%",
     maxWidth: 520,
@@ -2403,6 +2404,12 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   }
 
   const isStudentMobileProfile = selectedProfilePreview === "student";
+  const canEditOwnSportInterests = Boolean(
+    isStudentMobileProfile && session?.user?.id && student?.studentUserId === session.user.id && profileInstitution?.id
+  );
+  const ownSportPriorities = student?.membershipStatus === "active"
+    ? institutionClasses.groups.flatMap(group => group.classes.map(classGroup => classGroup.modality))
+    : [];
   const inlineProfile = isStudentMobileProfile || staffProfile;
   const visibleMobileCountries = (() => {
     const query = mobileCountrySearch.trim().toLocaleLowerCase("pt-BR");
@@ -3061,11 +3068,15 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
               >
                 {() => (<>
                 <View style={{ gap: 7 }}>
-                  <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Modalidades</Text>
+                  <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Modalidades do perfil esportivo</Text>
                   {athleteModalities.loading ? <Text style={{ color: colors.muted }}>Carregando modalidades...</Text> : athleteModalities.ready ? <PositionPicker fieldMinHeight={desktopSettingsFieldMinHeight} value={athleteModalities.selected} lockedValues={athleteModalities.automatic} options={CLASS_MODALITY_OPTIONS} maxSelections={CLASS_MODALITY_OPTIONS.length} searchLabel="Pesquisar modalidades" onChange={athleteModalities.change} /> : null}
                   {athleteModalities.error ? <Text style={{ color: colors.muted }}>{athleteModalities.error}</Text> : null}
                   {athleteModalities.error && !athleteModalities.dirty ? <Button label="Tentar novamente" onPress={athleteModalities.reload} /> : null}
                 </View>
+                {canEditOwnSportInterests && student && profileInstitution ? (
+                  <SportInterestChips organizationId={profileInstitution.id} studentId={student.id}
+                    priorityModalities={ownSportPriorities} />
+                ) : null}
                 {athleteModalities.selected.includes("voleibol") ? <><View style={{ gap: 8 }}>
                   <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Posições no voleibol</Text>
                   <PositionPicker fieldMinHeight={desktopSettingsFieldMinHeight} value={[mobilePositionDraft, mobileSecondaryPositionDraft].filter((position) => position !== "indefinido")} options={ATHLETE_POSITION_OPTIONS} onChange={(positions) => {
@@ -4375,6 +4386,9 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         joinedLabel="Atleta desde"
         summary={<></>}
         classes={institutionClasses.groups.flatMap(group => group.classes)}
+        classesTabContent={student && profileInstitution?.id ? <StudentClassHistoryTab
+          key={`${profileInstitution.id}:${student.id}`} ownProfile student={student} organizationId={profileInstitution.id} classes={classes}
+        /> : undefined}
         loading={loadingClasses || institutionClasses.loading}
         error={institutionClasses.error}
         aboutItems={[{ label: "Instituição", value: profileInstitution?.name }, { label: "Unidade", value: currentClass?.unit }]}
@@ -5075,40 +5089,23 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
           />
         </View>
       </ModalSheet>
-      <ModalSheet
+      <ProfileImageSheet
         visible={showPhotoSheet}
         onClose={closePhotoSheet}
         dialogLabel="Foto do perfil"
-        cardStyle={photoPreviewStyle}
-        position="center"
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fechar foto do perfil"
-            disabled={savingPhoto}
-            onPress={closePhotoSheet}
-            style={photoActionStyle}
-          >
-            <GoAtletaIcon name="close" size={18} color={colors.text} />
-          </Pressable>
-          <Text style={{ flex: 1, color: colors.text, fontWeight: "700" }}>{pendingPhoto ? "Ajustar foto" : "Foto do perfil"}</Text>
-          {!pendingPhoto && currentProfilePhoto ? <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Editar foto"
-              accessibilityState={{ expanded: showPhotoSources }}
+        title={pendingPhoto ? "Ajustar foto" : "Foto do perfil"}
+        closeLabel="Fechar foto do perfil"
+        busy={savingPhoto}
+        actions={!pendingPhoto && currentProfilePhoto ? <>
+            <ProfileImageAction
+              label="Editar foto" icon="pencil" expanded={showPhotoSources}
               onPress={() => {
                 setPhotoPickerError(null);
                 setShowPhotoSources(!showPhotoSources);
               }}
-              style={photoActionStyle}
-            >
-              <GoAtletaIcon name="pencil" size={18} color={colors.text} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Remover foto"
+            />
+            <ProfileImageAction
+              label="Remover foto" icon="trash" danger
               onPress={() => confirm({
                 title: "Remover foto",
                 message: "Tem certeza que deseja remover sua foto de perfil?",
@@ -5120,12 +5117,9 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                   closePhotoSheet();
                 },
               })}
-              style={photoActionStyle}
-            >
-              <GoAtletaIcon name="trash" size={18} color={colors.dangerText} />
-            </Pressable>
+            />
           </> : null}
-        </View>
+      >
         {photoPickerError ? (
           <Text accessibilityRole="alert" style={{ color: colors.dangerText, fontSize: metrics.bodyFontSize }}>
             {photoPickerError}
@@ -5139,43 +5133,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
             onCancel={closePhotoSheet}
             onSave={(crop) => void confirmPhoto(crop)}
           />
-        ) : (showPhotoSources || !currentProfilePhoto) ? <View style={{ gap: 12 }}>
-          {([
-            { label: "Câmera", icon: "camera", value: "camera" },
-            { label: "Galeria", icon: "gallery", value: "library" },
-          ] as const).map((item) => (
-            <Pressable
-              key={item.label}
-              accessibilityRole="button"
-              onPress={() => pickPhoto(item.value)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                backgroundColor: colors.card,
-                borderWidth: 1,
-                borderColor: colors.border,
-              }}
-            >
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 17,
-                  backgroundColor: colors.secondaryBg,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <GoAtletaIcon name={item.icon} size={18} color={colors.text} />
-              </View>
-              <Text style={{ color: colors.text, fontWeight: "600" }}>{item.label}</Text>
-            </Pressable>
-          ))}
-        </View> : (
+        ) : (showPhotoSources || !currentProfilePhoto) ? <ProfileImageSources onSelect={pickPhoto} /> : (
           <Image
             source={{ uri: currentProfilePhoto }}
             contentFit="contain"
@@ -5190,7 +5148,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
             }}
           />
         )}
-      </ModalSheet>
+      </ProfileImageSheet>
       <WebCameraCaptureModal
         visible={showCameraCapture}
         captureQuality={student?.id ? 0.85 : 0.7}

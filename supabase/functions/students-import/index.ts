@@ -11,6 +11,7 @@ import {
     registerStudentInMatcher,
 } from "./engine/match.ts";
 import { computeMergePatch } from "./engine/merge.ts";
+import { prepareDocumentRows, classifyAthleteDocument } from "./engine/documents.ts";
 import { hashSourceRows, normalizeImportRows } from "./engine/normalize.ts";
 import type {
     ExistingClassRow,
@@ -73,6 +74,7 @@ const checkRateLimit = (
 };
 
 type StudentsImportRequest = {
+  documentsOnly?: boolean;
   organizationId?: string;
   mode?: ImportMode;
   policy?: ImportPolicy;
@@ -466,7 +468,7 @@ Deno.serve(async (request) => {
     trim: true,
   });
   const applyRunId = mode === "apply" && runIdValidation.ok ? runIdValidation.data : "";
-  const requiresRows = mode === "preview" || (mode === "apply" && !applyRunId);
+  const requiresRows = payload.documentsOnly === true || mode === "preview" || (mode === "apply" && !applyRunId);
 
   let rowsInput: Record<string, unknown>[] = [];
   if (requiresRows) {
@@ -518,6 +520,37 @@ Deno.serve(async (request) => {
     });
   }
 
+  if (payload.documentsOnly === true) {
+    if (!rowsInput.every(row => row !== null && typeof row === "object" && !Array.isArray(row))) {
+      return respondJson(400, {error: "Linhas inválidas."});
+    }
+    if (mode === "apply" && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(applyRunId)) {
+      return respondJson(400, { error: "Confira a prévia antes de aplicar." });
+    }
+    const secret = Deno.env.get("STUDENT_IMPORT_HMAC_SECRET")?.trim();
+    if (!secret) return respondJson(503, { error: "Importação de documentos indisponível." });
+    const rows = await prepareDocumentRows(rowsInput, secret);
+    if (rows.some(row => typeof row.n !== "number" || !Number.isSafeInteger(row.n) || row.n < 1 || row.n > 2147483647)
+      || new Set(rows.map(row => row.n)).size !== rows.length) {
+      return respondJson(400, { error: "Numeração de linhas inválida." });
+    }
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signature = await crypto.subtle.sign("HMAC", key,
+      encoder.encode(JSON.stringify(["documents-v1", organizationId, user.id, rows])));
+    const source = Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");
+    const { data, error } = await supabase.rpc("reconcile_student_import_documents", {
+      p_org: organizationId, p_actor: user.id, p_rows: rows, p_source: source, p_run: mode === "apply" ? applyRunId : null,
+    });
+    if (error) return respondJson(409, { error: "Não foi possível confirmar este lote. Gere uma nova prévia." });
+    return respondJson(200, data);
+  }
+  // An older client must not log a mixed document as RG or fall back to creating a student.
+  if (rowsInput.some(row => row && (row.athleteDocument || row.athleteCpf ||
+    (row.rg && classifyAthleteDocument(String(row.rg)) !== "rg")))) {
+    return respondJson(409, { error: "Use a conferência de documentos para este arquivo." });
+  }
   if (mode === "apply" && applyRunId) {
     const resolutions = normalizeResolutions(payload.resolutions);
 
@@ -530,6 +563,7 @@ Deno.serve(async (request) => {
 
     if (runError) return respondJson(500, { error: runError.message });
     if (!runRow) return respondJson(404, { error: "Import run not found." });
+    if (runRow.summary?.documentsOnly === true) return respondJson(409, { error: "Reenvie o lote documental confirmado." });
 
     if (runRow.mode === "apply" && (runRow.status === "applied" || runRow.status === "partial")) {
       return respondJson(200, {

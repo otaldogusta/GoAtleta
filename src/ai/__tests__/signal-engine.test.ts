@@ -1,7 +1,7 @@
 /* eslint-disable import/first */
 const mockListAdminPendingSessionLogs = jest.fn();
 const mockGetClasses = jest.fn();
-const mockGetClassStudentRecords = jest.fn();
+const mockGetActiveAttendanceMemberships = jest.fn();
 const mockGetAttendanceSignalRecords = jest.fn();
 const mockGetSessionLogsByRange = jest.fn();
 const mockListCheckinsByRange = jest.fn();
@@ -28,7 +28,7 @@ jest.mock("../../api/reports", () => ({
 
 jest.mock("../../db/seed", () => ({
   getClasses: (...args: unknown[]) => mockGetClasses(...args),
-  getClassStudentRecords: (...args: unknown[]) => mockGetClassStudentRecords(...args),
+  getActiveAttendanceMemberships: (...args: unknown[]) => mockGetActiveAttendanceMemberships(...args),
   getAttendanceSignalRecords: (...args: unknown[]) => mockGetAttendanceSignalRecords(...args),
   getSessionLogsByRange: (...args: unknown[]) =>
     mockGetSessionLogsByRange(...args),
@@ -56,14 +56,10 @@ describe("signal engine", () => {
       { id: "c_1", name: "Sub 12-14" },
       { id: "c_2", name: "Sub 17-19" },
     ]);
-    mockGetClassStudentRecords.mockResolvedValue([
-      { id: "s_1", name: "Aluno 1", classId: "c_1" },
-      { id: "s_2", name: "Aluno 2", classId: "c_1" },
-      { id: "s_3", name: "Aluno 3", classId: "c_1" },
-      { id: "s_4", name: "Aluno 4", classId: "c_1" },
-      { id: "s_5", name: "Aluno 5", classId: "c_2" },
-      { id: "s_6", name: "Aluno 6", classId: "c_2" },
-    ]);
+    mockGetActiveAttendanceMemberships.mockResolvedValue(new Map([
+      ["s_1", { name: "Aluno 1", classIds: new Set(["c_1", "c_2"]) }],
+      ["s_2", { name: "Aluno 2", classIds: new Set(["c_1"]) }],
+    ]));
     mockGetAttendanceSignalRecords.mockResolvedValue([]);
     mockGetSessionLogsByRange.mockResolvedValue([]);
     mockListAdminPendingSessionLogs.mockResolvedValue([]);
@@ -71,16 +67,39 @@ describe("signal engine", () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  test("the five-field student projection preserves signal output without full profiles", async () => {
-    const full = [{ id: "s_1", name: "Aluno 1", classId: "c_1", organizationId: "org_1", photoUrl: "fixture.jpg", healthIssueNotes: "Informação não consumida" }];
-    mockGetClassStudentRecords.mockResolvedValue(full);
-    mockGetAttendanceSignalRecords.mockResolvedValue([18, 17, 16].map(day => ({ studentId: "s_1", date: `2026-02-${day}`, status: "faltou", createdAt: `2026-02-${day}T12:00:00Z` })));
-    const reference = await getSignals({ organizationId: "org_1", nowIso });
-    expect(reference.some(signal => signal.type === "repeated_absence")).toBe(true);
-    __clearSignalEngineCacheForTests();
-    mockGetClassStudentRecords.mockResolvedValue(full.map(({ id, name, classId, organizationId, photoUrl }) => ({ id, name, classId, organizationId, photoUrl })));
-    expect(await getSignals({ organizationId: "org_1", nowIso })).toEqual(reference);
-    expect(mockGetClassStudentRecords).toHaveBeenLastCalledWith({ organizationId: "org_1" });
+  test("only requests candidates and excludes inactive students and former classes", async () => {
+    const logs = ["s_1", "inactive", "transferred"].flatMap(studentId =>
+      [18, 17, 16].map(day => ({ classId: "c_1", studentId, date: `2026-02-${day}`, status: "faltou", createdAt: `2026-02-${day}T12:00:00Z` })));
+    mockGetAttendanceSignalRecords.mockResolvedValue([
+      ...logs, { ...logs[0], studentId: "one-absence" },
+    ]);
+    mockGetActiveAttendanceMemberships.mockResolvedValue(new Map([
+      ["s_1", { name: "Aluno 1", classIds: new Set(["c_1"]) }],
+      ["transferred", { name: "Transferido", classIds: new Set(["c_2"]) }],
+    ]));
+    const signals = await getSignals({ organizationId: "org_1", nowIso });
+    expect(signals.filter(item => item.type === "repeated_absence").map(item => item.studentId)).toEqual(["s_1"]);
+    expect(mockGetActiveAttendanceMemberships).toHaveBeenCalledWith("org_1", ["s_1", "inactive", "transferred"]);
+  });
+
+  test("attributes a streak to its class and accepts a return only in that class", async () => {
+    const mark = (classId: string, date: string, status: string) => ({
+      id: classId + date, studentId: "s_1", classId, date, status, createdAt: date,
+    });
+    const rows = [
+      mark("c_2", "2026-02-15", "faltou"), mark("c_2", "2026-02-16", "faltou"),
+      mark("c_1", "2026-02-17", "presente"), mark("c_1", "2026-02-18", "faltou"),
+    ];
+    mockGetAttendanceSignalRecords.mockResolvedValue(rows);
+    const alerts = async () => {
+      __clearSignalEngineCacheForTests();
+      return (await getSignals({ organizationId: "org_1", nowIso })).filter(s => s.type === "repeated_absence");
+    };
+    expect(await alerts()).toHaveLength(0);
+    rows.push(mark("c_2", "2026-02-18", "faltou"));
+    expect(await alerts()).toEqual([expect.objectContaining({ classId: "c_2", studentId: "s_1", severity: "medium" })]);
+    rows.push(mark("c_2", "2026-02-19", "presente"));
+    expect(await alerts()).toHaveLength(0);
   });
 
   test("creates attendance_drop when recent average declines with threshold", async () => {
@@ -114,7 +133,7 @@ describe("signal engine", () => {
     expect(target?.studentId).toBe("s_1");
   });
 
-  test("minimal attendance fields produce identical signals, retaining history beyond 42 days and same-day createdAt ordering", async () => {
+  test("minimal attendance fields preserve signals, counting one lesson per date within the period", async () => {
     const full = [
       { id: "a", studentId: "s_1", date: "2026-02-18", status: "presente", createdAt: "2026-02-18T08:00:00Z" },
       ...[12, 13, 14].map(hour => ({ id: `b${hour}`, studentId: "s_1", date: "2026-02-18", status: "faltou", createdAt: `2026-02-18T${hour}:00:00Z` })),
@@ -123,12 +142,12 @@ describe("signal engine", () => {
     ].map(item => ({ ...item, classId: "c_1", note: "Nota fictícia não usada pelo sinal", painScore: 2 }));
     mockGetAttendanceSignalRecords.mockResolvedValue(full);
     const reference = await getSignals({ organizationId: "org_1", nowIso });
-    expect(reference.find(signal => signal.studentId === "s_1" && signal.type === "repeated_absence")?.severity).toBe("medium");
-    expect(reference.find(signal => signal.studentId === "s_2" && signal.type === "repeated_absence")?.severity).toBe("high");
+    expect(reference.find(signal => signal.studentId === "s_1" && signal.type === "repeated_absence")).toBeUndefined();
+    expect(reference.find(signal => signal.studentId === "s_2" && signal.type === "repeated_absence")?.severity).toBe("medium");
     __clearSignalEngineCacheForTests();
-    mockGetAttendanceSignalRecords.mockResolvedValue(full.map(({ id, studentId, date, status, createdAt }) => ({ id, studentId, date, status, createdAt })));
+    mockGetAttendanceSignalRecords.mockResolvedValue(full.map(({ id, classId, studentId, date, status, createdAt }) => ({ id, classId, studentId, date, status, createdAt })));
     expect(await getSignals({ organizationId: "org_1", nowIso })).toEqual(reference);
-    expect(mockGetAttendanceSignalRecords).toHaveBeenLastCalledWith({ organizationId: "org_1" });
+    expect(mockGetAttendanceSignalRecords).toHaveBeenLastCalledWith({ organizationId: "org_1", startIso: "2026-01-21", endIso: "2026-02-20" });
   });
 
   test("creates report_delay severity by 7/14 day windows", async () => {
@@ -218,8 +237,8 @@ describe("signal engine", () => {
     const requests = Array.from({ length: 4 }, () => getSignals({ organizationId: "org_1" }));
     for (let tick = 0; tick < 15; tick++) await Promise.resolve();
     expect(mockGetAttendanceSignalRecords).toHaveBeenCalledTimes(1);
-    expect(mockGetAttendanceSignalRecords).toHaveBeenCalledWith({ organizationId: "org_1" });
-    expect(mockGetClassStudentRecords).toHaveBeenCalledWith({ organizationId: "org_1" });
+    expect(mockGetAttendanceSignalRecords).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org_1" }));
+    expect(mockGetActiveAttendanceMemberships).not.toHaveBeenCalled();
     release([]);
     const signals = await Promise.all(requests);
     expect(signals.every(value => value === signals[0])).toBe(true);
@@ -245,7 +264,7 @@ describe("signal engine", () => {
       getSignals({ organizationId: "org-authorized-other", nowIso }),
     ]);
     expect(mockGetAttendanceSignalRecords).toHaveBeenCalledTimes(3);
-    expect(mockGetAttendanceSignalRecords).toHaveBeenCalledWith({ organizationId: "org-authorized-other" });
+    expect(mockGetAttendanceSignalRecords).toHaveBeenCalledWith({ organizationId: "org-authorized-other", startIso: "2026-01-21", endIso: "2026-02-20" });
   });
 
   test.each(["user", "session", "organization", "generation", "round trip"])("a pending %s change rejects every consumer and cannot populate the current cache", async kind => {

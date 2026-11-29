@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { compactUiMetrics, radius, shadow, spacing } from "../../theme/tokens";
 import { Pressable } from "../../ui/Pressable";
@@ -31,7 +31,6 @@ type Props = {
 const TABS = [
   ["adjustments", "Ajustes"],
   ["steps", "Etapas"],
-  ["library", "Biblioteca"],
 ] as const;
 const TABS_WITH_TOOLS = [...TABS, ["tools", "Ferramentas"]] as const;
 const TABBABLE = 'button, [href], input, select, textarea, [tabindex], [contenteditable="true"]';
@@ -120,7 +119,9 @@ export function CourtWorkspacePanel({ open, onToggle, onRequestClose, tab, onTab
   const compactWeb = mobile && Platform.OS === "web";
   const scale = mobile ? 1 : uiScale;
   const motion = useDisclosureMotion(open, { axis: mobile ? "y" : "x", distance: 24, duration: 200 });
-  const centered = tab === "library";
+  const [lastOpenTab, setLastOpenTab] = useState(tab);
+  if (open && tab !== lastOpenTab) setLastOpenTab(tab);
+  const centered = (open ? tab : lastOpenTab) === "library" && motion.mounted;
   const panelWidth = centered ? Math.min(560, width - 24) : mobile ? Math.min(440, width - 24) : 360;
   const panelBottom = mobile ? compactWeb ? bottom : Math.max(bottom, width < 460 ? 120 : bottom) : undefined;
   const panelHeight = Math.max(160, Math.min(compactWeb ? Math.min(380, height * .62) : 600, mobile ? height - top - (panelBottom ?? bottom) : (height - top - bottom) / scale));
@@ -134,12 +135,12 @@ export function CourtWorkspacePanel({ open, onToggle, onRequestClose, tab, onTab
   const webDialog = modal && Platform.OS === "web";
   const stackSheetHeader = hasTools && width < 380;
   const tabs = hasTools ? TABS_WITH_TOOLS : TABS;
-  const contents = { adjustments, steps, library, tools };
+  const contents = { adjustments, steps, tools };
   useCourtSheetFocus(webDialog && open, dialogId, onRequestClose, triggerRef);
   const tabList = (
     <View accessibilityRole="tablist" accessibilityLabel="Áreas da jogada" style={[styles.tabs, modal && (stackSheetHeader ? styles.stackedSheetTabs : styles.sheetTabs), { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
       {tabs.map(([value, label]) => {
-        const unavailable = disabled || (readOnly && value === "library");
+        const unavailable = disabled;
         return <Pressable suppressWebHoverFeedback disableWebPressScale key={value} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === value, disabled: unavailable }} aria-selected={tab === value} {...(webDialog ? { nativeID: `${dialogId}-tab-${value}`, "aria-controls": `${dialogId}-${value}`, tabIndex: !unavailable && tab === value ? 0 : -1, dataSet: { courtSheetTab: value } } : {})} disabled={unavailable} onPress={() => { if (!unavailable) onTabChange(value); }} style={({ hovered, pressed }) => [styles.tab, hasTools ? styles.sheetTab : mobile ? { minHeight: compactWeb ? 28 : 36 } : null, { backgroundColor: tab === value ? colors.primaryBg : hovered || pressed ? colors.secondaryBg : "transparent", opacity: disabled ? 0.55 : 1 }]}>
           <Text numberOfLines={1} style={{ color: tab === value ? colors.primaryText : colors.muted, fontSize: compactWeb ? 11 : 12, fontWeight: mobile && tab === value ? "600" : "400" }}>{label}</Text>
         </Pressable>;
@@ -156,9 +157,12 @@ export function CourtWorkspacePanel({ open, onToggle, onRequestClose, tab, onTab
           <GoAtletaIcon name="close" size={compactUiMetrics.iconSize} color={colors.text} />
         </Pressable>
       </View> : tabList}
+      <View accessibilityLabel="Conteúdo: Biblioteca" aria-hidden={!open || !centered} {...(Platform.OS === "web" ? { inert: !open || !centered } : {})} style={[styles.content, { display: centered ? "flex" : "none" }]}>
+        {library}
+      </View>
       {tabs.map(([value, label]) => {
         const active = open && tab === value;
-        return <View key={value} accessibilityLabel={`Conteúdo: ${label}`} {...(webDialog && !centered ? { nativeID: `${dialogId}-${value}`, role: "tabpanel", "aria-labelledby": `${dialogId}-tab-${value}` } : {})} pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"} aria-hidden={!active} {...(Platform.OS === "web" ? { inert: !active } : {})} style={[styles.content, { display: tab === value ? "flex" : "none" }]}>
+        return <View key={value} accessibilityLabel={`Conteúdo: ${label}`} {...(webDialog && !centered ? { nativeID: `${dialogId}-${value}`, role: "tabpanel", "aria-labelledby": `${dialogId}-tab-${value}` } : {})} pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"} aria-hidden={!active} {...(Platform.OS === "web" ? { inert: !active } : {})} style={[styles.content, { display: !centered && tab === value ? "flex" : "none" }]}>
           {contents[value]}
         </View>;
       })}

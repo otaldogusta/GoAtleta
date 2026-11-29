@@ -24,6 +24,7 @@ import { Pressable } from "../../ui/Pressable";
 import { useNativeSidebarController } from "../../ui/native-sidebar-controller";
 import { useResponsiveLayout } from "../../ui/use-responsive-layout";
 import { HomeShortcutSearch, type HomeSearchShortcut } from "../home/components/HomeShortcutSearch";
+import { AthleteHomeTraining, AthleteHomeWeek, formatAthleteHomeDate, getAthleteHomeWeekDays } from "./AthleteHomeScheduleUi";
 import { StudentAction, studentHighlighted } from "./StudentUi";
 import {
   formatImportantStudentFields,
@@ -49,8 +50,6 @@ const parseTime = (value: string) => {
   const match = value.match(/^(\d{2}):(\d{2})$/);
   return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null;
 };
-
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 const studentSearchShortcuts: readonly HomeSearchShortcut[] = [
   { id: "agenda", section: "Áreas do app", title: "Agenda", keywords: "treinos aulas plano da aula", href: "/student/agenda" },
@@ -154,21 +153,7 @@ export function StudentAthleteHome() {
     return () => clearInterval(timer);
   }, []);
 
-  const weekDays = useMemo(() => {
-    const mondayOffset = (now.getDay() + 6) % 7;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() - mondayOffset);
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(monday);
-      date.setDate(monday.getDate() + index);
-      return {
-        key: toLocalDateKey(date),
-        weekday: capitalize(date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")),
-        day: date.getDate(),
-        active: date.toDateString() === now.toDateString(),
-      };
-    });
-  }, [now]);
+  const weekDays = useMemo(() => getAthleteHomeWeekDays(now), [now]);
 
   const schedule = useMemo(() => {
     const result: ScheduleItem[] = [];
@@ -221,7 +206,7 @@ export function StudentAthleteHome() {
   const followingTraining = selectedTrainingIndex >= 0 ? schedule[selectedTrainingIndex + 1] ?? null : null;
   const latestNotification = inbox?.[0] ?? null;
   const firstName = student?.name?.trim().split(" ")[0] ?? "";
-  const todayLabel = capitalize(now.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }));
+  const todayLabel = formatAthleteHomeDate(now);
   const missingProfileFields = useMemo(
     () => getMissingImportantStudentFields(student ?? {}),
     [student],
@@ -342,40 +327,12 @@ export function StudentAthleteHome() {
               </View>
 
 
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4 }}>
-                {weekDays.map((day) => {
-                  const trainingIndex = resolveTrainingIndexForDate(schedule, day.key);
-                  const selected = effectiveSelectedDateKey === day.key;
-                  return (
-                    <Pressable
-                      key={day.key}
-                      accessibilityRole="button"
-                      accessibilityLabel={currentSchedule?.failed
-                        ? `${day.weekday}, dia ${day.day}`
-                        : trainingIndex >= 0 ? `Ver treino de ${day.weekday}, dia ${day.day}` : `Ver ${day.weekday}, dia ${day.day}, sem treino`}
-                      accessibilityState={{ selected }}
-                      aria-pressed={selected}
-                      onPress={() => animateToDate(day.key, weekDays.indexOf(day) > selectedDayIndex ? 1 : -1)}
-                      suppressWebHoverFeedback disableWebPressScale
-                      style={({ pressed, hovered }: any) => ({
-                        flex: 1,
-                        minHeight: metrics.touchTarget,
-                        borderRadius: radius.internal,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: metrics.smallGap,
-                        backgroundColor: selected ? colors.successBg : hovered ? colors.secondaryBg : "transparent",
-                        borderWidth: selected ? 1 : 0,
-                        borderColor: colors.successBorder,
-                        opacity: pressed ? 0.76 : 1,
-                      })}
-                    >
-                      <Text style={{ color: selected ? colors.success : colors.muted, fontSize: 11, fontWeight: "700" }}>{day.weekday}</Text>
-                      <Text style={{ color: selected ? colors.success : colors.text, fontSize: 14, fontWeight: "800" }}>{day.day}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <AthleteHomeWeek
+                days={weekDays}
+                selectedKey={effectiveSelectedDateKey}
+                hasTraining={(date) => currentSchedule?.failed ? undefined : resolveTrainingIndexForDate(schedule, date) >= 0}
+                onSelect={(date, index) => animateToDate(date, index > selectedDayIndex ? 1 : -1)}
+              />
 
               <View style={{ flexDirection: layout.supportsSplitView ? "row" : "column", gap: layout.density.pageGap, alignItems: "stretch" }}>
                 <View style={{ flex: layout.supportsSplitView ? 2 : undefined, minWidth: 0, gap: metrics.gap }}>
@@ -413,24 +370,14 @@ export function StudentAthleteHome() {
                           <Text accessibilityRole="alert" style={{ color: colors.text, fontWeight: "700" }}>Não foi possível carregar os treinos.</Text>
                           <StudentAction label="Tentar novamente" onPress={() => { void load(); }} />
                         </View>
-                      ) : selectedTraining ? (
-                        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: metrics.gap }}>
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: metrics.gap, flex: 1, minWidth: 120 }}>
-                            <View style={{ width: metrics.controlHeight, height: metrics.controlHeight, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.successBg }}><GoAtletaIcon name="classes" size={metrics.iconSize} color={colors.success} /></View>
-                            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                              <Text style={{ color: colors.muted, fontSize: layout.density.metadataFontSize }}>{selectedTraining.timeLabel}</Text>
-                              <Text style={{ color: colors.text, fontSize: layout.density.cardTitleFontSize, fontWeight: "800" }} numberOfLines={1}>{selectedTraining.className}</Text>
-                              <Text style={{ color: colors.muted, fontSize: layout.density.bodyFontSize }} numberOfLines={1}>{selectedTraining.unit}</Text>
-                            </View>
-                          </View>
-                          <StudentAction label="Ver detalhes" primary onPress={openTraining} />
-                        </View>
                       ) : (
-                        <View style={{ alignItems: "center", justifyContent: "center", gap: metrics.gap }}>
-                          <GoAtletaIcon name="calendar" size={metrics.iconSize} color={colors.muted} />
-                          <Text style={{ color: colors.text, fontSize: layout.density.cardTitleFontSize, fontWeight: "700" }}>Nenhum treino neste dia</Text>
-                          <Text style={{ color: colors.muted, fontSize: layout.density.metadataFontSize }}>Escolha outro dia ou arraste para o lado.</Text>
-                        </View>
+                        <AthleteHomeTraining
+                          training={selectedTraining}
+                          density={layout.density}
+                          actionLabel="Ver detalhes"
+                          onAction={openTraining}
+                          emptyDescription="Escolha outro dia ou arraste para o lado."
+                        />
                       )}
                     </Animated.View>
                   </View>

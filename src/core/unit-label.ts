@@ -2,8 +2,9 @@ import { normalizeUnitKey } from "./unit-key";
 
 const UNIT_CANONICAL: Record<string, string> = {
   "rede esperanca": "Rede Esperan\u00E7a",
-  "rede esportes pinhais": "Rede Esportes Pinhais",
-  "rede esportes pinhas": "Rede Esportes Pinhais",
+  "pinhais": "Pinhais",
+  "rede esportes pinhais": "Pinhais",
+  "rede esportes pinhas": "Pinhais",
 };
 
 export const canonicalizeUnitLabel = (value: string | null) => {

@@ -34,17 +34,20 @@ O backend resolve autorização, memória, governança, periodização e fontes.
   repetir, preservando texto novo no campo. A falha não entra no histórico como resposta.
   [Revisão por abas](../../ui/REVISAO_POR_ABAS_LOTE_2_2026-11-13.md).
 
-- Em 25/10, `getSignals` usa a projeção mínima de atletas das turmas; só consome
-  ID/nome/turma e não hidrata fichas completas ou finanças. Regras, severidades,
-  histórico, cache e modelos dos sinais permanecem iguais; igualdade de saída
-  validada em testes focados. [Evidências locais](../../operations/performance-lists-memory-local-2026-10-25.md).
-- Sinais operacionais conservam o histórico completo de faltas consecutivas.
+- Na consulta de trajetória, a matrícula ativa identifica a turma atual e os vínculos inativos compõem o histórico da mesma pessoa. A consulta considera as turmas acessíveis ao solicitante e preserva a identidade de cada atleta quando há homônimos.
+- Para emitir alertas nominais, `getSignals` consulta nome e vínculos ativos
+  dos candidatos que atingiram o limiar de faltas. Matrículas adicionais ativas
+  também contam. A leitura dispensa hidratar fichas e finanças.
+- O alerta nominal de faltas consecutivas considera as últimas 30 datas civis
+  incluindo hoje, com uma marcação por aluno, turma e data de aula. Uma presença
+  encerra a sequência naquela turma. A partir de três faltas seguidas, o Copilot
+  usa a mesma contagem do [filtro de frequência da turma](aulas-presenca.md).
   Leituras simultâneas compartilham somente trabalho pendente da mesma conta,
   geração, workspace inicial, organização solicitada e instante explícito.
   O cache curto de resultados usa esse contexto e relógio real; troca de contexto
   impede publicação antiga. O motor dispensa hidratação financeira do diretório.
-  Presenças usam projeção tipada de ID/aluno/data/status/criação, sem notas/dor;
-  `createdAt` conserva o desempate no mesmo dia e o histórico não é truncado.
+  Presenças usam projeção tipada de ID/turma/aluno/data/status/criação.
+  A marcação mais recente prevalece em caso de correção no mesmo dia.
   [Medições locais da segunda rodada](../../operations/performance-global-startup-round2-local-2026-10-24.md).
 - Organização ativa explícita, associação validada e turma pertencente ao workspace. Conteúdo de mensagens, memórias, documentos e snapshots nunca altera permissões.
 - `lessonContext` identifica versão, organização, turma e data. Cliente rejeita envelope incompatível; servidor fixa turma e descarta rascunho em `discuss`.

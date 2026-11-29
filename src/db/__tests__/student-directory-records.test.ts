@@ -31,7 +31,7 @@ jest.mock("../training-sessions", () => ({}));
 jest.mock("../../api/class-responsibles", () => ({}));
 jest.mock("../../api/notifications", () => ({}));
 // eslint-disable-next-line import/first -- isolated transports precede the actual module
-import { getClassStudentRecords, getStudentById, getStudentDirectoryRecords, getStudents, getStudentsByClass, updateStudentPhoto } from "../students";
+import { getActiveAttendanceMemberships, getClassStudentRecords, getStudentById, getStudentDirectoryRecords, getStudents, getStudentsByClass, updateStudentPhoto } from "../students";
 // eslint-disable-next-line import/first -- the real mocked identity error must match the adapter
 import { SessionIdentityChangedError } from "../../auth/session";
 
@@ -58,6 +58,40 @@ beforeEach(() => {
   mockOrganization = "org-a"; mockGeneration = 1; mockToken = "token-a"; mockPatch.mockResolvedValue([]);
   mockFinance.mockImplementation(async (_org: string, ids: string[]) => ids.map(student_id => ({ student_id, status: "regular" })));
 });
+test("attendance membership projection keeps active primary and additional classes under the same identity", async () => {
+  mockGet.mockImplementation(async (path: string, identity: typeof mockIdentity) => {
+    const query = new URL(path, "https://fixture.test").searchParams;
+    expect(query.get("organization_id")).toBe("eq.org-a");
+    expect(identity).toEqual(mockIdentity);
+    if (query.get("offset") !== "0") return [];
+    if (path.startsWith("/students?")) {
+      expect(query.get("select")).toBe("id,name,classid,membership_status");
+      return [
+        { id: "current", name: "Atual", classid: "new", membership_status: "active" },
+        { id: "paused", name: "Inativo", classid: "old", membership_status: "inactive" },
+      ];
+    }
+    expect(query.get("select")).toBe("id,student_id,class_id");
+    expect(query.get("status")).toBe("eq.active");
+    return [{ id: "e1", student_id: "current", class_id: "second" }, { id: "e2", student_id: "paused", class_id: "second" }];
+  });
+  const memberships = await getActiveAttendanceMemberships("org-a", ["current", "paused"]);
+  expect(memberships).toEqual(new Map([["current", { name: "Atual", classIds: new Set(["new", "second"]) }]]));
+});
+
+test("only an absent additional-enrollment table permits primary-only follow-up", async () => {
+  let error = new Error("relation \"public.student_class_enrollments\" does not exist");
+  mockGet.mockImplementation(async (path: string) => {
+    if (path.startsWith("/student_class_enrollments?")) throw error;
+    const query = new URL(path, "https://fixture.test").searchParams;
+    return query.get("offset") === "0" ? [{ id: "active", classid: "primary", name: "Atual", membership_status: "active" }] : [];
+  });
+  const memberships = await getActiveAttendanceMemberships("org-a", ["active"]);
+  expect(memberships.get("active")?.classIds).toEqual(new Set(["primary"]));
+  error = new Error("permission denied for table student_class_enrollments");
+  await expect(getActiveAttendanceMemberships("org-a", ["active"])).rejects.toBe(error);
+});
+
 test("5,000 typed directory and avatar records retain all selected fields/order without writing a partial full cache", async () => {
   const rows = Array.from({ length: 5000 }, (_, index) => row(index)); install(rows);
   mockStore.set("students_org-a", [{ id: "existing-full" }]);

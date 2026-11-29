@@ -5,6 +5,11 @@ leituras não comprovam sincronização remota, hardware ou uso em aula.
 
 ## Responsabilidade e fluxo
 
+Na chamada web integrada, a lista fica disponível antes das fotos. O editor
+consulta ID, nome, situação da matrícula e referência de foto nas turmas
+principais e nos vínculos adicionais ativos. A visão geral carrega o próprio
+resumo ao abrir. [Medições e validação local](../../operations/desempenho-fluxos-2026-11-23.md).
+
 A aula datada relaciona plano, execução, chamada e relatório. A frequência manual
 e o check-in NFC têm persistências distintas; exportações apresentam recortes
 operacionais. O scanner QR existente é uma ferramenta mobile de leitura de conteúdo.
@@ -15,6 +20,10 @@ O marcador Hoje aparece junto à data somente quando ela é a data atual. A
 operação da aula fica oculta nas datas futuras. Ao entrar na Chamada em um
 dia sem aula, a entrada usa a última data configurada. A contagem da Visão
 geral usa o elenco elegível e os registros da Chamada para a mesma data.
+
+Uma reposição de feriado confirmada entra na navegação da turma na data
+efetiva, inclusive fora da grade semanal. A ocorrência original fica
+sem chamada. [Contrato da Agenda](../../ui/AGENDA_EVENTOS_INTEGRADOS.md).
 
 ## Onde começar
 
@@ -36,6 +45,11 @@ geral usa o elenco elegível e os registros da Chamada para a mesma data.
 
 ## Contratos a preservar
 
+- Na grade do PDF de chamadas, cada data de aula prevista no período tem uma coluna.
+  Um traço indica que não há marcação exibida para aquele aluno naquele dia.
+  Só marcações de presença e falta entram nos totais.
+  [Exportação de chamadas](../../ui/EXPORTACAO_CHAMADAS.md).
+
 - Na web, o painel de NFC leva à chamada manual de uma turma válida da
   instituição atual. No histórico individual, total e frequência seguem o filtro
   de data. [Revisão por abas](../../ui/REVISAO_POR_ABAS_LOTE_2_2026-11-13.md).
@@ -53,8 +67,8 @@ geral usa o elenco elegível e os registros da Chamada para a mesma data.
   serial por faixa e orçamento/identidade/falha compartilhados; demais leituras seguem seriais.
   A leitura global sem intervalo solicita páginas de 1.000; intervalos mantêm 500.
   O término exige página vazia, inclusive quando o servidor limita a resposta a
-  menos linhas. Não reduzir o histórico para acelerar sinais de faltas consecutivas.
-  Sinais usam DTO explícito de ID/aluno/data/status/criação pelo mesmo pager
+  menos linhas. Carregar todas as páginas do período solicitado.
+  Sinais usam DTO explícito de ID/turma/aluno/data/status/criação pelo mesmo pager
   guardado; o leitor completo conserva oito campos e as exportações são preservadas.
   [Comparação integral Auth/RLS da segunda rodada](../../operations/performance-global-startup-round2-local-2026-10-24.md).
   A continuação de 24/10 otimiza a avaliação das políticas SELECT por escopo,
@@ -73,11 +87,19 @@ geral usa o elenco elegível e os registros da Chamada para a mesma data.
   plano aplicado e execução concluída permanecem estados diferentes.
 - Presença não marcada continua `undefined`; não converter alunos ainda não
   marcados em falta por efeito de renderização ou leitura incompleta.
+- Na lista da turma, Mais filtros → Frequência permite consultar as matrículas ativas pelos registros dos
+  últimos 30 dias. Três faltas seguidas ou somente faltas no período levam a
+  Acompanhar faltas. Com presença exige presença registrada; Sem chamada indica
+  ausência de registros. A chamada inclui os ativos mesmo após faltas seguidas.
+  [Regra por turma e aluno](../../../src/screens/students/application/class-attendance-frequency.ts).
 - Ao salvar a chamada visível, preservar registros carregados de alunos ocultos;
   alunos com registro naquela data permanecem acessíveis no recorte histórico.
 - A chamada incorporada guarda marcações e observações concluídas como rascunho
   por conta, organização, turma e data. No web, uma chamada já aberta pode ser
-  retomada offline na data selecionada. Falhas de gravação local mantêm o aviso
+  retomada offline na data selecionada. No Android, abrir pelo ícone durante
+  uma falha de conexão permite retomar a última chamada carregada pelo professor
+  com sessão válida e organização correspondente. Quando habilitada, a biometria
+  precede a exibição do elenco. Falhas de gravação local mantêm o aviso
   até recuperar ou descartar a edição. As edições offline sincronizam ao reconectar
   se o servidor confirmar a versão. [Contrato offline](../../architecture/offline-write-identity.md#contrato-de-chamada).
 - A data inicial procura a aula agendada recente ainda incompleta, considerando
@@ -89,8 +111,13 @@ geral usa o elenco elegível e os registros da Chamada para a mesma data.
 - Vincular tag é ação administrativa; não reassociar tag ocupada silenciosamente.
 - O scanner QR atual não grava presença: exibe conteúdo e permite copiar/abrir URL.
   Não descrever QR como alternativa completa ao check-in NFC sem implementação.
-- Exportação consolidada mantém identidade da turma antes de mês/ano. PDF abre
-  com resumo e depois usa grades mensais por atleta/data, com horário, dias,
+- Na ficha da turma, Exportar chamada abre a lista mensal. Antes do download, a
+  aba de configurações permite ajustar o nome da turma, a unidade e as colunas
+  impressas nesta cópia. [Lista mensal da turma](../../ui/EXPORTACAO_CHAMADAS.md#lista-mensal-da-turma).
+- Na exportação consolidada, a aba Filtros define o recorte e Configurações permite
+  editar a instituição do cabeçalho e o nome e a unidade de cada turma no PDF. O documento começa com o
+  resumo das turmas do recorte, inclusive as zeradas, com professor e estagiários em colunas próprias,
+  e agrupa as grades mensais por turma, com horário, dias,
   faixa etária, nível, grupo, local e professores da configuração atual.
   Cada turma termina todos os meses antes da próxima; continuações repetem contexto,
   cabeçalho e legenda. `-` significa sem registro no recorte, nunca falta implícita.

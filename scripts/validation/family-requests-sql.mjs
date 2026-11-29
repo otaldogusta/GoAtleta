@@ -72,9 +72,44 @@ try {
   assert.equal((await db.query('select count(*)::int n from organization_members where user_id=$1',[parent])).rows[0].n,0);
   await actor(parent);
   await rejects(()=>db.query('select create_guardian_athlete_invite($1,$2,$3,$4)',[org,'s2','a'.repeat(64),'child@example.com']),/NOT_AUTHORIZED/);
-  await db.query('select create_guardian_athlete_invite($1,$2,$3,$4)',[org,'s','a'.repeat(64),'child@example.com']);
-  const invite=(await db.query('select * from student_relationship_invites')).rows[0];
+  const issue = (token, email) => db.query('select create_guardian_athlete_invite($1,$2,$3,$4)', [org,'s',token.repeat(64),email]);
+  const inviteRow = async (token) => (await db.query('select * from student_relationship_invites where token_hash=$1',[token.repeat(64)])).rows[0];
+  await issue('1','old-child@example.com');
+  await issue('2','other-child@example.com');
+  await issue('3','expired-child@example.com');
+  await db.exec(`update student_relationship_invites set created_at=now()-interval '3 days' where token_hash=repeat('1',64);
+    update student_relationship_invites set created_at=now()-interval '2 days',expires_at=now()-interval '1 day' where token_hash=repeat('3',64);`);
+  await db.query(`insert into student_relationship_invites(organization_id,student_id,token_hash,invited_email,invited_via,relationship_kind,created_by)
+    values($1,'s',repeat('4',64),'club@example.com','link','athlete',$3),
+          ($2,'foreign',repeat('5',64),'foreign@example.com','link','athlete',$3),
+          ($1,'s2',repeat('6',64),'sibling@example.com','link','athlete',$3)`, [org,foreign,admin]);
+  await db.exec(await sql('20261128000151_guardian_single_pending_athlete_invite.sql'));
+  assert.equal((await inviteRow('1')).revocation_reason,'superseded');
+  assert.equal((await inviteRow('2')).revoked_at,null);
+  assert.equal((await inviteRow('3')).revocation_reason,'superseded');
+  await rejects(()=>issue('4','fresh@example.com'),/duplicate key/);
+  assert.equal((await inviteRow('2')).revoked_at,null);
+  await db.exec('savepoint another_guardian');
+  await db.query(`insert into student_relationships(organization_id,student_id,user_id,relationship_kind,status,created_by)
+    values($1,'s',$3,'guardian','active',$4), ($1,'s2',$3,'guardian','active',$4), ($2,'foreign',$3,'guardian','active',$4)`,
+  [org,foreign,child,admin]);
+  await actor(child);
+  await db.query('select create_guardian_athlete_invite($1,$2,$3,$4)',[org,'s2','8'.repeat(64),'sibling-guardian@example.com']);
+  await db.query('select create_guardian_athlete_invite($1,$2,$3,$4)',[foreign,'foreign','9'.repeat(64),'foreign-guardian@example.com']);
+  await issue('7','new-recipient@example.com');
+  assert.equal((await inviteRow('2')).revoked_by,child);
+  assert.equal((await inviteRow('7')).revoked_at,null);
+  assert.equal((await inviteRow('8')).revoked_at,null);
+  assert.equal((await inviteRow('9')).revoked_at,null);
+  await db.exec('rollback to savepoint another_guardian; release savepoint another_guardian');
+  await actor(parent);
+  await issue('a','child@example.com');
+  const invite=await inviteRow('a');
   assert.equal(invite.relationship_kind,'athlete'); assert.equal(invite.can_pay,false);
+  assert.equal((await inviteRow('2')).revocation_reason,'superseded');
+  assert.equal((await inviteRow('2')).revoked_by,parent);
+  for (const token of ['4','5','6']) assert.equal((await inviteRow(token)).revoked_at,null);
+  await rejects(()=>db.query('select claim_student_relationship_invite_v1($1,$2,$3)',['2'.repeat(64),child,'other-child@example.com']),/REVOKED/);
   await rejects(()=>db.query('select claim_student_relationship_invite_v1($1,$2,$3)',['a'.repeat(64),child,'wrong@example.com']),/EMAIL_MISMATCH/);
   const receipt=(await db.query('select claim_student_relationship_invite_v1($1,$2,$3) receipt',['a'.repeat(64),child,'child@example.com'])).rows[0].receipt;
   assert.equal(receipt.status,'claimed');
@@ -155,6 +190,6 @@ try {
   }
   await db.exec('rollback');
   assert.equal((await db.query('select count(*)::int n from student_relationships')).rows[0].n,0);
-  console.log('Family requests SQL passed: org scope, no staff grants, siblings, multiple guardians/institutions, identity, expiry, revocation, role grants, replay and rollback (isolated PostgreSQL).');
+  console.log('Family requests SQL passed: org scope, no staff grants, siblings, multiple guardians/institutions, invite replacement, backfill, identity, expiry, revocation, role grants, replay and rollback (isolated PostgreSQL).');
 } catch (error) { console.error(error.message); process.exitCode=1; }
 finally { await db.close(); }

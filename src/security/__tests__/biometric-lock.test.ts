@@ -1,4 +1,9 @@
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+import { getBiometricsEnabled } from "../biometric-settings";
 import {
+    BiometricLockProvider,
+    useBiometricLock,
     nextBiometricFailureState,
     shouldAllowBiometricLoginPrompt,
     shouldLockBiometricSession,
@@ -79,4 +84,29 @@ describe("biometric-lock core", () => {
       })
     ).toBe(false);
   });
+});
+
+test("a restored native session never exposes enabled biometrics as hydrated and unlocked", async () => {
+  let resolvePreference!: (enabled: boolean) => void;
+  jest.mocked(getBiometricsEnabled).mockImplementationOnce(() => new Promise(resolve => { resolvePreference = resolve; }));
+  const states: { preferenceLoaded: boolean; isEnabled: boolean; isUnlocked: boolean }[] = [];
+  function Probe() {
+    const { preferenceLoaded, isEnabled, isUnlocked } = useBiometricLock();
+    states.push({ preferenceLoaded, isEnabled, isUnlocked });
+    return null;
+  }
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(React.createElement(BiometricLockProvider, {
+      sessionActive: true, onForceRelogin: jest.fn(), children: React.createElement(Probe),
+    }));
+  });
+  try {
+    expect(states.every(state => !state.preferenceLoaded)).toBe(true);
+    await act(async () => { resolvePreference(true); });
+    expect(states.at(-1)).toEqual({ preferenceLoaded: true, isEnabled: true, isUnlocked: false });
+    expect(states.some(state => state.preferenceLoaded && (!state.isEnabled || state.isUnlocked))).toBe(false);
+  } finally {
+    act(() => tree.unmount());
+  }
 });

@@ -1,5 +1,6 @@
 import { assertSessionIdentity, getSessionIdentity, getValidAccessToken, SessionIdentityChangedError } from "../auth/session";
 import { getActiveOrganizationId, getReadCacheGeneration } from "../db/client";
+import { createProfileRequestId } from "../core/profile-request-id";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./config";
 
 const STUDENT_PHOTO_BUCKET = "student-photos";
@@ -75,8 +76,10 @@ export const getStudentPhotoObjectPath = (photoUrl: string | null | undefined) =
   if (!value) return null;
 
   try {
-    const parsed = new URL(value);
     const base = new URL(SUPABASE_URL);
+    const parsed = value.startsWith(`/storage/v1/object/public/${STUDENT_PHOTO_BUCKET}/`)
+      ? new URL(value, base)
+      : new URL(value);
     if (parsed.origin !== base.origin) return null;
 
     const markers = [
@@ -87,11 +90,12 @@ export const getStudentPhotoObjectPath = (photoUrl: string | null | undefined) =
     const marker = markers.find((candidate) => parsed.pathname.startsWith(candidate));
     if (!marker) return null;
 
-    return parsed.pathname
+    const path = parsed.pathname
       .slice(marker.length)
       .split("/")
-      .map((segment) => decodeURIComponent(segment))
-      .join("/");
+      .map((segment) => decodeURIComponent(segment));
+    if (path.some((segment) => !segment || segment === "." || segment === ".." || /[/\\]/.test(segment))) return null;
+    return path.join("/");
   } catch {
     return null;
   }
@@ -187,7 +191,7 @@ export const getStudentPhotoAccessUrl = async (
         ? signedPath
         : `${base}/storage/v1${signedPath.startsWith("/") ? "" : "/"}${signedPath}`;
       // Keep the stored version on the signed URL so replacing an avatar invalidates image caches.
-      const version = new URL(value).searchParams.get("v");
+      const version = new URL(value, base).searchParams.get("v");
       const signedUrl = version
         ? `${signedUrlBase}${signedUrlBase.includes("?") ? "&" : "?"}v=${encodeURIComponent(version)}`
         : signedUrlBase;
@@ -238,6 +242,51 @@ const blobFromUri = async (uri: string) => {
   if (!response.ok) throw new Error("Failed to read selected image");
   return await response.blob();
 };
+
+export async function uploadFamilyAthletePhoto(params: {
+  organizationId: string;
+  studentId: string;
+  uri: string;
+  assertCurrent: () => void;
+}) {
+  const path = `${params.organizationId}/${params.studentId}/guardian-${createProfileRequestId()}`;
+  const body = await blobFromUri(params.uri);
+  const headers = await getAuthHeaders("image/jpeg");
+  params.assertCurrent();
+  const base = SUPABASE_URL.replace(/\/$/, "");
+  const res = await fetch(`${base}/storage/v1/object/${STUDENT_PHOTO_BUCKET}/${encodeObjectPath(path)}`, {
+    method: "POST",
+    headers,
+    body,
+  });
+  params.assertCurrent();
+  if (!res.ok) throw new Error("Não foi possível enviar a foto.");
+  return `/storage/v1/object/public/${STUDENT_PHOTO_BUCKET}/${encodeObjectPath(path)}`;
+}
+
+export async function getFamilyAthletePhotoAccessUrl(
+  photoUrl: string,
+  scope: { organizationId: string; studentId: string; assertCurrent: () => void },
+) {
+  const path = getStudentPhotoObjectPath(photoUrl);
+  if (!path || !path.startsWith(`${scope.organizationId}/${scope.studentId}/`)) return null;
+  const headers = await getAuthHeaders("application/json");
+  scope.assertCurrent();
+  const base = SUPABASE_URL.replace(/\/$/, "");
+  const res = await fetch(`${base}/storage/v1/object/sign/${STUDENT_PHOTO_BUCKET}/${encodeObjectPath(path)}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ expiresIn: 60 }),
+  });
+  scope.assertCurrent();
+  if (!res.ok) return null;
+  const payload = await res.json() as { signedURL?: string; signedUrl?: string };
+  scope.assertCurrent();
+  const signedPath = payload.signedURL ?? payload.signedUrl;
+  if (!signedPath) return null;
+  const url = new URL(signedPath.startsWith("/object/") ? `/storage/v1${signedPath}` : signedPath, base);
+  return url.origin === new URL(base).origin ? url.href : null;
+}
 
 export const uploadStudentPhoto = async (params: {
   organizationId: string;

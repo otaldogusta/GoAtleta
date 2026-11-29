@@ -14,6 +14,14 @@ const rendererUrl = new URL(
   import.meta.resolve("@react-pdf/renderer")
 ).href;
 const reactUrl = import.meta.resolve("react");
+let fontSource = (await readFile(`${root}/src/pdf/attendance-font.web.ts`, "utf8"))
+  .replace("@react-pdf/renderer/lib/react-pdf.browser", rendererUrl);
+for (const file of ["Inter-Regular.ttf", "Inter-Bold.ttf"]) {
+  const path = `/scouting-live/fonts/${file}`;
+  const bytes = await readFile(`${root}/public${path}`);
+  fontSource = fontSource.replace(path, `data:font/ttf;base64,${bytes.toString("base64")}`);
+}
+const fontModuleUrl = `data:text/javascript;base64,${Buffer.from(fontSource).toString("base64")}`;
 const groupSource = await readFile(`${root}/src/screens/classes/application/attendance-export-groups.ts`, "utf8");
 const groupModuleUrl = `data:text/javascript;base64,${Buffer.from(ts.transpileModule(groupSource, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
@@ -28,7 +36,8 @@ const compiledDocument = ts
     },
     fileName: documentSourcePath,
   })
-  .outputText.replace('from "../screens/classes/application/attendance-export-groups"', `from "${groupModuleUrl}"`).replace('from "react"', `from "${reactUrl}"`)
+  .outputText.replace('from "./attendance-font.web"', `from "${fontModuleUrl}"`)
+  .replace('from "../screens/classes/application/attendance-export-groups"', `from "${groupModuleUrl}"`).replace('from "react"', `from "${reactUrl}"`)
   .replace(
     'from "@react-pdf/renderer/lib/react-pdf.browser"',
     `from "${rendererUrl}"`

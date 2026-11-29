@@ -723,6 +723,8 @@ export default function AssistantScreen() {
           studentId: string | null;
         } => Boolean(signal && typeof signal === "object" && "id" in signal)
       )
+      .filter(signal => signal.type !== "repeated_absence" ||
+        Boolean(signal.classId && classNameById.has(signal.classId) && (!classId || signal.classId === classId)))
       .slice(0, 2)
       .map((signal, index) => {
         const signalClassLabel =
@@ -746,8 +748,8 @@ export default function AssistantScreen() {
             id,
             title: "Plano para faltas",
             icon: "students",
-            description: "Estruture ações para reduzir faltas consecutivas.",
-            prompt: `Crie uma estratégia prática para reduzir faltas consecutivas em ${classContextTarget}.`,
+            description: `${signalClassLabel} · ${signal.title}`,
+            prompt: `Sugira um plano de acompanhamento de faltas para ${signalClassLabel}.`,
             tint: colors.warningText,
             contextLabel: signalClassLabel,
           };
@@ -797,6 +799,7 @@ export default function AssistantScreen() {
     return Array.from(dedup.values()).slice(0, 4);
   }, [
     classNameById,
+    classId,
     assistantScopeLabel,
     classContextTarget,
     colors.infoText,

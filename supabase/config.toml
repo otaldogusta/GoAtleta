@@ -146,3 +146,6 @@ verify_jwt = false
 # require a verified Supabase user and current class membership.
 [functions.scouting-video-share]
 verify_jwt = false
+
+[functions.student-additional-guardian]
+verify_jwt = true

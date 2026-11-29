@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Go Atleta · Quadra Visual · proposta local</title>
+  <style>
+    html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    html, body { scrollbar-gutter: auto; }
+    #root { display: flex; flex: 1; }
+    * { scrollbar-width: thin; scrollbar-color: rgba(14, 23, 41, .16) transparent; }
+    html[data-goatleta-theme="dark"] * { scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+    [aria-label="Ferramentas da quadra"] * { scrollbar-width: none; }
+
+    /* Changes apply to the original editor controls on portrait mobile. */
+    @media (360px <= width <= 700px) and (min-height: 600px) and (orientation: portrait) {
+      :root {
+        --court-accent: #0e1729;
+        --court-accent-text: #fff;
+        --court-divider: rgba(14, 23, 41, .12);
+      }
+      :root[data-goatleta-theme="dark"] {
+        --court-accent: #3ddc84;
+        --court-accent-text: #0a1322;
+        --court-divider: rgba(241, 244, 249, .12);
+      }
+
+      /* The scrolling shortcuts stay in place. Their existing Tools button
+         is positioned relative to the rail, in space reserved before Layers. */
+      [aria-label="Ferramentas da quadra"] > :has([aria-label="Mais ferramentas"]),
+      [aria-label="Ferramentas da quadra"] > :has([aria-label="Mais ferramentas"]) > div {
+        position: static !important;
+        transform: none !important;
+      }
+      [aria-label="Ferramentas da quadra"] > :has([aria-label="Camadas"]) {
+        margin-top: 48px;
+      }
+      [aria-label="Ferramentas da quadra"] [aria-label="Mais ferramentas"] {
+        position: absolute !important;
+        left: 3px;
+        bottom: 53px;
+        z-index: 1;
+        flex-direction: column;
+        gap: 1px;
+        border-radius: 12px;
+        background-color: var(--court-accent) !important;
+        color: var(--court-accent-text);
+      }
+      [aria-label="Ferramentas da quadra"] [aria-label="Mais ferramentas"]::after {
+        content: "Mais";
+        font: 600 10px / 1.2 system-ui, sans-serif;
+      }
+      [aria-label="Ferramentas da quadra"] [aria-label="Mais ferramentas"] > [aria-hidden="true"] {
+        font-size: 17px !important;
+        color: var(--court-accent-text) !important;
+      }
+      [aria-label="Ferramentas da quadra"] [aria-label="Mais ferramentas"]:focus-visible {
+        outline: 2px solid var(--court-accent-text);
+        outline-offset: -4px;
+      }
+
+      [aria-label="Painel Ferramentas"] {
+        top: auto !important;
+        height: max-content;
+        max-height: calc(100% - 228px);
+        padding: 10px;
+        gap: 6px;
+      }
+      [aria-label="Painel Ferramentas"] > div:nth-child(2) {
+        min-height: 0;
+        overscroll-behavior: contain;
+      }
+      [aria-label="Painel Ferramentas"] > div:nth-child(2) > div {
+        gap: 6px !important;
+        padding-bottom: 2px !important;
+      }
+      [aria-label="Painel Ferramentas"] > div:nth-child(2) > div > :not(:has([role="button"])) {
+        margin-top: 4px !important;
+        font-size: 13px !important;
+      }
+      [aria-label="Painel Ferramentas"] :has(> [role="button"][aria-label^="Adicionar "]) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44px;
+        align-items: stretch;
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        border: 1px solid var(--court-divider);
+        border-radius: 10px;
+      }
+      [aria-label="Painel Ferramentas"] :has(> [role="button"][aria-label^="Adicionar "]) > [role="button"] {
+        position: relative !important;
+        inset: auto !important;
+        width: auto !important;
+        min-width: 0;
+        min-height: 44px;
+        height: auto;
+        border-width: 0;
+        border-radius: 9px;
+      }
+      [aria-label="Painel Ferramentas"] :has(> [role="button"][aria-label^="Adicionar "]) > [role="button"]:first-child {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 4px;
+        padding: 4px 6px;
+      }
+      [aria-label="Painel Ferramentas"] :has(> [role="button"][aria-label^="Adicionar "]) > [role="button"]:first-child > div {
+        min-width: 0;
+        text-align: left !important;
+      }
+      [aria-label="Painel Ferramentas"] :has(> [role="button"][aria-label^="Adicionar "]) > [role="button"]:first-child svg {
+        width: 14px;
+        height: 14px;
+        flex: 0 0 14px;
+      }
+      [aria-label="Painel Ferramentas"] [role="button"]:focus-visible {
+        outline: 2px solid var(--court-accent);
+        outline-offset: -3px;
+      }
+      [aria-label="Painel Ferramentas"] [aria-label="Fechar painel"] {
+        min-width: 44px;
+        min-height: 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    // Relate the real trigger and panel without moving nodes managed by React.
+    const panelId = "proposta-quadra-ferramentas";
+    const syncToolsState = () => {
+      const trigger = document.querySelector('[aria-label="Ferramentas da quadra"] [aria-label="Mais ferramentas"]');
+      if (!trigger) return;
+      const panel = document.querySelector('[aria-label="Painel Ferramentas"]');
+      trigger.setAttribute("aria-expanded", String(Boolean(panel)));
+      if (panel) {
+        panel.id = panelId;
+        trigger.setAttribute("aria-controls", panelId);
+      } else {
+        trigger.removeAttribute("aria-controls");
+      }
+    };
+    const toolsObserver = new MutationObserver(syncToolsState);
+    toolsObserver.observe(document.body, { subtree: true, childList: true });
+  </script>
+  <script src="/scripts/court-mobile-qa-entry.bundle?platform=web&amp;dev=true&amp;hot=false&amp;transform.engine=hermes&amp;transform.bytecode=0" defer></script>
+</body>
+</html>
