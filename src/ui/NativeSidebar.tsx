@@ -1,6 +1,7 @@
 import { usePathname, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { OperationalText as Text } from "./OperationalText";
 
 import { useAuth } from "../auth/auth";
@@ -224,8 +225,9 @@ export function NativeSidebar({
   };
 
   return (
-    <View
+    <SafeAreaView
       accessibilityLabel="Navegação principal"
+      edges={drawerOpen === undefined ? ["top", "bottom"] : []}
       style={{
         width: expanded ? NATIVE_SIDEBAR_EXPANDED_WIDTH : COMPACT_WIDTH,
         height: "100%",
@@ -621,6 +623,6 @@ export function NativeSidebar({
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </SafeAreaView>
   );
 }

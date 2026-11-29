@@ -68,6 +68,10 @@ larguras; abaixo desse limite, os alunos usam o layout compacto.
 
 ## Shell e navegação
 
+No workspace nativo, a barra lateral fixa acomoda as barras do sistema nas
+áreas seguras superior e inferior. No menu modal do celular, a área segura é
+aplicada pelo contêiner do menu.
+
 - Abaixo de `768 px`, a sidebar compacta não é renderizada e a navegação
   inferior fica disponível, respeitando as exceções de rota existentes. O
   botão de menu do cabeçalho abre a navegação lateral apenas como overlay.

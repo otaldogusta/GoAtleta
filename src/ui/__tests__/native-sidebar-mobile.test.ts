@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { NativeSidebar } from "../NativeSidebar";
 
@@ -105,6 +106,25 @@ describe("native mobile sidebar", () => {
     expect(nativeSidebar).toContain('accessibilityLabel="Menu de perfil"');
     expect(nativeSidebar).toContain("Perfil e configurações");
     expect(nativeSidebar).toContain('accessibilityLabel="Sair da conta"');
+  });
+
+  it.each([
+    [undefined, ["top", "bottom"]],
+    [true, []],
+  ] as const)("reserves system bar space once (drawerOpen=%s)", (drawerOpen, edges) => {
+    let renderer: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        React.createElement(NativeSidebar, {
+          role: "prof",
+          visible: true,
+          canExpand: false,
+          drawerOpen,
+        }),
+      );
+    });
+    expect(renderer!.root.findByType(SafeAreaView).props.edges).toEqual(edges);
+    act(() => renderer!.unmount());
   });
 
   it("closes the profile popup whenever the mobile drawer closes", () => {

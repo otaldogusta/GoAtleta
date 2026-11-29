@@ -71,6 +71,9 @@ primitives não devem conhecer banco, RLS ou integrações privilegiadas.
 - As abas de professor/coordenação definem o fundo da cena com o tema atual,
   incluindo o intervalo em que a rota ainda aguarda permissões ou importação.
 
+- A barra lateral nativa fixa respeita as áreas seguras superior e inferior.
+  No menu modal, o contêiner do `AppShell` aplica a área segura.
+
 - Na web, `RootWebShell` conserva os ancestrais do Stack entre rotas;
   `AppShell.chromeVisible` altera apenas o chrome. Não alternar Fragment/shell
   acima do navegador. [Causa e validação local](../../operations/class-return-retention-local-2026-10-26.md).
