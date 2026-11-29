@@ -444,7 +444,11 @@ function Units({ organizationId, canEdit, visible, onUnitChanged }: {
   const showingUnits = useRef(visible);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useLayoutEffect(() => { showingUnits.current = visible; }, [visible]);
-  useEffect(() => { if (!visible) setConfirmedGooglePreview(undefined); }, [visible]);
+  const [previouslyVisible, setPreviouslyVisible] = useState(visible);
+  if (previouslyVisible !== visible) {
+    setPreviouslyVisible(visible);
+    if (!visible) setConfirmedGooglePreview(undefined);
+  }
   useEffect(() => {
     let current = true;
     listOrganizationUnits(organizationId).then(names => {

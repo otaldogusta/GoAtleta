@@ -341,7 +341,10 @@ export default function PendingScreen() {
   }>();
   const [organizationSelection, setOrganizationSelection] =
     useState<(AccessRequestOrganization & { selectedBy: string }) | null>(null);
-  const [enrollmentOrganization, setEnrollmentOrganization] = useState<typeof organizationSelection>(null);
+  const [enrollmentEntry, setEnrollmentEntry] = useState<{
+    organization: NonNullable<typeof organizationSelection>;
+    requestState: string;
+  } | null>(null);
   const [submittedAccessId, setSubmittedAccessId] = useState<string | null>(null);
   const [choosingAnotherInstitution, setChoosingAnotherInstitution] = useState(false);
   const sessionUserId = session?.user.id;
@@ -379,7 +382,7 @@ export default function PendingScreen() {
     loading: accessRequestLoading,
     observedPending: observedAthletePending,
     reload: loadAccessRequest,
-  } = usePendingAccessRequest(session?.user.id ?? null);
+  } = usePendingAccessRequest(sessionUserId ?? null);
   const linkingFromFamily = returnTo === "/family/profile" && (role === "family" || availableRoles.includes("family"));
   const hidePriorRequest = linkingFromFamily && (
     choosingAnotherInstitution || (latestAccessRequest?.status === "approved" &&
@@ -867,11 +870,10 @@ export default function PendingScreen() {
   const hasTerminalInviteIssue = isTerminalPendingInviteIssue(pendingViewState);
   const isChoosingInstitution = pendingViewState === "waiting" && !studentAccessCopy &&
     accessRequest?.status !== "approved" && accessRequest?.status !== "pending";
+  const enrollmentRequestState = `${accessRequest?.id ?? ""}:${accessRequest?.status ?? ""}`;
   const showEnrollment = isChoosingInstitution && requestMode === "family" && requestIntent &&
-    validRelationshipRequest && !hasOrganizationDraft && selectedOrganization && enrollmentOrganization === selectedOrganization;
-  useEffect(() => {
-    if (!isChoosingInstitution) setEnrollmentOrganization(null);
-  }, [isChoosingInstitution]);
+    validRelationshipRequest && !hasOrganizationDraft && selectedOrganization &&
+    enrollmentEntry?.organization === selectedOrganization && enrollmentEntry.requestState === enrollmentRequestState;
 
   return (
     <SafeAreaView
@@ -912,7 +914,7 @@ export default function PendingScreen() {
                 institutionName={selectedOrganization.name}
                 request={{ organizationId: selectedOrganization.id, kind: requestIntent, studentName: requestedStudentName,
                   relationshipLabel: requestedRelationshipLabel }}
-                onBack={() => setEnrollmentOrganization(null)} onSent={onFamilyRequestSent} />
+                onBack={() => setEnrollmentEntry(null)} onSent={onFamilyRequestSent} />
             </View>
           ) : <View
             style={{
@@ -1464,7 +1466,7 @@ export default function PendingScreen() {
                       {requestMode === "family" ? (
                         <Button label="Quero me inscrever"
                           disabled={hasOrganizationDraft || !validRelationshipRequest || accessRequestBusy}
-                          onPress={() => setEnrollmentOrganization(selectedOrganization)} />
+                          onPress={() => setEnrollmentEntry({ organization: selectedOrganization, requestState: enrollmentRequestState })} />
                       ) : null}
                       <Button
                         label={

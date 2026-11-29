@@ -49,8 +49,6 @@ export function RedePlanImportPreview({ organizationId, rows, onApplied, setAppl
   useEffect(() => {
     let current = true;
     alive.current = true;
-    setResult(null);
-    setError("");
     reconcileRedePlans(organizationId, rows).then(value => {
       if (!current) return;
       setResult(value);
@@ -61,6 +59,11 @@ export function RedePlanImportPreview({ organizationId, rows, onApplied, setAppl
     return () => { current = false; alive.current = false; };
   }, [organizationId, rows, revision]);
 
+  const refresh = () => {
+    setResult(null);
+    setError("");
+    setRevision(value => value + 1);
+  };
   const ready = result?.filter(d => d.status === "ready").length ?? 0;
   const enrollmentsReady = result?.filter(d => d.status === "ready" && d.classAssignment?.status === "ready").length ?? 0;
   const classesToReview = result?.filter(needsClassReview).length ?? 0;
@@ -75,7 +78,7 @@ export function RedePlanImportPreview({ organizationId, rows, onApplied, setAppl
       await reconcileRedePlans(organizationId, rows, result);
       if (!alive.current) return;
       setApplied(ready);
-      setRevision(value => value + 1);
+      refresh();
       onApplied?.();
     } catch (err) {
       if (!alive.current) return;
@@ -95,9 +98,9 @@ export function RedePlanImportPreview({ organizationId, rows, onApplied, setAppl
         options={[{ value: "", label: "Escolher plano" }, ...plans.map(plan => ({ value: plan, label: plan }))]}
         onChange={setEditPlan} />}
       {!!editPlan && <SportPlanRuleEditor organizationId={organizationId} plan={editPlan}
-        onSaved={() => { setEditPlan(""); setRevision(value => value + 1); }} />}
+        onSaved={() => { setEditPlan(""); refresh(); }} />}
       {!!error && <><Text accessibilityRole="alert" style={{ color: colors.dangerText }}>{error}</Text>
-        <Button variant="outline" label="Atualizar conferência" onPress={() => setRevision(value => value + 1)} /></>}
+        <Button variant="outline" label="Atualizar conferência" onPress={refresh} /></>}
       {!result && !error && <Text style={{ color: colors.muted }}>Conferindo atletas e planos…</Text>}
       {result && <>
         {ready > 0 && enrollmentsReady > 0 ? (

@@ -28,6 +28,7 @@ import { parseCsvRows, parseStudentImportMatrix, type ParsedStudentImport } from
 import { loadXlsx } from "../../../utils/load-xlsx";
 import { ImportHistorySummary, DocumentImportReceipt } from "./StudentImportOutcome";
 import { StudentDocumentPreview } from "./StudentDocumentPreview";
+
 import { RedePlanImportPreview } from "./RedePlanImportPreview";
 
 type StudentsImportModalProps = {
@@ -838,7 +839,7 @@ function OrganizationImportModal({
             />
           ) : null}
       {showPlans && organizationId && fileInfo?.planRows ? (
-        <RedePlanImportPreview key={fileRevision} organizationId={organizationId} rows={fileInfo.planRows} setApplying={setApplyLoading} onApplied={onImportApplied} />
+        <RedePlanImportPreview key={JSON.stringify([organizationId, fileRevision])} organizationId={organizationId} rows={fileInfo.planRows} setApplying={setApplyLoading} onApplied={onImportApplied} />
       ) : receipt && previewResult && fileInfo ? (
         <DocumentImportReceipt result={receipt} preview={previewResult} sourceRows={sourceRowsByNumber} onClose={onClose} />
       ) : showWorkspace && fileInfo && previewResult ? (
@@ -940,7 +941,7 @@ function OrganizationImportModal({
             </View>
           ) : null}
 
-          {!fileInfo && organizationId && !loadingMessage ? <ImportHistorySummary organizationId={organizationId} /> : null}
+          {!fileInfo && organizationId && !loadingMessage ? <ImportHistorySummary key={organizationId} organizationId={organizationId} /> : null}
           {fileInfo && summary ? (
             <View
               style={{

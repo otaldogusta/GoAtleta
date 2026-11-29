@@ -24,8 +24,6 @@ export function RedePlanClassRule({ organizationId, plan, activities, onSaved }:
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setOriginal(undefined);
-    setError("");
     void Promise.all([getClasses({ organizationId }), getRedePlanClassIds(organizationId, plan)]).then(([groups, ids]) => {
       if (!active) return;
       setClasses(groups.filter(group => group.organizationId === organizationId));
@@ -54,7 +52,7 @@ export function RedePlanClassRule({ organizationId, plan, activities, onSaved }:
   return <View style={{ gap: 8 }}>
     <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: "700" }}>Turmas do plano</Text>
     {error ? <Text accessibilityRole="alert" style={{ color: colors.dangerText }}>{error}</Text> : null}
-    {error && <Button label="Recarregar turmas" variant="outline" disabled={busy} onPress={() => setAttempt(value => value + 1)} />}
+    {error && <Button label="Recarregar turmas" variant="outline" disabled={busy} onPress={() => { setOriginal(undefined); setError(""); setAttempt(value => value + 1); }} />}
     {!original && !error ? <Text style={{ color: colors.muted }}>Carregando turmas…</Text> : null}
     {original && <>
       {selected.map(id => {

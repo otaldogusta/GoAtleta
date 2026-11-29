@@ -42,9 +42,9 @@ try {
       ('d', '${org}', '${athlete}', now());
     insert into public.data_subject_requests values ('a', 'deletion', null);
   `);
-  const participationMigration = new URL("../../supabase/migrations/20261128190000_student_sport_participations.sql", import.meta.url);
+  const participationMigration = new URL("../../supabase/migrations/20261128230317_student_sport_participations.sql", import.meta.url);
   await db.exec(await readFile(participationMigration, "utf8"));
-  const migration = new URL("../../supabase/migrations/20261128235300_student_sport_interests.sql", import.meta.url);
+  const migration = new URL("../../supabase/migrations/20261129041154_student_sport_interests.sql", import.meta.url);
   await db.exec(await readFile(migration, "utf8"));
   await db.exec(`
     insert into private.rede_plan_participations values ('${org}', 'plano a',

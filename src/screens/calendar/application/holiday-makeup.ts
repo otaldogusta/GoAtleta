@@ -21,4 +21,3 @@ export function suggestOriginalDate(group: ClassGroup | undefined, destination: 
   }
   return "";
 }
-

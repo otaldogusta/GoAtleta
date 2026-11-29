@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import {
   emptyOrganizationBranding, getOrganizationBranding, isOrganizationBrandingUnavailable, saveOrganizationBranding,
@@ -17,20 +17,20 @@ import { usesDesktopProfileImagePicker } from "../profiles/profile-image-source"
 
 export function useOrganizationBranding(organizationId: string, visible: boolean) {
   const [loaded, setLoaded] = useState<{ id: string; value: OrganizationBranding }>();
-  const [failure, setFailure] = useState<{ id: string; unavailable: boolean }>();
   const [attempt, setAttempt] = useState(0);
+  const request = useMemo(() => ({ organizationId, visible, attempt }), [organizationId, visible, attempt]);
+  const [failure, setFailure] = useState<{ request: typeof request; unavailable: boolean }>();
   useEffect(() => {
-    if (!visible) return;
+    if (!request.visible) return;
     let current = true;
-    setFailure(undefined);
-    void getOrganizationBranding(organizationId).then(value => {
-      if (current) setLoaded({ id: organizationId, value });
+    void getOrganizationBranding(request.organizationId).then(value => {
+      if (current) setLoaded({ id: request.organizationId, value });
     }, error => {
-      if (current) setFailure({ id: organizationId, unavailable: isOrganizationBrandingUnavailable(error) });
+      if (current) setFailure({ request, unavailable: isOrganizationBrandingUnavailable(error) });
     });
     return () => { current = false; };
-  }, [organizationId, visible, attempt]);
-  const error = failure?.id === organizationId ? failure : undefined;
+  }, [request]);
+  const error = failure?.request === request ? failure : undefined;
   return {
     value: loaded?.id === organizationId ? loaded.value : emptyOrganizationBranding,
     ready: loaded?.id === organizationId && !error,

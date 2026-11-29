@@ -51,7 +51,6 @@ function ScopedGuardians({ organizationId, studentId, userId, generation, cacheG
   }, [current]);
   useEffect(() => {
     let active = true;
-    setReadStatus("loading");
     listAdditionalGuardians({ organizationId, studentId }, assertCurrent).then((rows) => {
       if (active && current()) { setGuardians(rows); setReadStatus("ready"); }
     }, (error) => {
@@ -97,7 +96,7 @@ function ScopedGuardians({ organizationId, studentId, userId, generation, cacheG
     {readStatus === "loading" ? <Text style={label}>Carregando responsáveis…</Text> : null}
     {readStatus === "error" ? <>
       <Text style={label}>Não foi possível carregar a lista.</Text>
-      <Button label="Tentar novamente" variant="outline" onPress={() => setAttempt((value) => value + 1)} />
+      <Button label="Tentar novamente" variant="outline" onPress={() => { setReadStatus("loading"); setAttempt(value => value + 1); }} />
     </> : null}
     {editing ? <>
       <Text style={label}>Este cadastro guarda os dados do familiar. O acesso ao aplicativo depende de convite separado.</Text>

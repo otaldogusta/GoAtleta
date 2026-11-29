@@ -55,6 +55,7 @@ export type PersonProfilePageProps = {
   overviewContent?: ReactNode;
   financeContent?: ReactNode;
   settingsContent?: ReactNode;
+  allowDelegatedSettings?: boolean;
   accessContent?: ReactNode;
   classesContent?: ReactNode;
   classesTabContent?: ReactNode;
@@ -120,7 +121,8 @@ export function PersonProfilePage(props: PersonProfilePageProps) {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState("overview");
   const selectedTab = props.selectedTab ?? tab;
-  const activeTab = (selectedTab === "access" && !props.accessContent) || (selectedTab === "finance" && !props.financeContent) || (selectedTab === "settings" && !props.settingsContent) || (selectedTab === "classes" && props.showClassesTab === false) ? "overview" : selectedTab;
+  const canShowSettings = Boolean((props.ownProfile || props.allowDelegatedSettings) && props.settingsContent);
+  const activeTab = (selectedTab === "access" && !props.accessContent) || (selectedTab === "finance" && !props.financeContent) || (selectedTab === "settings" && !canShowSettings) || (selectedTab === "classes" && props.showClassesTab === false) ? "overview" : selectedTab;
   const selectTab = (next: string) => { setTab(next); props.onTabChange?.(next); };
   const compact = width < responsiveBreakpoints.workspace;
   const dense = props.density === "compact";
@@ -237,7 +239,7 @@ export function PersonProfilePage(props: PersonProfilePageProps) {
           </View>
           <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", borderTopWidth: 1, borderColor: colors.border, paddingHorizontal: 14 }}>
             {[{ id: "overview", label: "Visão geral" }, ...(props.showClassesTab !== false ? [{ id: "classes", label: props.classesTabLabel ?? "Turmas" }] : []), ...(props.accessContent ? [{ id: "access", label: "Acesso" }] : []), ...(props.activity ? [{ id: "activity", label: "Atividade" }] : []), ...(props.financeContent ? [{ id: "finance", label: "Financeiro" }] : [])].map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: activeTab === item.id }} onPress={() => selectTab(item.id)} suppressWebHoverFeedback style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: activeTab === item.id ? colors.primaryBg : "transparent" }}><Text style={{ fontSize: metrics.metadataFontSize, color: activeTab === item.id ? colors.text : colors.muted, fontWeight: "600" }}>{item.label}</Text></Pressable>)}
-            {props.settingsContent || (props.ownProfile && props.onSettings) ? <Pressable accessibilityRole="tab" accessibilityLabel="Configurações" accessibilityState={{ selected: activeTab === "settings" }} onPress={() => { if (props.settingsContent) selectTab("settings"); props.onSettings?.(); }} suppressWebHoverFeedback style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: activeTab === "settings" ? colors.primaryBg : "transparent" }}><Text style={{ fontSize: metrics.metadataFontSize, color: activeTab === "settings" ? colors.text : colors.muted, fontWeight: "600" }}>Configurações</Text></Pressable> : null}
+            {canShowSettings || (props.ownProfile && props.onSettings) ? <Pressable accessibilityRole="tab" accessibilityLabel="Configurações" accessibilityState={{ selected: activeTab === "settings" }} onPress={() => { if (canShowSettings) selectTab("settings"); props.onSettings?.(); }} suppressWebHoverFeedback style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: activeTab === "settings" ? colors.primaryBg : "transparent" }}><Text style={{ fontSize: metrics.metadataFontSize, color: activeTab === "settings" ? colors.text : colors.muted, fontWeight: "600" }}>Configurações</Text></Pressable> : null}
           </View>
         </View>
         <ProfileTabContent tab={activeTab}>{activeTab === "access" ? props.accessContent : activeTab === "settings" ? props.settingsContent : <View style={{ flexDirection: splitOverview && activeTab === "overview" ? "row" : "column", gap: sectionGap, alignItems: "flex-start" }}>

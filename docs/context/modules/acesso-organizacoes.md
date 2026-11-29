@@ -72,6 +72,10 @@ O endereço e o WhatsApp da unidade pedem confirmação antes de abrir outra aba
 autoriza leitura apenas dos campos publicados e protege a edição por organização
 e revisão. Aplicada em 27/11/2026 ao Supabase usado pelo localhost. A leitura do formulário de Gestão foi conferida com a instituição ativa. A [migração do seletor de unidades](../../../supabase/migrations/20261127140048_organization_discovery_units.sql) foi aplicada em 27/11/2026 ao Supabase usado pelo localhost. A [Política de Privacidade](../../../app/privacy.tsx) descreve a visibilidade.
 
+Em `/pending`, **Quero me inscrever** abre os planos que a instituição exibiu
+na inscrição. A confirmação guarda a oferta e seus valores com o pedido de
+vínculo. **Solicitar vínculo** continua disponível para quem já tem cadastro.
+
 | Arquivo principal | Responsabilidade atual |
 | --- | --- |
 | [app/_layout.tsx](../../../app/_layout.tsx) | Bootstrap, composição dos provedores, interceptação de links e bloqueios de rota. |

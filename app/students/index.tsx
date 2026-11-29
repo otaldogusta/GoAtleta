@@ -1691,7 +1691,7 @@ export default function StudentsScreen() {
     if (editSaving) return;
     pendingProfileNavigation.current = navigate;
     setShowEditCloseConfirm(true);
-  }, [editSaving]);
+  }, [editSaving, setShowEditCloseConfirm]);
   const protectProfileDraft = isFocused && editingProfileInline && (isEditDirty || editSaving);
   usePreventRemove(protectProfileDraft, ({ data }) => queueProfileNavigation(() => navigation.dispatch(data.action)));
   useEffect(() => {

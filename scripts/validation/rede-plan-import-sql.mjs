@@ -34,8 +34,8 @@ try {
       ('x','${other}','Aluna Teste','2012-01-01','active',null),('b','${org}','Outra Aluna','2012-01-01','inactive',null);`);
   const identity = await migration("20261128174000_reconcile_student_import_documents.sql");
   await db.exec(identity.slice(0,identity.indexOf("create or replace function public.reconcile_student_import_documents")));
-  await db.exec(await migration("20261128190000_student_sport_participations.sql"));
-  await db.exec(await migration("20261128191000_rede_plan_import.sql"));
+  await db.exec(await migration("20261128230317_student_sport_participations.sql"));
+  await db.exec(await migration("20261128230320_rede_plan_import.sql"));
   await db.exec(await migration("20261128235200_rede_plan_class_assignments.sql"));
   await db.exec("set role authenticated");
   const rule = async (plan, items, before = []) => db.query("select public.set_rede_plan_participations($1,$2,$3,$4)",

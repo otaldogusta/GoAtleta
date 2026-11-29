@@ -327,9 +327,9 @@ export default function ClassDetails() {
     currentRosterContext.current = classRouteFocused ? rosterRouteContext : null;
     return () => { currentRosterContext.current = null; };
   }, [rosterRouteContext, classRouteFocused]);
-  useEffect(() => {
-    if (!classRouteFocused || openedRosterContext !== rosterRouteContext) setOpenedRosterContext(null);
-  }, [classRouteFocused, openedRosterContext, rosterRouteContext]);
+  if (openedRosterContext && !showRosterExportModal) {
+    setOpenedRosterContext(null);
+  }
   const isRosterExportCurrent = () => openedRosterContext === rosterRouteContext &&
     currentRosterContext.current === rosterRouteContext && isSessionIdentityCurrent(rosterRouteContext.identity) &&
     getReadCacheGeneration() === rosterRouteContext.cacheGeneration;
@@ -337,7 +337,9 @@ export default function ClassDetails() {
   const [rosterPdfClassName, setRosterPdfClassName] = useState("");
   const [rosterPdfUnitLabel, setRosterPdfUnitLabel] = useState("");
   const [rosterPdfBusy, setRosterPdfBusy] = useState(false);
-  useEffect(() => {
+  const [rosterSettingsScope, setRosterSettingsScope] = useState(detailDataScope);
+  if (rosterSettingsScope !== detailDataScope) {
+    setRosterSettingsScope(detailDataScope);
     setRosterFundamentalLabels([...ROSTER_FUNDAMENTALS]);
     setRosterFundamentalOverrides({});
     setEditingRosterFundamentalIndex(null);
@@ -346,7 +348,7 @@ export default function ClassDetails() {
     setRosterPlans([]);
     setRosterPdfClassName("");
     setRosterPdfUnitLabel("");
-  }, [detailDataScope]);
+  }
   const [cls, setCls] = useState<ClassGroup | null>(null);
   const [loadedDetailDataScope, setLoadedDetailDataScope] = useState<string | null>(null);
   const [makeupSheetScope, setMakeupSheetScope] = useState<string | null>(null);

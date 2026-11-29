@@ -182,8 +182,12 @@ export function FamilyAthleteEditor({ relationship, onClose, onSaved }: {
 
   useEffect(() => {
     mounted.current = true;
-    void load();
+    let current = true;
+    void Promise.resolve().then(() => {
+      if (current) return load();
+    });
     return () => {
+      current = false;
       mounted.current = false;
       releasePhoto(stagedUri.current);
     };
@@ -301,7 +305,8 @@ export function FamilyAthleteEditor({ relationship, onClose, onSaved }: {
     setSaving(true);
     setError(null);
     try {
-      const { patch, expected } = change;
+      const patch = { ...change.patch };
+      const expected = { ...change.expected };
       if (stagedPhoto) {
         const uploaded = stagedPhoto.uploaded ?? await uploadFamilyAthletePhoto({ organizationId, studentId, uri: stagedPhoto.uri, assertCurrent });
         setStagedPhoto({ ...stagedPhoto, uploaded });
@@ -423,6 +428,7 @@ export function FamilyAthleteEditor({ relationship, onClose, onSaved }: {
         classesContent={false}
         summary={false}
         overviewContent={overview}
+        allowDelegatedSettings
         settingsContent={settings}
         selectedTab={tab}
         onTabChange={setTab}

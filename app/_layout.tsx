@@ -323,8 +323,18 @@ function RootLayoutContent() {
   const canRecoverAttendance = !bootstrapError && session && hasVerifiedEmailAccess(session.user) &&
     isTransientRoleError(roleError) && roleStatus !== 429;
   const membership = organization?.attendanceRecoveryMembership;
+  const sessionExpiry = session?.expires_at;
+  const [validNativeExpiry, setValidNativeExpiry] = useState<number | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "android" || sessionExpiry === undefined || !Number.isFinite(sessionExpiry)) return;
+    const remaining = sessionExpiry * 1000 - Date.now();
+    if (remaining <= 0) return;
+    const start = setTimeout(() => setValidNativeExpiry(sessionExpiry), 0);
+    const end = setTimeout(() => setValidNativeExpiry(null), remaining);
+    return () => { clearTimeout(start); clearTimeout(end); };
+  }, [sessionExpiry]);
   const nativeRecovery = Platform.OS === "android" && !bootstrapError && session &&
-    hasVerifiedEmailAccess(session.user) && Number.isFinite(session.expires_at) && session.expires_at * 1000 > Date.now() &&
+    hasVerifiedEmailAccess(session.user) && sessionExpiry === validNativeExpiry &&
     canRecoverNativeAttendance({ transientRoleError: Boolean(canRecoverAttendance), trainerConfirmed: !roleError && role === "trainer",
       membership, activeOrganizationId, permissionDenied: Boolean(organization?.attendancePermissionDenied) });
   const { target: nativeTarget, checking: checkingNativeTarget } = useNativeAttendanceRecovery(

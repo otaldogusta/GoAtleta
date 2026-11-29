@@ -17,8 +17,6 @@ export function ImportHistorySummary({ organizationId }: { organizationId: strin
   useEffect(() => {
     if (!open) return;
     let current = true;
-    setRuns(null);
-    setError(false);
     listStudentsSyncRuns(organizationId, 20).then(
       (records) => { if (current) setRuns(records); },
       () => { if (current) setError(true); }
@@ -27,7 +25,7 @@ export function ImportHistorySummary({ organizationId }: { organizationId: strin
   }, [open, organizationId]);
   return (
     <View style={{ gap: 6 }}>
-      <Button variant="ghost" label={open ? "Ocultar histórico" : "Histórico de importações"} onPress={() => setOpen(!open)} />
+      <Button variant="ghost" label={open ? "Ocultar histórico" : "Histórico de importações"} onPress={() => { setRuns(null); setError(false); setOpen(!open); }} />
       {open && (!runs?.length || error) ? (
         <Text style={{ color: colors.muted }}>{error ? "Não foi possível consultar o histórico." : runs ? "Nenhuma importação registrada." : "Consultando histórico…"}</Text>
       ) : null}

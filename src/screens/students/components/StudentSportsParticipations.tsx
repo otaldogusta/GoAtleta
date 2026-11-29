@@ -73,6 +73,17 @@ function ParticipationMenu({ label, actions, disabled }: {
   </>;
 }
 
+function ParticipationAction({ label, onPress, accessibilityLabel = label, disabled }: {
+  label: string; onPress: () => void; accessibilityLabel?: string; disabled: boolean;
+}) {
+  const { colors } = useAppTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress}
+    suppressWebHoverFeedback disableWebPressScale style={{ minHeight: metrics.touchTarget, justifyContent: "center" }}>
+    {(state) => <Text style={{ color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "600",
+      textDecorationLine: "hovered" in state && state.hovered ? "underline" : "none" }}>{label}</Text>}
+  </Pressable>;
+}
+
 function ScopedParticipations({ organizationId, studentId, editable, classes, classId, membershipStatus, onManageClasses, showInterestEditor, userId, generation, cacheGeneration }: Props & {
   userId: string; generation: number; cacheGeneration: number;
 }) {
@@ -99,12 +110,12 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
     setError("");
     try {
       const result = await getStudentParticipations(organizationId, studentId);
-      if (current()) setData(result);
+      if (current()) { setError(""); setData(result); }
     } catch {
       if (current()) { setData(undefined); setError("Não foi possível carregar as participações."); }
     }
   }, [current, organizationId, studentId]);
-  useEffect(() => { void read(); }, [read]);
+  useEffect(() => { void Promise.resolve().then(read); }, [read]);
   useEffect(() => {
     if (!classes?.length || membershipStatus === "inactive") return;
     let active = true;
@@ -138,14 +149,6 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
   const heading = { color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "700" as const };
   const { confirm } = useConfirmDialog();
   const { confirm: confirmUndo } = useConfirmUndo();
-  const action = (label: string, onPress: () => void, accessibilityLabel = label, danger = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={busy} onPress={onPress}
-      suppressWebHoverFeedback disableWebPressScale
-      style={{ minHeight: metrics.touchTarget, justifyContent: "center" }}>
-      {(state) => <Text style={{ color: danger ? colors.dangerText : colors.text, fontSize: metrics.bodyFontSize, fontWeight: "600",
-        textDecorationLine: "hovered" in state && state.hovered ? "underline" : "none" }}>{label}</Text>}
-    </Pressable>
-  );
   const field = (label: string, value: string, change: (text: string) => void, placeholder: string) => <View style={{ gap: metrics.smallGap }}>
     <Text style={caption}>{label}</Text>
     <View style={{ backgroundColor: colors.inputBg, minHeight: 50, paddingHorizontal: 14, borderRadius: 12, justifyContent: "center" }}>
@@ -162,9 +165,7 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
   const categoryKey = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, "");
   const card = { borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 12, gap: metrics.smallGap };
-  const unlinkPlan = (plan: string): MenuAction => ({
-    label: "Desvincular plano",
-    onSelect: () => confirmUndo({
+  const unlinkPlan = (plan: string) => confirmUndo({
       title: "Desvincular plano?",
       message: `Desvincular ${plan} também retira as participações que dependem apenas desse plano.`,
       confirmLabel: "Desvincular",
@@ -173,7 +174,6 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
       onOptimistic: () => { if (current()) setBusy(true); },
       onUndo: () => { if (current()) setBusy(false); },
       onConfirm: () => saveChange(() => removeStudentRedePlan(organizationId, studentId, plan)),
-    }),
   });
   const teamsFor = (item: StudentParticipation) => activeClasses.filter(group => sameText(group.modality, item.modality) &&
     (item.category ? [group.name, group.ageBand].some(label => categoryKey(label) === categoryKey(item.category)) :
@@ -195,7 +195,7 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
             <Text style={caption}>Horário a definir</Text>}
         </View>
         {editable ? <ParticipationMenu label={`Ações da participação ${titleFor(item)}`} disabled={busy}
-          actions={plan ? [unlinkPlan(plan)] : [{ label: "Retirar participação", onSelect: () => void confirm({
+          actions={plan ? [{ label: "Desvincular plano", onSelect: () => unlinkPlan(plan) }] : [{ label: "Retirar participação", onSelect: () => void confirm({
             title: "Retirar participação?",
             message: item.plans.length
               ? `Você vai retirar apenas ${titleFor(item)}. O plano da Rede continua vinculado.`
@@ -206,7 +206,7 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
             onConfirm: async () => { await apply(item, item.source === "manual" && !item.plans.length ? "automatic" : "exclude"); },
           }) }]} /> : null}
       </View>
-      {editable && item.source === "manual" && item.plans.length > 0 && action("Voltar a seguir o plano", () => void apply(item, "automatic"))}
+      {editable && item.source === "manual" && item.plans.length > 0 && <ParticipationAction label="Voltar a seguir o plano" disabled={busy} onPress={() => void apply(item, "automatic")} />}
     </View>;
   };
 
@@ -221,17 +221,17 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
       <Text accessibilityRole="header" style={{ ...heading, fontSize: metrics.titleFontSize }}>
         {onManageClasses ? "Modalidades e turmas" : "Modalidades e equipes"}
       </Text>
-      {onManageClasses ? action("Gerenciar turma", onManageClasses, "Gerenciar turma do atleta") : null}
+      {onManageClasses ? <ParticipationAction label="Gerenciar turma" accessibilityLabel="Gerenciar turma do atleta" disabled={busy} onPress={onManageClasses} /> : null}
     </View>
     {error ? <Text accessibilityRole="alert" style={{ ...caption, color: colors.dangerText }}>{error}</Text> : null}
-    {!data ? error ? action("Tentar novamente", () => void read()) : <Text style={caption}>Carregando participações...</Text> : <>
+    {!data ? error ? <ParticipationAction label="Tentar novamente" disabled={busy} onPress={() => void read()} /> : <Text style={caption}>Carregando participações...</Text> : <>
       {data.plans.map(plan => {
         const items = data.participations.filter(item => item.plans.includes(plan));
         return <View key={plan} style={card}>
           {items.length === 1 ? renderParticipation(items[0], plan) : <>
             <View style={{ flexDirection: "row", alignItems: "center", gap: metrics.gap }}>
               <Text style={{ ...heading, flex: 1, minWidth: 0 }}>{plan}</Text>
-              {editable ? <ParticipationMenu label={`Ações do plano ${plan}`} actions={[unlinkPlan(plan)]} disabled={busy} /> : null}
+              {editable ? <ParticipationMenu label={`Ações do plano ${plan}`} actions={[{ label: "Desvincular plano", onSelect: () => unlinkPlan(plan) }]} disabled={busy} /> : null}
             </View>
             {items.length ? items.map(item => renderParticipation(item)) : <Text style={caption}>Nenhuma participação ativa neste plano.</Text>}
           </>}
@@ -245,7 +245,7 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
       {!data.plans.length && !standalone.length && !unmatchedClasses.length && <Text style={caption}>Nenhuma participação registrada.</Text>}
       {editable && data.excluded.map(item => <View key={JSON.stringify(item)} style={{ gap: metrics.smallGap }}>
         <Text style={caption}>{titleFor(item)} · Retirada pela coordenação</Text>
-        {action("Voltar a seguir o plano", () => void apply(item, "automatic"), "Voltar a seguir o plano para " + titleFor(item))}
+        {<ParticipationAction label="Voltar a seguir o plano" disabled={busy} accessibilityLabel={"Voltar a seguir o plano para " + titleFor(item)} onPress={() => void apply(item, "automatic")} />}
       </View>)}
       {editable && (adding ? <View style={{ gap: metrics.gap }}>
         <Text style={caption}>Modalidade</Text>
@@ -260,9 +260,9 @@ function ScopedParticipations({ organizationId, studentId, editable, classes, cl
         {field("Categoria (opcional)", category, setCategory, "Ex. Sub 13-15")}
         {alreadyActive && <Text style={caption}>Esta participação já está na ficha.</Text>}
         <Button label="Salvar participação" disabled={busy || !modality.trim() || alreadyActive} onPress={() => void apply({ modality: modality.trim(), category: category.trim() }, "include")} />
-        {action("Cancelar inclusão", () => setAdding(false))}
+        {<ParticipationAction label="Cancelar inclusão" disabled={busy} onPress={() => setAdding(false)} />}
       </View> : <View style={{ alignItems: "center" }}>
-        {action("Adicionar participação", () => setAdding(true))}
+        {<ParticipationAction label="Adicionar participação" disabled={busy} onPress={() => setAdding(true)} />}
       </View>)}
     </>}
     {onManageClasses && unmatchedClasses.length ? <View style={card}>

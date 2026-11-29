@@ -8,6 +8,7 @@ import { CompactSelect } from "../../../../ui/CompactSelect";
 import { Button } from "../../../../ui/Button";
 import { SportPlanRuleEditor } from "../SportPlanRuleEditor";
 
+jest.mock("expo-router", () => ({ usePathname: () => "/coord/students" }));
 jest.mock("../../../../api/student-participations", () => ({
   getRedePlanParticipations: jest.fn(), setRedePlanParticipations: jest.fn(),
   getRedePlanClassIds: jest.fn(), setRedePlanClassIds: jest.fn(),

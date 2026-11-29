@@ -29,7 +29,7 @@ try {
       select auth.uid()='${coach}' and $1='a' and $2='${org}' $$;
     insert into organizations values ('${org}'),('${other}'); insert into students values ('a','${org}'),('b','${other}');
     insert into attendance_logs values ('historical call'); insert into student_class_enrollments values ('class one');`);
-  await db.exec(await readFile(new URL("../../supabase/migrations/20261128190000_student_sport_participations.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261128230317_student_sport_participations.sql",import.meta.url),"utf8"));
   await login(person);
   await db.exec("set role authenticated");
   await assert.rejects(add("wrong","b"),{code:"42501"});

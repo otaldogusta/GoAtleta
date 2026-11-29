@@ -98,8 +98,8 @@ test("a restored native session never exposes enabled biometrics as hydrated and
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = TestRenderer.create(React.createElement(BiometricLockProvider, {
-      sessionActive: true, onForceRelogin: jest.fn(), children: React.createElement(Probe),
-    }));
+      sessionActive: true, onForceRelogin: jest.fn(),
+    }, React.createElement(Probe)));
   });
   try {
     expect(states.every(state => !state.preferenceLoaded)).toBe(true);

@@ -46,7 +46,6 @@ function InterestForm({ organizationId, studentId, priorityModalities = [] }: Pr
   useEffect(() => {
     current.current = true;
     let active = true;
-    setMessage("");
     void requestSportParticipation<string[]>(organizationId, "get_student_sport_interests", { p_student: studentId })
       .then(values => {
         if (!active) return;
@@ -115,7 +114,7 @@ function InterestForm({ organizationId, studentId, priorityModalities = [] }: Pr
         <Button label="Salvar interesses" disabled={!dirty || saving} loading={saving} onPress={() => void save()} />
       </View> : null}
     </> : !message ? <Text style={{ color: colors.muted }}>Carregando interesses…</Text> : (
-      <Button label="Tentar novamente" variant="ghost" onPress={() => setRetry(value => value + 1)} />
+      <Button label="Tentar novamente" variant="ghost" onPress={() => { setMessage(""); setRetry(value => value + 1); }} />
     )}
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>{message}</Text> : null}
   </View>;

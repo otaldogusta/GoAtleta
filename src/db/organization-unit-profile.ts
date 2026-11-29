@@ -50,7 +50,7 @@ export function isOrganizationUnitProfileUnavailable(error: unknown): boolean {
 export function normalizeOrganizationUnitCoverUrl(value: string): string | null {
   try {
     const input = value.trim();
-    if (!/^https:\/\//i.test(input) || /[\s\\\u0000-\u001f\u007f]/.test(input)) return null;
+    if (!/^https:\/\//i.test(input) || /[\s\\\x00-\x1f\x7f]/.test(input)) return null;
     const url = new URL(input);
     if (url.protocol !== "https:" || url.username || url.password || url.port ||
         !/^[a-z0-9.-]+\.[a-z][a-z0-9-]*$/.test(url.hostname) || url.href.length > 2048) return null;
@@ -168,7 +168,7 @@ export async function saveOrganizationUnitProfile(
   const name = unitLabel(unitName);
   const fields = cleanFields(draft);
   const place = options?.place;
-  if (place && (!place.reference || /[\s\u0000-\u001f\u007f]/.test(place.reference))) {
+  if (place && (!place.reference || /[\s\x00-\x1f\x7f]/.test(place.reference))) {
     throw new Error("Selecione um local válido.");
   }
   const organizationName = options?.organizationName?.trim();

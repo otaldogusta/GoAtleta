@@ -3,6 +3,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import type { StudentImportFunctionResult, StudentImportPlannedRow, StudentImportRow } from "../../../api/student-import";
 import { StudentDocumentPreview } from "../modals/StudentDocumentPreview";
 
+jest.mock("expo-router", () => ({ usePathname: () => "/coord/students" }));
 jest.mock("../../../ui/app-theme", () => ({ useAppTheme: () => ({ colors: {} }) }));
 
 jest.mock("../../../ui/icon-registry", () => ({ GoAtletaIcon: () => null }));

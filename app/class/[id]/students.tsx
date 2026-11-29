@@ -392,10 +392,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
   const editingStudentId = editingStudent?.id;
   const [reactivating, setReactivating] = useState(false);
   const reactivationRequest = useRef<symbol | null>(null);
-  useLayoutEffect(() => {
-    setReactivating(false);
-    return () => { reactivationRequest.current = null; };
-  }, [editingStudentId]);
+  useLayoutEffect(() => () => { reactivationRequest.current = null; }, [editingStudentId]);
   const editingFrequency = editingStudent && showFrequency ? rosterFilters.frequencyFor(editingStudent.id) : null;
   const [saving, setSaving] = useState(false);
   const [studentInviteBusyId, setStudentInviteBusyId] = useState<string | null>(
@@ -1132,7 +1129,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
       const detail = error instanceof Error ? error.message : String(error);
       Alert.alert("Erro", detail);
     }
-  }, []);
+  }, [setCameraCaptureTarget, setPhotoUrl, setPhotoMimeType, setPhotoChanged]);
 
   const pickCreatePhoto = useCallback(async (source: "camera" | "library") => {
     try {
@@ -1166,7 +1163,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
       const detail = error instanceof Error ? error.message : String(error);
       Alert.alert("Erro", detail);
     }
-  }, []);
+  }, [setCameraCaptureTarget, setCreatePhotoUrl, setCreatePhotoMimeType]);
 
   const editDetailsScroll = useRef<ScrollView>(null);
   const initialDetailSection = useRef<"links" | "health" | null>(null);
@@ -1178,6 +1175,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
   const openEdit = (s: Student, section?: "links" | "health") => {
     initialDetailSection.current = section ?? null;
     clearEditValidationError();
+    setReactivating(false);
     setEditingStudent(s);
     setDropKey(null);
     setShowGuardianRelationPicker(false);
@@ -1401,13 +1399,14 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
   const closeEditModal = useCallback(() => {
     setDropKey(null);
     setShowEditCloseConfirm(false);
+    setReactivating(false);
     setEditingStudent(null);
     setEditSnapshot(null);
     setPhotoUrl(null);
     setPhotoMimeType(null);
     setPhotoChanged(false);
     clearEditValidationError();
-  }, [clearEditValidationError]);
+  }, [clearEditValidationError, setShowEditCloseConfirm, setPhotoUrl, setPhotoMimeType, setPhotoChanged]);
 
   const requestCloseEditModal = useCallback(() => {
     if (reactivationRequest.current) return;
@@ -1416,7 +1415,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
       return;
     }
     closeEditModal();
-  }, [closeEditModal, isEditDirty]);
+  }, [closeEditModal, isEditDirty, setShowEditCloseConfirm]);
 
   const resetCreateForm = useCallback(() => {
     setCreateName("");
@@ -1445,7 +1444,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
     setSelectedExistingStudent(null);
     setOpenCreateSection("studentData");
     setCreateDropKey(null);
-  }, [clearCreateValidationError]);
+  }, [clearCreateValidationError, setCreatePhotoUrl, setCreatePhotoMimeType]);
 
   const createFormDirty = useMemo(() => {
     const hasTextChanges = [
@@ -2031,7 +2030,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
     setInactivationTargets([]);
     setInactivationReason("");
     setInactivationError("");
-  }, [inactivationSaving]);
+  }, [inactivationSaving, setInactivationReason, setInactivationError]);
 
   const requestStudentInactivation = useCallback((targets: Student[]) => {
     const activeTargets = targets.filter(
@@ -2041,7 +2040,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
     setInactivationTargets(activeTargets);
     setInactivationReason("");
     setInactivationError("");
-  }, []);
+  }, [setInactivationReason, setInactivationError]);
 
   const confirmStudentInactivation = async () => {
     if (inactivationSaving || !inactivationTargets.length) return;
@@ -2219,7 +2218,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
     setMoveClassSearch("");
     setMoveClassError("");
     setSelectedMoveClassId("");
-  }, []);
+  }, [setMoveClassSearch, setSelectedMoveClassId]);
 
   const openMoveClassModal = useCallback(() => {
     if (!selectedStudents.length) return;
@@ -2227,7 +2226,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
     setMoveClassError("");
     setSelectedMoveClassId("");
     setShowMoveClassModal(true);
-  }, [selectedStudents.length]);
+  }, [selectedStudents.length, setMoveClassSearch, setSelectedMoveClassId]);
 
   const handleConfirmMoveSelectedStudents = useCallback(() => {
     if (!cls || !selectedStudents.length || !selectedMoveClass) return;

@@ -23,6 +23,8 @@ type Result = { status: "loading" | "error" } | {
   status: "ready"; byStudent: Map<string, StudentAttendanceFrequency>;
 };
 
+const loadingResult: Result = { status: "loading" };
+
 export function selectRosterActionTargets<T extends { id: string }>(visible: T[], selectedIds: string[]) {
   const selected = new Set(selectedIds);
   return visible.filter(student => selected.has(student.id));
@@ -44,18 +46,19 @@ export function useClassRosterFilters({ classId, organizationId, students, enabl
   const [draft, setDraft] = useState(initialFilters);
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<Result>({ status: "loading" });
+  const [read, setRead] = useState<{ attempt: number; result: Result }>({ attempt: 0, result: { status: "loading" } });
+  const result: Result = read.attempt === attempt ? read.result : loadingResult;
   const needsFrequency = enabled && (open || applied.frequency !== "all");
   useFocusEffect(useCallback(() => {
     if (!needsFrequency) return;
     let current = true;
     const now = new Date();
-    setResult({ status: "loading" });
+    setRead({ attempt, result: { status: "loading" } });
     void getAttendanceSignalRecords({ organizationId, classId, ...getAttendanceFrequencyPeriod(now) })
       .then(records => {
-        if (current) setResult({ status: "ready", byStudent: deriveClassAttendanceFrequency(records, classId, now) });
+        if (current) setRead({ attempt, result: { status: "ready", byStudent: deriveClassAttendanceFrequency(records, classId, now) } });
       })
-      .catch(() => { if (current) setResult({ status: "error" }); });
+      .catch(() => { if (current) setRead({ attempt, result: { status: "error" } }); });
     return () => { current = false; };
   }, [needsFrequency, classId, organizationId, attempt]));
 

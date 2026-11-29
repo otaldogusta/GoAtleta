@@ -53,7 +53,7 @@ try {
     invites.indexOf('create policy "student_invites select own"')));
   const documents = await migration("20261128174000_reconcile_student_import_documents.sql");
   await db.exec(documents.slice(0,documents.indexOf("create or replace function public.reconcile_student_import_documents(")));
-  await db.exec(await migration("20261128180000_student_additional_guardians.sql"));
+  await db.exec(await migration("20261128210332_student_additional_guardians.sql"));
   await db.query("insert into organization_members values ($1,$2,50)", [org,member]);
   await db.query(`insert into students(id,name,organization_id,birthdate,guardian_name,guardian_cpf_hmac,cpf_hmac,membership_status)
     values ('one','Átleta A',$1,'2012-01-02','Familiar Original',$2,$3,'active'),('two','Atleta B',$1,'2012-01-03',null,null,null,'active'),

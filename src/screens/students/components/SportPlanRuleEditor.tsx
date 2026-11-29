@@ -35,7 +35,6 @@ function RuleForm({ organizationId, plan, onSaved }: Props) {
   useEffect(() => {
     alive.current = true;
     let active = true;
-    setError("");
     getRedePlanParticipations(organizationId, plan).then((rows) => {
       if (active) { setOriginal(rows); setItems(rows); setModality(rows.length ? "" : suggestedModality(plan)); }
     }).catch(() => {
@@ -95,7 +94,7 @@ function RuleForm({ organizationId, plan, onSaved }: Props) {
       {!original && !error && <Text style={{ color: colors.muted }}>Carregando atividades…</Text>}
       {Boolean(error) && <>
         <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{error}</Text>
-        <Button variant="outline" label="Recarregar regra" onPress={() => { setOriginal(null); setCategory(""); setModality(""); setAttempt(attempt + 1); }} />
+        <Button variant="outline" label="Recarregar regra" onPress={() => { setError(""); setOriginal(null); setCategory(""); setModality(""); setAttempt(attempt + 1); }} />
       </>}
     </View>
   );

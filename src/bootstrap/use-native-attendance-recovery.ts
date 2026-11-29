@@ -12,14 +12,12 @@ export function useNativeAttendanceRecovery(
   const entry = JSON.stringify([userId, pathname, section, date]);
   useEffect(() => {
     let current = true;
-    setSaved(previous => previous?.origin.userId === userId &&
-      (!authorizedOrg || previous?.origin.organizationId === authorizedOrg) ? previous : null);
     if (!userId) return;
     void Promise.all([getAttendanceResumeTarget(userId), Linking.getInitialURL()]).then(([target, url]) => {
       if (current) setSaved(target && matchesNativeAttendanceEntry(target, pathname, section, date, url) ? target : null);
     }).catch(() => { if (current) setSaved(null); }).finally(() => { if (current) setChecked(entry); });
     return () => { current = false; };
-  }, [date, pathname, section, userId, authorizedOrg, entry]);
+  }, [date, pathname, section, userId, entry]);
 
   // The backend may return while the phone stays connected to the same network.
   useEffect(() => {

@@ -126,4 +126,3 @@ const styles = StyleSheet.create({
   content: { gap: spacing.sm, paddingBottom: spacing.sm },
   label: { fontSize: metrics.bodyFontSize, fontWeight: "600" },
 });
-

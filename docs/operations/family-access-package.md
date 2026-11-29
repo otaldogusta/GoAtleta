@@ -121,3 +121,21 @@ compartilhado após um dry run que confirmou o escopo. A leitura do histórico e
 dos grants conferiu a ativação. O build web passou. No Supabase local de QA,
 a conta fictícia do Instituto Horizonte abriu o editor com saúde liberada e
 consultou uma oferta de cada tipo pelo navegador, com sessão real de teste.
+
+## Catálogo de planos de inscrição e Pagamentos
+
+Em **Vincular instituição → Quero me inscrever**, a família vê as ofertas
+publicadas para inscrição. A confirmação guarda a oferta, o valor e o
+vencimento com o pedido de vínculo; a fila da coordenação e o histórico
+financeiro exibem esse registro. O envio usa uma chave idempotente e pede
+nova confirmação se o preço ou o vencimento mudou.
+
+Em **Pagamentos → Adicionar plano**, o responsável autorizado usa o mesmo
+catálogo para solicitar uma oferta no vínculo ativo. Em **Planos para famílias**,
+a coordenação pode ativar **Mostrar na inscrição** em cada oferta publicada.
+O pedido de inscrição segue a análise de vínculo e a cobrança segue o fluxo
+financeiro próprio.
+
+A migração `20261127211000_family_plan_offers.sql` funda as ofertas familiares.
+A migração `20261128001652_family_enrollment_discovery_offers.sql` adiciona o
+catálogo da entrada e está validada no ambiente local de QA.

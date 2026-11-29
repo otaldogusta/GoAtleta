@@ -29,6 +29,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ returnTo: mockReturnTo }),
 }));
+jest.mock("expo-router/react-navigation", () => ({ NavigationContext: jest.requireActual<typeof React>("react").createContext(undefined) }));
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -57,6 +58,11 @@ jest.mock("../../api/access-request", () => ({ requestAccessReview: (...args: un
 jest.mock("../../observability/perf", () => ({ markRender: jest.fn(), measureAsync: (_name: string, work: () => unknown) => work() }));
 jest.mock("../../ui/app-theme", () => ({ useAppTheme: () => ({ colors: { background: "#101827", text: "#ffffff", muted: "#8899bb", border: "#334155", primaryBg: "#2dd482", primaryText: "#101827", card: "#1e293b" } }) }));
 jest.mock("../../ui/icon-registry", () => ({ GoAtletaIcon: () => null, PixLogoIcon: () => null }));
+
+jest.mock("../../screens/auth/OrganizationDiscoveryCard", () => ({ OrganizationDiscoveryCard: () => null }));
+jest.mock("../../db/organization-branding", () => ({ getOrganizationBranding: async () => null }));
+jest.mock("../../db/organization-discovery-profile", () => ({ getOrganizationDiscoveryProfile: async () => null }));
+jest.mock("../../db/organization-discovery-units", () => ({ listOrganizationDiscoveryUnits: async () => [] }));
 
 const PendingScreen = jest.requireActual("../../../app/pending").default;
 const mountPending = async () => {
