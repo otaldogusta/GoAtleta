@@ -13,7 +13,7 @@ Na importação de planos da Rede, a coordenação pode configurar as turmas de 
 
 Na aba **Esporte**, as participações aparecem dentro dos respectivos planos. As avulsas têm uma seção própria. A agenda usa turmas ativas da organização compatíveis com a modalidade e a categoria da participação. Quando o vínculo não permite identificar a turma, a ficha mostra **Horário a definir**. Os menus do plano e da participação oferecem as respectivas ações de desvínculo e retirada.
 
-No elenco da turma, o nome abre diretamente o perfil institucional do atleta no contexto do professor ou da coordenação. A edição por abas usa a ficha completa e preserva o rascunho ao navegar entre seções. [Padrão do formulário](../../ui/FORM_SETTINGS_PATTERNS.md#edição-do-aluno-pelo-elenco).
+No elenco da turma, o nome abre diretamente o perfil institucional do atleta no contexto do professor ou da coordenação. A edição por abas usa a ficha completa e preserva o rascunho ao navegar entre seções. [Padrão do formulário](../../ui/FORM_SETTINGS_PATTERNS.md#edição-do-aluno-pelo-elenco). Na aba Matrícula, o resumo financeiro aparece ao lado dos dados do vínculo em telas largas e abaixo em telas compactas. A consulta de planos usa a permissão financeira da organização e apresenta apenas os acordos ativos ou pausados do aluno em edição.
 
 Manter o cadastro institucional do atleta, matrícula, perfil e acesso de login;
 apresentar perfis da equipe; administrar convites e relações familiares com capacidades

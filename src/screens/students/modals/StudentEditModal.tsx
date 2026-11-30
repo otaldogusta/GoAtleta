@@ -7,7 +7,7 @@ import {
     useRef,
     useState,
 } from "react";
-import { Animated, Platform, StyleSheet, StyleProp, View, ViewStyle } from "react-native";
+import { Animated, Platform, StyleSheet, StyleProp, useWindowDimensions, View, ViewStyle } from "react-native";
 import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type {
@@ -60,23 +60,6 @@ type Point = { x: number; y: number };
 type StudentValidationField = "unitClass" | "name" | "birthDate" | "ra";
 
 const operationalStyles = StyleSheet.create({
-    card: {
-        borderWidth: 1,
-        borderRadius: 14,
-        flex: 1,
-        minWidth: 280,
-        overflow: "hidden",
-    },
-    strip: {
-        flexDirection: "row",
-        alignItems: "stretch",
-    },
-    cardTablet: {
-        flexBasis: "100%",
-    },
-    stripStacked: {
-        flexDirection: "column",
-    },
     tile: {
         flex: 1,
         minWidth: 0,
@@ -536,6 +519,7 @@ export type StudentEditModalProps = {
         inactivationReason?: string | null;
     }) => Promise<boolean>;
     onOpenFinance: () => void;
+    contractedPlans?: string[] | null;
     editSaving: boolean;
     setEditSaving: (value: boolean) => void;
     onSave: () => Promise<boolean>;
@@ -637,16 +621,12 @@ export function StudentEditModal({
     editClassTriggerRef,
     showEditClassPicker,
     unitOptions,
-    showEditUnitPickerContent,
     editContainerWindow,
-    editUnitPickerAnimStyle,
     selectedUnitFilters,
     handleToggleEditUnitFilter,
     classOptions,
     participationClasses,
     classId,
-    showEditClassPickerContent,
-    editClassPickerAnimStyle,
     handleSelectEditClass,
     closeAllEditPickers,
     operationalStudent,
@@ -661,6 +641,7 @@ export function StudentEditModal({
     onRetryOperationalHistory,
     onUpdateOperationalStatus,
     onOpenFinance,
+    contractedPlans,
     editSaving,
     setEditSaving,
     onSave,
@@ -670,6 +651,17 @@ export function StudentEditModal({
     SelectOption,
 }: StudentEditModalProps) {
     const responsiveLayout = useResponsiveLayout("content");
+    const { width } = useWindowDimensions();
+    const splitEnrollment = responsiveLayout.supportsSplitView && width >= 1200;
+    const [pickerLayout, setPickerLayout] = useState<Layout | null>(null);
+    const openAnchoredPicker = (trigger: RefObject<View | null>, open: () => void) => {
+        const anchor = trigger.current;
+        anchor?.measureInWindow((x, y, width, height) => {
+            if (trigger.current !== anchor || width <= 0 || height <= 0) return;
+            setPickerLayout({ x, y, width, height });
+            open();
+        });
+    };
     const { mode } = useAppTheme();
     const compactContactFieldStyle = {
         minHeight: compactUiMetrics.modalFieldHeight,
@@ -941,108 +933,179 @@ export function StudentEditModal({
                                 </View>
                             ) : null}
 
-                            {operationalStudent && openEditSection === "links" ? (
-                                <View
-                                    style={[
-                                        operationalStyles.card,
-                                        responsiveLayout.tier === "tablet" ? operationalStyles.cardTablet : null,
-                                        { borderColor: colors.border },
-                                    ]}
-                                >
-                                    <View
-                                        style={[
-                                            operationalStyles.strip,
-                                            responsiveLayout.isMobile ? operationalStyles.stripStacked : null,
-                                        ]}
-                                    >
-                                        <View
-                                            style={[
-                                                operationalStyles.tile,
-                                                responsiveLayout.isMobile ? operationalStyles.tileStacked : null,
-                                                responsiveLayout.isMobile
-                                                    ? operationalStyles.tileDividerVertical
-                                                    : operationalStyles.tileDividerHorizontal,
-                                                { borderColor: colors.border, backgroundColor: colors.card },
-                                            ]}
-                                        >
-                                            <View style={operationalStyles.tileHeader}>
-                                                <View style={operationalStyles.tileHeaderMain}>
-                                                    <Text style={{ color: colors.text, fontSize: 12, fontWeight: "800" }}>Cadastro</Text>
+                            {openEditSection === "links" ? (
+                                <View style={{ gap: 12 }}>
+                                    <View style={{ flexDirection: splitEnrollment ? "row" : "column", gap: 20 }}>
+                                        <View style={{ flex: splitEnrollment ? 2 : undefined, minWidth: 0, gap: 12 }}>
+                                            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                                                <Text accessibilityRole="header" style={{ color: colors.text, fontSize: compactUiMetrics.titleFontSize, fontWeight: "700" }}>Matrícula</Text>
+                                                {operationalStudent ? (
+                                                    <View style={{ gap: 4 }}>
+                                                        <Text style={{ color: colors.muted, fontSize: 11 }}>Status do cadastro</Text>
+                                                        <View ref={membershipStatusTriggerRef} collapsable={false}>
+                                                            <Pressable
+                                                                disabled={operationalStatusSaving}
+                                                                onPress={toggleMembershipStatusMenu}
+                                                                accessibilityRole="button"
+                                                                accessibilityLabel={`Cadastro: ${membershipIndicator.label}`}
+                                                                accessibilityState={{ expanded: showMembershipStatusMenu }}
+                                                                style={(state) => {
+                                                                    const palette = indicatorPalette(membershipIndicator, colors);
+                                                                    return [
+                                                                        operationalStyles.statusTrigger,
+                                                                        {
+                                                                            backgroundColor: palette.backgroundColor,
+                                                                            borderColor: showMembershipStatusMenu || state.hovered
+                                                                                ? palette.color
+                                                                                : palette.borderColor,
+                                                                            opacity: operationalStatusSaving || state.pressed ? 0.62 : 1,
+                                                                        },
+                                                                    ];
+                                                                }}
+                                                            >
+                                                                <View
+                                                                    style={[
+                                                                        operationalStyles.badgeDot,
+                                                                        { backgroundColor: indicatorPalette(membershipIndicator, colors).color },
+                                                                    ]}
+                                                                />
+                                                                <Text
+                                                                    style={{
+                                                                        color: indicatorPalette(membershipIndicator, colors).color,
+                                                                        fontSize: 11,
+                                                                        fontWeight: "800",
+                                                                    }}
+                                                                >
+                                                                    {membershipIndicator.label}
+                                                                </Text>
+                                                                <GoAtletaIcon
+                                                                    name={showMembershipStatusMenu ? "chevronUp" : "chevronDown"}
+                                                                    size={13}
+                                                                    color={indicatorPalette(membershipIndicator, colors).color}
+                                                                />
+                                                            </Pressable>
+                                                        </View>
+                                                    </View>
+                                                ) : null}
+                                            </View>
+                                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Unidade</Text>
+                                                    <View ref={editUnitTriggerRef} collapsable={false}>
+                                                        <Pressable accessibilityRole="button" accessibilityLabel="Unidade" accessibilityState={{ expanded: showEditUnitPicker }}
+                                                            onPress={() => showEditUnitPicker ? closeAllEditPickers() : openAnchoredPicker(editUnitTriggerRef, () => toggleEditPicker("unit"))} style={selectFieldStyle as StyleProp<ViewStyle>}>
+                                                            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedUnitFilterLabel}</Text>
+                                                            <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditUnitPicker ? "180deg" : "0deg" }] }} />
+                                                        </Pressable>
+                                                    </View>
+                                                    <AnchoredDropdown visible={showEditUnitPicker} layout={pickerLayout} container={null}
+                                                        animationStyle={null} zIndex={overlayLayers.floatingList}
+                                                        maxHeight={280} density="menu" nestedScrollEnabled fitContent surface="solid"
+                                                        interactiveRefs={[editUnitTriggerRef]} onRequestClose={closeAllEditPickers}>
+                                                        {unitOptions.length ? (
+                                                            unitOptions.map((item, index) => (
+                                                                <StudentMultiSelectOption
+                                                                    key={item}
+                                                                    label={item}
+                                                                    value={item}
+                                                                    active={selectedUnitFilters.includes(item)}
+                                                                    onToggle={handleToggleEditUnitFilter}
+                                                                    isFirst={index === 0}
+                                                                    compact
+                                                                />
+                                                            ))
+                                                        ) : (
+                                                            <Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>
+                                                                Nenhuma unidade cadastrada.
+                                                            </Text>
+                                                        )}
+                                                    </AnchoredDropdown>
                                                 </View>
-                                                <View ref={membershipStatusTriggerRef} collapsable={false}>
-                                                    <Pressable
-                                                        disabled={operationalStatusSaving}
-                                                        onPress={toggleMembershipStatusMenu}
-                                                        accessibilityRole="button"
-                                                        accessibilityLabel={`Cadastro: ${membershipIndicator.label}`}
-                                                        accessibilityState={{ expanded: showMembershipStatusMenu }}
-                                                        style={(state) => {
-                                                            const palette = indicatorPalette(membershipIndicator, colors);
-                                                            return [
-                                                                operationalStyles.statusTrigger,
-                                                                {
-                                                                    backgroundColor: palette.backgroundColor,
-                                                                    borderColor: showMembershipStatusMenu || state.hovered
-                                                                        ? palette.color
-                                                                        : palette.borderColor,
-                                                                    opacity: operationalStatusSaving || state.pressed ? 0.62 : 1,
-                                                                },
-                                                            ];
-                                                        }}
-                                                    >
-                                                        <View
-                                                            style={[
-                                                                operationalStyles.badgeDot,
-                                                                { backgroundColor: indicatorPalette(membershipIndicator, colors).color },
-                                                            ]}
-                                                        />
-                                                        <Text
-                                                            style={{
-                                                                color: indicatorPalette(membershipIndicator, colors).color,
-                                                                fontSize: 11,
-                                                                fontWeight: "800",
-                                                            }}
+                                                <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
+                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Turma</Text>
+                                                    <View ref={editClassTriggerRef} collapsable={false}>
+                                                        <FormFieldValidationFeedback
+                                                            message={validationIssue?.field === "unitClass" ? validationIssue.message : ""}
+                                                            attempt={validationIssue?.field === "unitClass" ? validationIssue.attempt : 0}
                                                         >
-                                                            {membershipIndicator.label}
-                                                        </Text>
-                                                        <GoAtletaIcon
-                                                            name={showMembershipStatusMenu ? "chevronUp" : "chevronDown"}
-                                                            size={13}
-                                                            color={indicatorPalette(membershipIndicator, colors).color}
+                                                            <Pressable
+                                                                accessibilityRole="button" accessibilityLabel="Turma" accessibilityState={{ expanded: showEditClassPicker }}
+                                                                onPress={() => showEditClassPicker ? closeAllEditPickers() : openAnchoredPicker(editClassTriggerRef, () => toggleEditPicker("class"))}
+                                                                style={[
+                                                                    selectFieldStyle as StyleProp<ViewStyle>,
+                                                                    getValidationFieldStyle(validationIssue?.field === "unitClass", colors.dangerSolidBg),
+                                                                ]}
+                                                            >
+                                                                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedClassName || "Sem turma"}</Text>
+                                                                <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditClassPicker ? "180deg" : "0deg" }] }} />
+                                                            </Pressable>
+                                                        </FormFieldValidationFeedback>
+                                                    </View>
+                                                    <AnchoredDropdown visible={showEditClassPicker} layout={pickerLayout} container={null}
+                                                        animationStyle={null} zIndex={overlayLayers.floatingList}
+                                                        maxHeight={280} density="menu" nestedScrollEnabled fitContent surface="solid"
+                                                        interactiveRefs={[editClassTriggerRef]} onRequestClose={closeAllEditPickers}>
+                                                        <StudentClassDropdownList
+                                                            colors={colors}
+                                                            classOptions={classOptions}
+                                                            filteredClassOptions={classOptions}
+                                                            selectedClassId={classId}
+                                                            onSelectClass={(value) => {
+                                                                onClearValidation?.("unitClass");
+                                                                handleSelectEditClass(value);
+                                                            }}
+                                                            compact
                                                         />
+                                                    </AnchoredDropdown>
+                                                </View>
+                                            </View>
+                                            {selectedUnitFilters.length > 1 && (
+                                                <Text style={{ color: colors.muted, fontSize: 11 }}>{selectedUnitFilters.join(" · ")}</Text>
+                                            )}
+                                            {operationalStudent ? (
+                                                <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 8 }}>
+                                                    <OperationalIndicatorTile
+                                                        flat
+                                                        title="Frequência"
+                                                        indicator={attendanceIndicator}
+                                                        colors={colors}
+                                                        stacked
+                                                        isLast
+                                                        showReason={attendanceIndicator.tone === "warning" || attendanceIndicator.tone === "danger"}
+                                                        reasonVisible={activeOperationalOverlay === "attendance"}
+                                                        onShowReason={() => setActiveOperationalOverlay("attendance")}
+                                                        onHideReason={() => closeOperationalOverlay("attendance")}
+                                                    />
+                                                </View>
+                                            ) : null}
+                                        </View>
+                                        {operationalStudent && canManageFinancialStatus ? (
+                                            <View style={{
+                                                flex: splitEnrollment ? 1 : undefined, minWidth: 0, gap: 8, borderColor: colors.border,
+                                                ...(splitEnrollment
+                                                    ? { borderLeftWidth: 1, paddingLeft: 20 }
+                                                    : { borderTopWidth: 1, paddingTop: 12 }),
+                                            }}>
+                                                <Text accessibilityRole="header" style={{ color: colors.text, fontSize: compactUiMetrics.titleFontSize, fontWeight: "700" }}>Financeiro</Text>
+                                                <View style={{ gap: 4 }}>
+                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Plano contratado</Text>
+                                                    <Text style={{ color: colors.text, fontSize: 12 }}>
+                                                        {contractedPlans === null ? "Consultando plano…" : !contractedPlans ? "Plano indisponível" : contractedPlans.length ? contractedPlans.join(" · ") : "Nenhum plano contratado"}
+                                                    </Text>
+                                                </View>
+                                                <View style={{ gap: 4 }}>
+                                                    <Text style={{ color: colors.muted, fontSize: 11 }}>Cobrança</Text>
+                                                    <Text style={{ color: colors.text, fontSize: 12 }}>{financeIndicator.label}</Text>
+                                                </View>
+                                                <View ref={financeTriggerRef} collapsable={false}>
+                                                    <Pressable accessibilityRole="button" accessibilityState={{ expanded: activeOperationalOverlay === "finance" }} onPress={openFinanceSummary} suppressWebHoverFeedback style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
+                                                        <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>Ver resumo financeiro</Text>
                                                     </Pressable>
                                                 </View>
                                             </View>
-                                        </View>
-
-                                        {canManageFinancialStatus ? (
-                                            <OperationalIndicatorTile
-                                                title="Financeiro"
-                                                indicator={financeIndicator}
-                                                colors={colors}
-                                                stacked={responsiveLayout.isMobile}
-                                                isLast={false}
-                                                onPress={openFinanceSummary}
-                                                triggerRef={financeTriggerRef}
-                                                expanded={activeOperationalOverlay === "finance"}
-                                                accessibilityLabel={"Ver resumo financeiro de " + operationalStudent.name}
-                                            />
                                         ) : null}
-                                        <OperationalIndicatorTile
-                                            title="Frequência"
-                                            flat
-                                            indicator={attendanceIndicator}
-                                            colors={colors}
-                                            stacked={responsiveLayout.isMobile}
-                                            isLast
-                                            showReason={attendanceIndicator.tone === "warning" || attendanceIndicator.tone === "danger"}
-                                            reasonVisible={activeOperationalOverlay === "attendance"}
-                                            onShowReason={() => setActiveOperationalOverlay("attendance")}
-                                            onHideReason={() => closeOperationalOverlay("attendance")}
-                                        />
                                     </View>
-
-                                    {canManageFinancialStatus ? (
+                                    {operationalStudent && canManageFinancialStatus ? (
                                         <StudentFinanceSummaryPopover
                                             visible={activeOperationalOverlay === "finance"}
                                             layout={financeTriggerLayout}
@@ -1055,7 +1118,7 @@ export function StudentEditModal({
                                         />
                                     ) : null}
 
-                                    <AnchoredDropdown
+                                    {operationalStudent ? <AnchoredDropdown
                                         visible={showMembershipStatusMenu}
                                         layout={membershipStatusTriggerLayout}
                                         container={null}
@@ -1118,9 +1181,9 @@ export function StudentEditModal({
                                                 </Text>
                                             </View>
                                         </AnchoredDropdownOption>
-                                    </AnchoredDropdown>
+                                    </AnchoredDropdown> : null}
 
-                                    {showInactivationForm ? (
+                                    {operationalStudent && showInactivationForm ? (
                                         <View style={[operationalStyles.inactivationForm, { borderTopColor: colors.border }]}>
                                             <View
                                                 style={{
@@ -1509,128 +1572,6 @@ export function StudentEditModal({
                                     {showEditModal && openEditSection === "guardian" && canManageGuardians && operationalStudent?.organizationId && operationalStudent.id === editingId ? (
                                         <StudentAdditionalGuardians organizationId={operationalStudent.organizationId} studentId={operationalStudent.id} />
                                     ) : null}
-                                </View>
-                            ) : null}
-
-                            {openEditSection === "links" ? (
-                                <View style={{ gap: 10 }}>
-                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Unidade</Text>
-                                            <View ref={editUnitTriggerRef}>
-                                                <Pressable onPress={() => toggleEditPicker("unit")} style={selectFieldStyle as StyleProp<ViewStyle>}>
-                                                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedUnitFilterLabel}</Text>
-                                                    <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditUnitPicker ? "180deg" : "0deg" }] }} />
-                                                </Pressable>
-                                            </View>
-                                            {showEditUnitPickerContent ? (
-                                                <Animated.View style={[editUnitPickerAnimStyle, { overflow: "hidden" }]}>
-                                                    <View
-                                                        style={{
-                                                            maxHeight: 142,
-                                                            borderWidth: 1,
-                                                            borderColor: colors.border,
-                                                            borderRadius: 12,
-                                                            backgroundColor: colors.card,
-                                                            overflow: "hidden",
-                                                        }}
-                                                    >
-                                                        <ScrollView
-                                                            nestedScrollEnabled
-                                                            showsVerticalScrollIndicator
-                                                            contentContainerStyle={{ padding: 6, gap: 4 }}
-                                                        >
-                                                            {unitOptions.length ? (
-                                                                unitOptions.map((item, index) => (
-                                                                    <StudentMultiSelectOption
-                                                                        key={item}
-                                                                        label={item}
-                                                                        value={item}
-                                                                        active={selectedUnitFilters.includes(item)}
-                                                                        onToggle={handleToggleEditUnitFilter}
-                                                                        isFirst={index === 0}
-                                                                        compact
-                                                                    />
-                                                                ))
-                                                            ) : (
-                                                                <Text style={{ color: colors.muted, fontSize: 12, padding: 10 }}>
-                                                                    Nenhuma unidade cadastrada.
-                                                                </Text>
-                                                            )}
-                                                        </ScrollView>
-                                                    </View>
-                                                </Animated.View>
-                                            ) : null}
-                                        </View>
-                                        <View style={{ flex: 1, minWidth: 140, flexBasis: 0, gap: 4 }}>
-                                            <Text style={{ color: colors.muted, fontSize: 11 }}>Turma</Text>
-                                            <View ref={editClassTriggerRef}>
-                                                <FormFieldValidationFeedback
-                                                    message={validationIssue?.field === "unitClass" ? validationIssue.message : ""}
-                                                    attempt={validationIssue?.field === "unitClass" ? validationIssue.attempt : 0}
-                                                >
-                                                    <Pressable
-                                                        onPress={() => toggleEditPicker("class")}
-                                                        style={[
-                                                            selectFieldStyle as StyleProp<ViewStyle>,
-                                                            getValidationFieldStyle(validationIssue?.field === "unitClass", colors.dangerSolidBg),
-                                                        ]}
-                                                    >
-                                                        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{selectedClassName || "Selecione a turma"}</Text>
-                                                        <GoAtletaIcon name="chevronDown" size={16} color={colors.muted} style={{ transform: [{ rotate: showEditClassPicker ? "180deg" : "0deg" }] }} />
-                                                    </Pressable>
-                                                </FormFieldValidationFeedback>
-                                            </View>
-                                            {showEditClassPickerContent ? (
-                                                <Animated.View style={[editClassPickerAnimStyle, { overflow: "hidden" }]}>
-                                                    <View
-                                                        style={{
-                                                            maxHeight: 104,
-                                                            borderWidth: 1,
-                                                            borderColor: colors.border,
-                                                            borderRadius: 12,
-                                                            backgroundColor: colors.card,
-                                                            overflow: "hidden",
-                                                        }}
-                                                    >
-                                                        <ScrollView
-                                                            nestedScrollEnabled
-                                                            showsVerticalScrollIndicator
-                                                            contentContainerStyle={{ padding: 6, gap: 4 }}
-                                                        >
-                                                            <StudentClassDropdownList
-                                                                colors={colors}
-                                                                classOptions={classOptions}
-                                                                filteredClassOptions={classOptions}
-                                                                selectedClassId={classId}
-                                                                onSelectClass={(value) => {
-                                                                    onClearValidation?.("unitClass");
-                                                                    handleSelectEditClass(value);
-                                                                }}
-                                                                compact
-                                                            />
-                                                        </ScrollView>
-                                                    </View>
-                                                </Animated.View>
-                                            ) : null}
-                                        </View>
-                                    </View>
-                                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                                        {selectedUnitFilters.length ? (
-                                            selectedUnitFilters.map((item) => (
-                                                <View key={item} style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
-                                                    <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>{item}</Text>
-                                                </View>
-                                            ))
-                                        ) : (
-                                            <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
-                                                <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>Todas as unidades</Text>
-                                            </View>
-                                        )}
-                                        <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.secondaryBg, borderWidth: 1, borderColor: colors.border }}>
-                                            <Text style={{ color: colors.text, fontSize: 11, fontWeight: "600" }}>{selectedClassName || "Sem turma"}</Text>
-                                        </View>
-                                    </View>
                                 </View>
                             ) : null}
 

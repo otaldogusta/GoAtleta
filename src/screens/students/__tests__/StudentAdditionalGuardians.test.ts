@@ -18,9 +18,11 @@ beforeEach(() => { jest.clearAllMocks(); });
 
 it("mounts the action alongside the principal in the guardian edit section", () => {
   const modal = readFileSync(resolve(__dirname, "../modals/StudentEditModal.tsx"), "utf8");
-  const section = modal.slice(modal.indexOf('{openEditSection === "guardian" ? ('), modal.indexOf('{openEditSection === "links" ? ('));
+  const guardianStart = modal.indexOf('{openEditSection === "guardian" ? (');
+  expect(guardianStart).toBeGreaterThanOrEqual(0);
+  const section = modal.slice(guardianStart);
   expect(section).toContain("Nome do responsável principal");
-  expect(section).toContain("canManageGuardians");
+  expect(section).toContain('showEditModal && openEditSection === "guardian" && canManageGuardians');
   expect(section).toContain("<StudentAdditionalGuardians organizationId={operationalStudent.organizationId} studentId={operationalStudent.id}");
   expect(readFileSync(resolve(__dirname, "../StudentProfilePage.tsx"), "utf8")).not.toContain("StudentAdditionalGuardians");
 });

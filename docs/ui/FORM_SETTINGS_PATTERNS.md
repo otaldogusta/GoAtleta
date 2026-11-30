@@ -20,6 +20,11 @@ Não copiar o arquivo inteiro, estilos locais ou regras específicas do atleta.
 
 ## Edição do aluno pelo elenco
 
+Na aba **Matrícula**, unidade e turma usam seletores compactos e **Frequência**
+fica na mesma superfície da seção. Se o perfil tiver autorização financeira,
+**Financeiro** aparece ao lado em telas largas e abaixo em telas compactas.
+O resumo mostra a cobrança e os planos contratados do atleta em edição.
+
 Na lista de alunos da turma, tocar no nome abre diretamente o mesmo perfil em leitura usado no diretório de Atletas. **Editar perfil** abre os campos para alteração. No perfil, cada aba apresenta os campos de um assunto. Trocar de aba preserva o rascunho. Os controles de salvar e sair da edição continuam acessíveis em todas as abas.
 
 ## Paridade visual entre campos

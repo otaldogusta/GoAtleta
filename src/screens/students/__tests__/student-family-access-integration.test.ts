@@ -110,7 +110,7 @@ describe("student family access integration", () => {
   });
 
   test("shows linked operational badges instead of manual finance selectors", () => {
-    expect(studentEditModalSource).toContain('title="Financeiro"');
+    expect(studentEditModalSource).toMatch(/<Text accessibilityRole="header"[^>]*>Financeiro<\/Text>/);
     expect(studentEditModalSource).toContain('title="Frequência"');
     expect(studentEditModalSource).toContain("Histórico");
     expect(studentEditModalSource).toContain("OperationalIndicatorBadge");
@@ -130,9 +130,14 @@ describe("student family access integration", () => {
     expect(financeDashboardSource).toContain("requestedStudentName");
   });
 
-  test("keeps operational states side by side and edits only membership through an overlay menu", () => {
-    expect(studentEditModalSource).toContain("operationalStyles.strip");
-    expect(studentEditModalSource).toContain("responsiveLayout.isMobile");
+  test("lays out enrollment beside finance on wide screens and stacks them in narrow layouts", () => {
+    expect(studentEditModalSource).toContain("responsiveLayout.supportsSplitView && width >= 1200");
+    expect(studentEditModalSource).toContain('flexDirection: splitEnrollment ? "row" : "column"');
+    expect(studentEditModalSource).toMatch(/<Text accessibilityRole="header"[^>]*>Matrícula<\/Text>/);
+    expect(studentEditModalSource).toContain("Status do cadastro");
+  });
+
+  test("edits only the membership status through an overlay menu", () => {
     expect(studentEditModalSource).toContain("<AnchoredDropdown");
     expect(studentEditModalSource).toContain("portalToBodyOnWeb");
     expect(studentEditModalSource).toContain("selectMembershipStatus(\"active\")");
@@ -152,6 +157,23 @@ describe("student family access integration", () => {
     expect(studentEditModalSource).not.toContain("Fora das novas chamadas</Text>");
     expect(studentEditModalSource).not.toContain("Reativar aluno");
     expect(studentEditModalSource).not.toContain("Inativar aluno");
+  });
+
+  test("requests plans only on enrollment with finance permission and projects the active student's plans", () => {
+    const queryStart = studentsScreenSource.indexOf('if (!showEditModal || openEditSection !== "links"');
+    const queryEnd = studentsScreenSource.indexOf("const handleUpdateOperationalStatus", queryStart);
+    expect(queryStart).toBeGreaterThanOrEqual(0);
+    expect(queryEnd).toBeGreaterThan(queryStart);
+    const querySource = studentsScreenSource.slice(queryStart, queryEnd);
+    expect(querySource).toMatch(/!canManageFinancialStatus[\s\S]*?!operationalOrganizationId \|\| !operationalStudentId\) return;/);
+    expect(querySource).toContain("listTuitionAgreements(operationalOrganizationId)");
+    expect(querySource).toContain("editSelectionScope.current !== studentScope");
+    expect(querySource).toContain("agreement.studentId === operationalStudentId");
+    expect(querySource).toContain('agreement.status === "active" || agreement.status === "paused"');
+    expect(querySource).toContain("plans.map(agreement => agreement.planName)");
+    expect(studentEditModalSource).toMatch(/operationalStudent && canManageFinancialStatus[\s\S]*?Plano contratado/);
+    expect(studentEditModalSource).toContain("Plano indisponível");
+    expect(studentEditModalSource).toContain("Nenhum plano contratado");
   });
 
   test("opens a read-only finance summary before navigating away from the student", () => {

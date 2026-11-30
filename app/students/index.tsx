@@ -18,7 +18,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { listOrganizationInvoices } from "../../src/api/finance";
+import { listOrganizationInvoices, listTuitionAgreements } from "../../src/api/finance";
 import {
   removeStudentPhotoObject,
   uploadStudentPhoto,
@@ -819,10 +819,12 @@ export default function StudentsScreen() {
     };
   }, [refreshOperationalHistory]);
 
-  const indicatorsContext = [showEditModal, operationalStudentId, operationalOrganizationId, canManageFinancialStatus].join(":");
+  const indicatorsContext = JSON.stringify([studentScope, showEditModal, operationalStudentId, operationalOrganizationId, canManageFinancialStatus]);
   const [previousIndicatorsContext, setPreviousIndicatorsContext] = useState<string | null>(null);
+  const [contractedPlans, setContractedPlans] = useState<string[] | null | undefined>(null);
   if (previousIndicatorsContext !== indicatorsContext) {
     setPreviousIndicatorsContext(indicatorsContext);
+    setContractedPlans(null);
     setStudentFinanceSummary(null);
     setFinanceIndicator(LOADING_FINANCE_INDICATOR);
     setAttendanceIndicator(LOADING_ATTENDANCE_INDICATOR);
@@ -885,6 +887,24 @@ export default function StudentsScreen() {
     operationalStudentId,
     showEditModal,
   ]);
+
+
+  useEffect(() => {
+    if (!showEditModal || openEditSection !== "links" || !canManageFinancialStatus ||
+        !operationalOrganizationId || !operationalStudentId) return;
+
+    let active = true;
+    void listTuitionAgreements(operationalOrganizationId).then(agreements => {
+      if (!active || editSelectionScope.current !== studentScope) return;
+      const plans = agreements.filter(agreement => agreement.studentId === operationalStudentId &&
+        (agreement.status === "active" || agreement.status === "paused"));
+      setContractedPlans([...new Set(plans.map(agreement => agreement.planName))]);
+    }).catch(() => {
+      if (active && editSelectionScope.current === studentScope) setContractedPlans(undefined);
+    });
+
+    return () => { active = false; };
+  }, [canManageFinancialStatus, openEditSection, operationalOrganizationId, operationalStudentId, showEditModal, studentScope]);
 
   const handleUpdateOperationalStatus = useCallback(
     async (patch: {
@@ -2956,6 +2976,7 @@ export default function StudentsScreen() {
           canManageFinancialStatus={canManageFinancialStatus}
           financeIndicator={financeIndicator}
           financeSummary={studentFinanceSummary}
+          contractedPlans={canManageFinancialStatus ? contractedPlans : undefined}
           attendanceIndicator={attendanceIndicator}
           operationalHistory={operationalHistory}
           operationalHistoryLoading={operationalHistoryLoading}
