@@ -13,12 +13,12 @@ import { usePreventRemove } from "expo-router/react-navigation";
 import { registerPendingEditsNavigation } from "../src/navigation/pending-edits-navigation";
 import { registerBrowserPendingEdits } from "../src/navigation/browser-pending-edits";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { ScrollViewProps } from "react-native";
 import CountryList, { type Country } from "country-list-with-dial-code-and-flag";
 
 // perf-check: ignore-inline-row-style - compact mapped form controls require live theme and selection colors; lists are bounded and non-virtualized.
-import { Alert, AppState, Animated, LayoutAnimation, Modal, Platform, View, useWindowDimensions } from "react-native";
+import { Alert, AppState, Animated, BackHandler, LayoutAnimation, Modal, Platform, View, useWindowDimensions } from "react-native";
 import { ScrollView, TextInput, KeyboardFieldBox } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,6 +36,8 @@ import {
 import { canSafelyUnlinkProvider } from "../src/auth/identity-linking";
 import { saveSession } from "../src/auth/session";
 import { BackTitleHeader } from "../src/components/ui/BackTitleHeader";
+import { ProfileAvatarPhoto } from "../src/screens/profiles/ProfileAvatarPhoto";
+import { ProfileEditorFields, ProfileEditorFooter, ProfileEditorFrame, ProfileEditorHeader, ProfileEditorPhoto, ProfileEditorSaveButton, ProfileEditorTabs } from "../src/screens/profiles/ProfileEditorLayout";
 import { ResponsiveGrid } from "../src/components/ui/ResponsiveGrid";
 import { ResponsivePage } from "../src/components/ui/ResponsivePage";
 
@@ -122,6 +124,8 @@ import { useSaveToast } from "../src/ui/save-toast";
 import { getFriendlyErrorMessage } from "../src/ui/error-messages";
 import { ModalSheet } from "../src/ui/ModalSheet";
 import { Pressable } from "../src/ui/Pressable";
+import { PasswordVisibilityButton } from "../src/ui/PasswordVisibilityButton";
+import { KeyboardFormFrame } from "../src/ui/KeyboardFormFrame";
 import { Button } from "../src/ui/Button";
 import { SecurityContactFields } from "../src/screens/student/SecurityContactFields";
 import { useSecurityContactVerification } from "../src/screens/student/useSecurityContactVerification";
@@ -294,6 +298,45 @@ function FloatingFieldError({ message }: { message: string | null }) {
   );
 }
 
+const ownProfileTab = (value: string, label: string) => ({
+  value, label, id: `own-profile-tab-${value}`, panelId: `own-profile-panel-${value}`,
+});
+const addressEditorTab = ownProfileTab("address", "Endereço");
+const staffEditorTabs = [
+  ownProfileTab("personal", "Dados pessoais"),
+  addressEditorTab,
+  ownProfileTab("account", "Conta e segurança"),
+];
+const athleteEditorTabs = [
+  ownProfileTab("personal", "Dados pessoais"),
+  addressEditorTab,
+  ownProfileTab("security", "Conta e segurança"),
+  ownProfileTab("guardian", "Responsável"),
+  ownProfileTab("organization", "Instituição"),
+  ownProfileTab("sports", "Esporte"),
+  ownProfileTab("health", "Saúde"),
+];
+
+function OwnProfileEditorPanel({ editorKey, title, expanded, pendingMessage, keepMounted, children }: {
+  editorKey?: string;
+  title: string;
+  expanded: boolean;
+  pendingMessage?: string;
+  keepMounted?: boolean;
+  children: ReactNode | (() => ReactNode);
+}) {
+  const { colors } = useAppTheme();
+  if ((!expanded && !keepMounted) || !editorKey) return null;
+  return (
+    <View nativeID={`own-profile-panel-${editorKey}`} role="tabpanel" aria-labelledby={`own-profile-tab-${editorKey}`} style={{ gap: 12, display: expanded ? "flex" : "none" }}>
+      <View nativeID={`profile-section-${title}`} style={{ gap: 12 }}>
+        {pendingMessage ? <Text accessibilityRole="alert" style={{ color: colors.dangerText }}>{pendingMessage}</Text> : null}
+        {typeof children === "function" ? children() : children}
+      </View>
+    </View>
+  );
+}
+
 function MobileProfileSection({
   icon,
   title,
@@ -313,6 +356,7 @@ function MobileProfileSection({
   children: ReactNode | (() => ReactNode);
   grouped?: boolean;
   compact?: boolean;
+  editorKey?: string;
   pendingMessage?: string;
 }) {
   const { colors } = useAppTheme();
@@ -415,6 +459,26 @@ function MobileProfileSection({
   );
 }
 
+function ProfilePhoneLabel({ label, hasNumber, verified }: { label: string; hasNumber: boolean; verified: boolean }) {
+  const { colors } = useAppTheme();
+  const statusColor = verified ? colors.successText : colors.warningText;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: metrics.smallGap }}>
+      <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>{label}</Text>
+      {hasNumber ? (
+        <View style={{
+          borderRadius: radius.full, paddingHorizontal: 6, paddingVertical: 2,
+          backgroundColor: verified ? colors.successBg : colors.warningBg,
+        }}>
+          <Text style={{ color: statusColor, fontSize: metrics.metadataFontSize, fontWeight: "600" }}>
+            {verified ? "Verificado" : "Não verificado"}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function ProfileToggle({ enabled }: { enabled: boolean }) {
   const { colors } = useAppTheme();
   return (
@@ -452,6 +516,7 @@ function AccountTextField({
   maxLength,
   keyboardType,
   fieldMinHeight = 50,
+  fieldBackgroundColor,
 }: {
   label: string;
   value: string;
@@ -467,13 +532,13 @@ function AccountTextField({
   returnKeyType?: "next" | "done";
   onSubmitEditing?: () => void;
   fieldMinHeight?: number;
+  fieldBackgroundColor?: string;
 }) {
   const { colors } = useAppTheme();
   return (
     <KeyboardFieldBox
       testID={Platform.OS === "android" && secureTextEntry ? `profile-security-field-${returnKeyType}` : undefined}
-      style={{ gap: 8, overflow: "visible" }}
-    >
+      style={{ gap: 8, overflow: "visible" }}>
       <Text style={{ color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "700" }}>{label}</Text>
       <View style={{ position: "relative", overflow: "visible" }}>
         <FloatingFieldError message={error} />
@@ -482,7 +547,7 @@ function AccountTextField({
             minHeight: fieldMinHeight,
             borderRadius: 12,
             paddingHorizontal: 14,
-            backgroundColor: colors.inputBg,
+            backgroundColor: fieldBackgroundColor ?? colors.inputBg,
             borderWidth: 1,
             borderColor: error ? colors.dangerBorder : colors.border,
             flexDirection: "row",
@@ -514,11 +579,8 @@ function AccountTextField({
             }}
           />
           {secureTextEntry && onTogglePassword ? (
-            <Pressable
-              accessibilityLabel={passwordVisible ? "Ocultar senha" : "Mostrar senha"}
-              accessibilityRole="button"
+            <PasswordVisibilityButton visible={passwordVisible} outline
               onPress={onTogglePassword}
-              suppressWebHoverFeedback
               style={{
                 width: 34,
                 height: 34,
@@ -526,13 +588,7 @@ function AccountTextField({
                 alignItems: "center",
                 justifyContent: "center",
               }}
-            >
-              <GoAtletaIcon
-                name={passwordVisible ? "eyeOff" : "view"}
-                size={18}
-                color={colors.muted}
-              />
-            </Pressable>
+            />
           ) : null}
         </View>
       </View>
@@ -542,8 +598,8 @@ function AccountTextField({
 
 // perf-check: ignore-render
 // perf-check: ignore-measure
-function ProfileSettingsBody({ embedded, children, ...props }: ScrollViewProps & { embedded: boolean }) {
-  return embedded ? <View testID="profile-settings-panel">{children}</View> : <ScrollView {...props}>{children}</ScrollView>;
+function ProfileSettingsBody({ embedded, children, scrollRef, ...props }: ScrollViewProps & { embedded: boolean; scrollRef: RefObject<ScrollView | null> }) {
+  return embedded ? <View testID="profile-settings-panel">{children}</View> : <ScrollView ref={scrollRef} {...props}>{children}</ScrollView>;
 }
 
 function ProfileSettingsNavigationGuard({ blocked, onLeave }: { blocked: boolean; onLeave: (navigate: () => void) => void }) {
@@ -610,6 +666,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   const [staffClassesError, setStaffClassesError] = useState(false);
   const pendingNavigationHandler = useRef<((navigate: () => void) => void) | null>(null);
   const pendingRefreshHandler = useRef<((refresh: () => void) => void) | null>(null);
+  const closeProfileEditorHandler = useRef<(() => void) | null>(null);
   useFocusEffect(useCallback(() => {
     allowProfileNavigation.current = false;
     return registerPendingEditsNavigation((navigate, reason) => {
@@ -662,10 +719,15 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   const workspaceTriggerRef = useRef<View | null>(null);
   const [workspaceMenuLayout, setWorkspaceMenuLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [dangerZoneExpanded, setDangerZoneExpanded] = useState(false);
-  const [mobileExpandedSection, setMobileExpandedSection] = useState<string | null>("personal");
+  const [mobileExpandedSection, setMobileExpandedSection] = useState<string | null>(section === "account" ? "security" : "personal");
+  const [mobileSettingsExpandedSection, setMobileSettingsExpandedSection] = useState<string | null>(section === "integrations" ? "google" : section === "preferences" ? "notifications" : null);
   const [profileTab, setProfileTab] = useState(settingsPage ? "settings" : "overview");
+  const [profileEditorOpen, setProfileEditorOpen] = useState(settingsPage && (section === "personal" || section === "account"));
   const [professionalExpandedSection, setProfessionalExpandedSection] = useState<string | null>(
-    section === "account" || section === "preferences" || section === "integrations" ? section : "personal",
+    section === "account" ? "account" : "personal",
+  );
+  const [professionalSettingsExpandedSection, setProfessionalSettingsExpandedSection] = useState<string | null>(
+    section === "preferences" || section === "integrations" ? section : null,
   );
   const [mobileNameDraft, setMobileNameDraft] = useState("");
   const [mobileBirthDraft, setMobileBirthDraft] = useState("");
@@ -827,6 +889,18 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     routeProfilePreview ?? (devProfilePreview === "auto" ? defaultProfilePreview : devProfilePreview);
 
   const staffProfile = selectedProfilePreview === "professor" || selectedProfilePreview === "admin";
+  const isStudentMobileProfile = selectedProfilePreview === "student";
+  const inlineProfile = isStudentMobileProfile || staffProfile;
+  const editingOwnProfile = inlineProfile && profileEditorOpen;
+  useFocusEffect(useCallback(() => () => setProfileEditorOpen(false), []));
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== "android" || !editingOwnProfile) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeProfileEditorHandler.current?.();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [editingOwnProfile]));
   const profileClassesOrganizationId = staffProfile ? activeOrganization?.id : student?.organizationId || activeOrganization?.id;
   useEffect(() => {
     if (!staffProfile || !edit) return;
@@ -836,7 +910,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       if (edit === "photo") setShowPhotoSheet(true);
       else {
         setProfessionalExpandedSection(edit === "personal" ? "personal" : "account");
-        setProfileTab("settings");
+        setProfileEditorOpen(true);
       }
       router.setParams({ edit: "" });
     });
@@ -2066,6 +2140,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       if (!tooLarge) console.warn("Failed to pick profile photo", error);
       if (Platform.OS === "web") {
         setPhotoPickerError(message);
+        setShowPhotoSheet(true);
       } else {
         Alert.alert("Erro", message);
       }
@@ -2112,13 +2187,14 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         : "Confira o CPF informado.",
   };
   const mobileProfileHasRequiredErrors = Object.values(mobileRequiredFieldErrors).some(Boolean);
+  const mobileAddressHasChanges = mobileAddressDraft.trim() !== mobileProfileBaseline.address.trim();
   const mobileProfileHasChanges = Boolean(
     mobileNameDraft.trim() !== mobileProfileBaseline.name.trim()
       || mobileBirthDraft.trim() !== mobileProfileBaseline.birth.trim()
       || mobilePhoneDraft.trim() !== mobileProfileBaseline.phone.trim()
       || mobileCpfDraft.trim() !== mobileProfileBaseline.cpf.trim()
       || mobileRgDraft.trim() !== mobileProfileBaseline.rg.trim()
-      || mobileAddressDraft.trim() !== mobileProfileBaseline.address.trim()
+      || mobileAddressHasChanges
       || mobileGenderIdentityDraft.trim() !== mobileProfileBaseline.genderIdentity.trim()
       || mobileGuardianNameDraft.trim() !== mobileProfileBaseline.guardianName.trim()
       || mobileGuardianPhoneDraft.trim() !== mobileProfileBaseline.guardianPhone.trim()
@@ -2146,8 +2222,9 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       ["Nome", mobileNameDraft, mobileProfileBaseline.name], ["Nascimento", mobileBirthDraft, mobileProfileBaseline.birth],
       ["Celular", mobilePhoneDraft, mobileProfileBaseline.phone], ["Código do país", mobileCountryCode, mobileProfileBaseline.countryCode],
       ["CPF", mobileCpfDraft, mobileProfileBaseline.cpf], ["RG", mobileRgDraft, mobileProfileBaseline.rg],
-      ["Endereço", mobileAddressDraft, mobileProfileBaseline.address], ["Gênero", mobileGenderIdentityDraft, mobileProfileBaseline.genderIdentity],
+      ["Gênero", mobileGenderIdentityDraft, mobileProfileBaseline.genderIdentity],
     ],
+    address: [["Endereço", mobileAddressDraft, mobileProfileBaseline.address]],
     guardian: [["Nome", mobileGuardianNameDraft, mobileProfileBaseline.guardianName], ["Celular", mobileGuardianPhoneDraft, mobileProfileBaseline.guardianPhone], ["Código do país", mobileGuardianCountryCode, mobileProfileBaseline.guardianCountryCode], ["Parentesco", mobileGuardianRelationDraft, mobileProfileBaseline.guardianRelation]],
     sports: [["Modalidades", athleteModalities.dirty, false], ["Posição", mobilePositionDraft, mobileSportsBaseline.position], ["Posição secundária", mobileSecondaryPositionDraft, mobileSportsBaseline.secondaryPosition]],
     health: [["Condição de saúde", mobileHealthIssueDraft, mobileSportsBaseline.healthIssue], ["Detalhes da condição", mobileHealthIssueNotesDraft, mobileSportsBaseline.healthIssueNotes], ["Medicamento", mobileMedicationUseDraft, mobileSportsBaseline.medicationUse], ["Detalhes do medicamento", mobileMedicationNotesDraft, mobileSportsBaseline.medicationNotes], ["Observações", mobileHealthObservationsDraft, mobileSportsBaseline.healthObservations]],
@@ -2181,6 +2258,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     setMobileRequiredValidationAttempted(true);
     if (mobileProfileHasRequiredErrors) {
       setMobileExpandedSection("personal");
+      if (staffProfile) setProfessionalExpandedSection("personal");
       showSaveToast({
         message: "Revise os campos inválidos destacados.",
         variant: "error",
@@ -2403,18 +2481,22 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     }
   };
 
+  const activeProfileEditorSection = (isStudentMobileProfile ? mobileExpandedSection : professionalExpandedSection) ?? "personal";
+  const profileEditorScrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (editingOwnProfile) profileEditorScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [activeProfileEditorSection, editingOwnProfile]);
+
   if (loadingProfile) {
     return <ScreenLoadingState />;
   }
 
-  const isStudentMobileProfile = selectedProfilePreview === "student";
   const canEditOwnSportInterests = Boolean(
     isStudentMobileProfile && session?.user?.id && student?.studentUserId === session.user.id && profileInstitution?.id
   );
   const ownSportPriorities = student?.membershipStatus === "active"
     ? institutionClasses.groups.flatMap(group => group.classes.map(classGroup => classGroup.modality))
     : [];
-  const inlineProfile = isStudentMobileProfile || staffProfile;
   const visibleMobileCountries = (() => {
     const query = mobileCountrySearch.trim().toLocaleLowerCase("pt-BR");
     if (!query) return mobileCountryOptions.slice(0, QUICK_COUNTRY_CODES.length);
@@ -2448,20 +2530,15 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     : notificationsEnabled
       ? "Ativadas"
       : "Desativadas";
-  const toggleMobileSection = (section: string) => {
+  const toggleMobileSection = (section: string, setExpandedSection = setMobileExpandedSection) => {
     // Cards share the same draft and floating save action; this is not navigation.
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setMobileExpandedSection((current) => current === section ? null : section);
+    setExpandedSection((current) => current === section ? null : section);
   };
-  const leaveMobileProfile = (destination?: () => void) => {
-    const navigate = () => {
-      allowProfileNavigation.current = true;
-      if (destination) destination();
-      else if (fromManagement === "1" && pathname.startsWith("/coord/profile") && session?.user.id) {
-        router.replace({ pathname: "/coord/management", params: { memberProfile: session.user.id } });
-      } else navigateBackOrReplace({ router, fallback: scopedRoutes.home });
-    };
-    if (savingMobileProfile || athleteModalities.saving || savingSecurityContact || savingPassword) return;
+  const profileMutationInFlight = savingMobileProfile || athleteModalities.saving || savingSecurityContact || savingPassword
+    || requestingPhoneVerification || verifyingPhone || removingPhone;
+  const confirmLeaveProfileChanges = (navigate: () => void) => {
+    if (profileMutationInFlight) return;
     if (!mobileHasUnsavedChanges) {
       navigate();
       return;
@@ -2494,9 +2571,16 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         setMobileHealthObservationsDraft(mobileSportsBaseline.healthObservations);
         athleteModalities.discard();
         setPendingProfileNotice(null);
+        setMobileRequiredValidationAttempted(false);
         setSecurityContactDraft(accountSecurity.securityContactEmail);
+        securityContact.setCode("");
+        setSecurityContactError(null);
         setNewPassword("");
         setPasswordConfirmation("");
+        setNewPasswordError(null);
+        setPasswordConfirmationError(null);
+        setShowNewPassword(false);
+        setShowPasswordConfirmation(false);
         navigate();
       },
     }).then((left) => {
@@ -2506,11 +2590,19 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         mobileGuardianPhoneDraft.trim() !== mobileProfileBaseline.guardianPhone.trim() || mobileGuardianCountryCode !== mobileProfileBaseline.guardianCountryCode ? "Celular" : "",
         mobileGuardianRelationDraft.trim() !== mobileProfileBaseline.guardianRelation.trim() ? "Parentesco" : "",
       ].filter(Boolean);
-      const section = guardianFields.length ? "guardian" : mobileProfileHasChanges ? "personal" : athleteModalities.dirty || mobilePositionDraft !== mobileSportsBaseline.position || mobileSecondaryPositionDraft !== mobileSportsBaseline.secondaryPosition ? "sports" : mobileSportsHasChanges ? "health" : "security";
-      const title = { guardian: "Responsável", personal: "Dados pessoais", sports: "Modalidade esportiva", health: "Saúde", security: "Conta e segurança" }[section];
+      const hasPendingSports = athleteModalities.dirty
+        || mobilePositionDraft !== mobileSportsBaseline.position
+        || mobileSecondaryPositionDraft !== mobileSportsBaseline.secondaryPosition;
+      const section = guardianFields.length ? "guardian"
+        : mobileAddressHasChanges && inlineProfile ? "address"
+        : mobileProfileHasChanges ? "personal"
+        : hasPendingSports ? "sports"
+        : mobileSportsHasChanges ? "health"
+        : "security";
+      const title = { guardian: "Responsável", address: "Endereço", personal: "Dados pessoais", sports: "Modalidade esportiva", health: "Saúde", security: "Conta e segurança" }[section];
       setMobileExpandedSection(section);
-      if (inlineProfile) setProfileTab("settings");
-      if (staffProfile) setProfessionalExpandedSection(section === "security" ? "account" : "personal");
+      if (inlineProfile) setProfileEditorOpen(true);
+      if (staffProfile) setProfessionalExpandedSection(section === "security" ? "account" : section === "address" ? "address" : "personal");
       const notices: Record<string, { message: string; snapshot: string }> = {};
       for (const [card, fields] of Object.entries(pendingCardFields)) {
         const changed = fields.filter(([, draft, saved]) => String(draft ?? "").trim() !== String(saved ?? "").trim()).map(([label]) => label);
@@ -2521,11 +2613,38 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     });
   };
 
+  const leaveMobileProfile = (destination?: () => void) => {
+    confirmLeaveProfileChanges(() => {
+      allowProfileNavigation.current = true;
+      if (destination) destination();
+      else if (fromManagement === "1" && pathname.startsWith("/coord/profile") && session?.user.id) {
+        router.replace({ pathname: "/coord/management", params: { memberProfile: session.user.id } });
+      } else navigateBackOrReplace({ router, fallback: isStudentMobileProfile ? "/student/home" : scopedRoutes.home });
+    });
+  };
+  const openProfileEditor = () => {
+    setMobileExpandedSection("personal");
+    setProfessionalExpandedSection("personal");
+    setProfileEditorOpen(true);
+  };
+  const selectProfileEditorSection = (section: string) => {
+    setMobileCountryMenuOpen(false);
+    setMobileGuardianCountryMenuOpen(false);
+    if (isStudentMobileProfile) setMobileExpandedSection(section);
+    else setProfessionalExpandedSection(section);
+  };
+  const closeProfileEditor = () => confirmLeaveProfileChanges(() => {
+    selectProfileEditorSection("personal");
+    setProfileEditorOpen(false);
+  });
+
+  // eslint-disable-next-line react-hooks/refs -- Android back uses the latest draft-aware editor handler.
+  closeProfileEditorHandler.current = closeProfileEditor;
   // eslint-disable-next-line react-hooks/refs -- navigation guard must always expose the latest draft-aware handler to the focus registration callback.
   pendingNavigationHandler.current = leaveMobileProfile;
   // eslint-disable-next-line react-hooks/refs -- expose the current draft to the focused-screen guard.
   pendingRefreshHandler.current = (refresh) => {
-    if (savingMobileProfile || athleteModalities.saving || savingSecurityContact || savingPassword) return;
+    if (profileMutationInFlight) return;
     if (!mobileHasUnsavedChanges) { refresh(); return; }
     void confirm({
       title: "Alterações não salvas",
@@ -2548,6 +2667,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     });
   };
 
+  const personalFieldBackground = editingOwnProfile ? colors.background : colors.inputBg;
   const accountSecuritySectionContent = (fieldMinHeight?: number) => (
     <>
       <View style={{ gap: 4 }}>
@@ -2561,6 +2681,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         Field={AccountTextField}
         ErrorBalloon={FloatingFieldError}
         fieldMinHeight={fieldMinHeight}
+        fieldBackgroundColor={editingOwnProfile ? personalFieldBackground : undefined}
       />
       <View style={{ height: 1, backgroundColor: colors.border }} />
       <Text style={{ color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "800" }}>
@@ -2569,6 +2690,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       <AccountTextField
         label="Nova senha"
         fieldMinHeight={fieldMinHeight}
+        fieldBackgroundColor={personalFieldBackground}
         value={newPassword}
         onChangeText={(value) => {
           setNewPassword(value);
@@ -2585,6 +2707,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       <AccountTextField
         label="Confirmar nova senha"
         fieldMinHeight={fieldMinHeight}
+        fieldBackgroundColor={personalFieldBackground}
         value={passwordConfirmation}
         onChangeText={(value) => {
           setPasswordConfirmation(value);
@@ -2641,44 +2764,71 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   const desktopSettingsFieldMinHeight = Platform.OS === "web" && responsiveLayout.supportsSplitView ? 40 : undefined;
   const settingsFieldMinHeight = desktopSettingsFieldMinHeight ?? 50;
   const desktopStaffFieldMinHeight = staffProfile ? desktopSettingsFieldMinHeight : undefined;
-  const settingsContent = (
-      <ProfileSettingsBody embedded={inlineProfile}
-        testID="profile-settings-page"
-        style={Platform.OS === "web" && responsiveLayout.usesWorkspaceShell
-          ? ({ overflowY: "scroll" } as any)
-          : undefined}
+  const ProfileEditSection = editingOwnProfile ? OwnProfileEditorPanel : MobileProfileSection;
+  const addressEditorPanel = (
+    <OwnProfileEditorPanel editorKey="address" title="Endereço" keepMounted
+      expanded={activeProfileEditorSection === "address"} pendingMessage={pendingNoticeFor("address")}>
+      <PostalAddressField value={mobileAddressDraft} onChange={setMobileAddressDraft}
+        fieldMinHeight={desktopSettingsFieldMinHeight} fieldBackgroundColor={personalFieldBackground} />
+    </OwnProfileEditorPanel>
+  );
+  const profileEmailField = (minHeight = 50) => (
+    <View style={{ gap: 7 }}>
+      <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>E-mail da conta</Text>
+      <View style={{ minHeight, borderRadius: 12, borderWidth: 1, borderColor: colors.border,
+        backgroundColor: personalFieldBackground, paddingHorizontal: 14, justifyContent: "center" }}>
+        <Text selectable style={{ color: colors.muted, opacity: 0.65, fontSize: 14 }}>{accountSecurity.loginLabel}</Text>
+      </View>
+    </View>
+  );
+  const profileEditorPhoto = (
+    <ProfileEditorPhoto hasPhoto={Boolean(currentProfilePhoto)} onOpen={() => setShowPhotoSheet(true)}
+      onSelect={pickPhoto} avatar={currentProfilePhoto
+        ? <ProfileAvatarPhoto uri={currentProfilePhoto} size={56} />
+        : <GoAtletaIcon name="personSolid" color={colors.muted} size={24} />} />
+  );
+  const profileContent = (
+      <ProfileSettingsBody scrollRef={profileEditorScrollRef} embedded={inlineProfile && !editingOwnProfile}
+        testID={editingOwnProfile ? "profile-editor" : "profile-settings-page"}
+        keyboardShouldPersistTaps="handled"
+        style={editingOwnProfile ? { width: "100%", flexGrow: 0, flexShrink: 1 }
+          : Platform.OS === "web" && responsiveLayout.usesWorkspaceShell ? ({ overflowY: "scroll" } as any) : undefined}
+        automaticallyAdjustKeyboardInsets={editingOwnProfile}
         contentContainerStyle={{
           paddingTop: 16,
-          paddingBottom: Math.max(
+          paddingHorizontal: editingOwnProfile ? 2 : 0,
+          paddingBottom: editingOwnProfile ? 12 : Math.max(
             16,
             insets.bottom + (responsiveLayout.isMobile ? 92 : 16),
             Platform.OS === "web" && mobileProfileHasChanges ? 96 : 0,
           ),
         }}
-        refreshControl={profileRefreshControl}
+        refreshControl={editingOwnProfile ? undefined : profileRefreshControl}
       >
 
         {isStudentMobileProfile ? (
           <ResponsivePage variant="dashboard" gap={responsiveLayout.density.pageGap} style={{ width: "100%", paddingHorizontal: 0, paddingBottom: 12 }}>
             <View style={{ gap: responsiveLayout.density.pageGap }}>
             <View key="student-settings" style={{ minWidth: 0, gap: metrics.gap }}>
-              <MobileProfileSection compact
-                icon="personSolid"
+              {editingOwnProfile ? <>
+              <OwnProfileEditorPanel editorKey="personal"
                 title="Dados pessoais"
                 pendingMessage={pendingNoticeFor("personal")}
-                subtitle="Seus dados básicos de identificação"
+
                 expanded={mobileExpandedSection === "personal"}
-                onPress={() => toggleMobileSection("personal")}
+
               >
                 {() => (<>
+                {profileEditorPhoto}
+                <ProfileEditorFields>
                 <View style={{ gap: 7 }}>
-                  <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Nome completo</Text>
+                  <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>Nome completo</Text>
                   <View style={{
                     minHeight: settingsFieldMinHeight,
                     borderRadius: 12,
                     borderWidth: 1,
                     borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.name ? colors.dangerBorder : colors.border,
-                    backgroundColor: colors.inputBg,
+                    backgroundColor: personalFieldBackground,
                     paddingHorizontal: 14,
                     justifyContent: "center",
                     position: "relative",
@@ -2694,9 +2844,10 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                     />
                   </View>
                 </View>
+                {profileEmailField(settingsFieldMinHeight)}
                 <View style={{ gap: 7 }}>
-                  <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Data de nascimento</Text>
-                  <View style={{ minHeight: settingsFieldMinHeight, borderRadius: 12, borderWidth: 1, borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.birthDate ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", position: "relative", overflow: "visible" }}>
+                  <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>Data de nascimento</Text>
+                  <View style={{ minHeight: settingsFieldMinHeight, borderRadius: 12, borderWidth: 1, borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.birthDate ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", position: "relative", overflow: "visible" }}>
                     <FloatingFieldError message={mobileRequiredValidationAttempted ? mobileRequiredFieldErrors.birthDate : null} />
                     <NativeDateInput
                       accessibilityLabel="Data de nascimento"
@@ -2715,7 +2866,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                   </View>
                 </View>
                 <View style={{ gap: 7 }}>
-                  <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Celular do atleta</Text>
+                  <ProfilePhoneLabel label="Celular do atleta" hasNumber={Boolean(mobilePhoneDraft)} verified={isDisplayedPhoneVerified} />
                   <View style={{ flexDirection: "row", gap: 8 }}>
                     <View ref={mobileCountryTriggerRef} collapsable={false} style={{ opacity: isDisplayedPhoneVerified ? 0.55 : 1 }}>
                       <Pressable
@@ -2740,7 +2891,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                         <GoAtletaIcon name="chevronDown" size={14} color={colors.muted} />
                       </Pressable>
                     </View>
-                    <View style={{ minHeight: settingsFieldMinHeight, flex: 1, borderRadius: 12, borderWidth: 1, borderColor: (mobileRequiredValidationAttempted && mobileRequiredFieldErrors.phone) || phoneRequestError ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingLeft: 14, paddingRight: mobilePhoneNeedsVerification ? 6 : 14, flexDirection: "row", alignItems: "center", position: "relative", overflow: "visible" }}>
+                    <View style={{ minHeight: settingsFieldMinHeight, flex: 1, borderRadius: 12, borderWidth: 1, borderColor: (mobileRequiredValidationAttempted && mobileRequiredFieldErrors.phone) || phoneRequestError ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingLeft: 14, paddingRight: mobilePhoneNeedsVerification ? 6 : 14, flexDirection: "row", alignItems: "center", position: "relative", overflow: "visible" }}>
                       <FloatingFieldError message={(mobileRequiredValidationAttempted ? mobileRequiredFieldErrors.phone : null) || phoneRequestError} />
                       <TextInput
                         accessibilityLabel="Celular" editable={!isDisplayedPhoneVerified} accessibilityState={{ disabled: isDisplayedPhoneVerified }}
@@ -2814,14 +2965,14 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                     zIndex={6000}
                     maxHeight={344}
                     nestedScrollEnabled
-                    density="menu"
+                    density="menu" surface="solid"
                     fitContent
                     preferredWidth={320}
                     interactiveRefs={[mobileCountryTriggerRef]}
                     onRequestClose={() => setMobileCountryMenuOpen(false)}
                   >
                     <View style={{ paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 }}>
-                      <View style={{ minHeight: desktopSettingsFieldMinHeight ?? 42, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <View style={{ minHeight: desktopSettingsFieldMinHeight ?? 42, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
                         <GoAtletaIcon name="search" size={16} color={colors.muted} />
                         <TextInput
                           accessibilityLabel="Buscar país ou código"
@@ -2852,7 +3003,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                       >
                         <View style={{ minHeight: 34, flexDirection: "row", alignItems: "center", gap: 10 }}>
                           <CountryFlagIcon isoCode={country.code} />
-                          <Text style={{ flex: 1, color: mobileCountryIso === country.code ? colors.primaryText : colors.text, fontSize: metrics.bodyFontSize }}>{countryName}</Text>
+                          <Text style={{ flex: 1, color: mobileCountryIso === country.code ? colors.primaryText : colors.text, fontSize: metrics.metadataFontSize }}>{countryName}</Text>
                           <Text style={{ color: mobileCountryIso === country.code ? colors.primaryText : colors.muted, fontSize: metrics.bodyFontSize, fontWeight: "700" }}>{country.dialCode}</Text>
                         </View>
                       </AnchoredDropdownOption>
@@ -2860,20 +3011,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                     })}
                   </AnchoredDropdown>
 
-                  <View style={{ minHeight: 28, flexDirection: "row", alignItems: "center", gap: 12 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-                      <GoAtletaIcon
-                        name={isDisplayedPhoneVerified ? "checkmarkCircle" : "warningCircle"}
-                        size={15}
-                        color={isDisplayedPhoneVerified ? colors.primaryBg : colors.muted}
-                      />
-                      <Text style={{ color: colors.muted, fontSize: 12, flex: 1 }}>
-                        {isDisplayedPhoneVerified ? "Número verificado" : "Contato informado pelo usuário"}
-                      </Text>
-                    </View>
-                  </View>
                 </View>
-                  <View style={{ gap: 10 }}>
                     {[
                       { label: "CPF", accessibilityLabel: "CPF", value: mobileCpfDraft, onChangeText: (value: string) => setMobileCpfDraft(maskCpf(value)), placeholder: "000.000.000-00", keyboardType: "number-pad" as const },
                       { label: "RG (opcional)", accessibilityLabel: "RG", value: mobileRgDraft, onChangeText: (value: string) => setMobileRgDraft(formatRg(value)), placeholder: "RG", keyboardType: "default" as const },
@@ -2883,8 +3021,8 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                         : null;
                       return (
                       <View key={field.label} style={{ gap: 7 }}>
-                        <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>{field.label}</Text>
-                        <View style={{ minHeight: settingsFieldMinHeight, borderRadius: 12, borderWidth: 1, borderColor: fieldError ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 14, justifyContent: "center", position: "relative", overflow: "visible" }}>
+                        <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>{field.label}</Text>
+                        <View style={{ minHeight: settingsFieldMinHeight, borderRadius: 12, borderWidth: 1, borderColor: fieldError ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 14, justifyContent: "center", position: "relative", overflow: "visible" }}>
                           <FloatingFieldError message={fieldError} />
                           <TextInput
                             accessibilityLabel={field.accessibilityLabel}
@@ -2899,18 +3037,26 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                       </View>
                       );
                     })}
-                  </View>
+                </ProfileEditorFields>
                 <GenderIdentityField value={mobileGenderIdentityDraft} onChange={setMobileGenderIdentityDraft} fieldMinHeight={desktopSettingsFieldMinHeight} />
-                <PostalAddressField value={mobileAddressDraft} onChange={setMobileAddressDraft} fieldMinHeight={desktopSettingsFieldMinHeight} />
               </>)}
-              </MobileProfileSection>
-              <MobileProfileSection compact
-                icon="personSolid"
+              </OwnProfileEditorPanel>
+              {addressEditorPanel}
+              <OwnProfileEditorPanel editorKey="security"
+                title="Conta e segurança"
+                pendingMessage={pendingNoticeFor("security")}
+
+                expanded={mobileExpandedSection === "security"}
+
+              >
+                {() => accountSecuritySectionContent(desktopSettingsFieldMinHeight)}
+              </OwnProfileEditorPanel>
+              <OwnProfileEditorPanel editorKey="guardian"
                 title="Responsável"
                 pendingMessage={pendingNoticeFor("guardian")}
-                subtitle="Contato dos pais ou responsável"
+
                 expanded={mobileExpandedSection === "guardian"}
-                onPress={() => toggleMobileSection("guardian")}
+
               >
                 {() => (<>
                 <View style={{ gap: 10 }}>
@@ -2972,7 +3118,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                         zIndex={6100}
                         maxHeight={344}
                         nestedScrollEnabled
-                        density="menu"
+                        density="menu" surface="solid"
                         fitContent
                         preferredWidth={320}
                         interactiveRefs={[mobileGuardianCountryTriggerRef]}
@@ -3030,16 +3176,17 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                     </View>
                   </View>
               </>)}
-              </MobileProfileSection>
+              </OwnProfileEditorPanel>
 
-              <MobileProfileSection compact
-                icon="organization"
+              <OwnProfileEditorPanel editorKey="organization"
                 title="Instituição"
-                subtitle={profileInstitution?.name || "Nenhuma instituição vinculada"}
                 expanded={mobileExpandedSection === "organization"}
-                onPress={() => toggleMobileSection("organization")}
+
               >
                 {() => (<>
+                {profileInstitution?.name ? (
+                  <Text style={{ color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "700" }}>{profileInstitution.name}</Text>
+                ) : null}
                 {!profileInstitution ? (
                   <Button label="Encontrar instituição" onPress={() => router.push({ pathname: "/pending", params: { returnTo: "/student/profile" } })} />
                 ) : institutionClasses.loading || loadingClasses ? (
@@ -3060,15 +3207,14 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                   ))
                 ) : <Text style={{ color: colors.muted }}>Nenhuma turma vinculada.</Text>}
               </>)}
-              </MobileProfileSection>
+              </OwnProfileEditorPanel>
 
-              <MobileProfileSection compact
-                icon="classes"
+              <OwnProfileEditorPanel editorKey="sports"
                 title="Modalidade esportiva"
                 pendingMessage={pendingNoticeFor("sports")}
-                subtitle="Modalidades e posições do atleta"
+
                 expanded={mobileExpandedSection === "sports"}
-                onPress={() => toggleMobileSection("sports")}
+
               >
                 {() => (<>
                 <View style={{ gap: 7 }}>
@@ -3090,14 +3236,13 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                 </View>
                 </> : null}
               </>)}
-              </MobileProfileSection>
-              <MobileProfileSection compact
-                icon="engagement"
+              </OwnProfileEditorPanel>
+              <OwnProfileEditorPanel editorKey="health"
                 title="Saúde"
                 pendingMessage={pendingNoticeFor("health")}
-                subtitle="Condições, medicamentos e cuidados"
+
                 expanded={mobileExpandedSection === "health"}
-                onPress={() => toggleMobileSection("health")}
+
               >
                 {() => (<>
                 <SettingsRow
@@ -3156,15 +3301,16 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                   </View>
                 </View>
               </>)}
-              </MobileProfileSection>
+              </OwnProfileEditorPanel>
 
+              </> : <>
               <View style={{ overflow: "hidden", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
               <MobileProfileSection compact
                 icon="notifications"
                 title="Notificações"
                 subtitle="Preferências de alertas"
-                expanded={mobileExpandedSection === "notifications"}
-                onPress={() => toggleMobileSection("notifications")}
+                expanded={mobileSettingsExpandedSection === "notifications"}
+                onPress={() => toggleMobileSection("notifications", setMobileSettingsExpandedSection)}
                 grouped
               >
                 {() => (<>
@@ -3185,8 +3331,8 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                 icon="darkMode"
                 title="Aparência"
                 subtitle="Tema e visual do app"
-                expanded={mobileExpandedSection === "appearance"}
-                onPress={() => toggleMobileSection("appearance")}
+                expanded={mobileSettingsExpandedSection === "appearance"}
+                onPress={() => toggleMobileSection("appearance", setMobileSettingsExpandedSection)}
                 grouped
               >
                 {() => (<>
@@ -3198,10 +3344,10 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
 
               <MobileProfileSection compact
                 icon="google"
-                title="Conta do Google"
+                title="Integrações"
                 subtitle={accountSecurity.googleConnected ? `Conectada como ${accountSecurity.accountEmail}` : "Não conectada"}
-                expanded={mobileExpandedSection === "google"}
-                onPress={() => toggleMobileSection("google")}
+                expanded={mobileSettingsExpandedSection === "google"}
+                onPress={() => toggleMobileSection("google", setMobileSettingsExpandedSection)}
                 grouped
               >
                 {() => (<>
@@ -3218,24 +3364,6 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
               </>)}
               </MobileProfileSection>
 
-              <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 14 }} />
-
-
-              <MobileProfileSection compact
-                icon="shield"
-                title="Conta e segurança"
-                pendingMessage={pendingNoticeFor("security")}
-                subtitle="Senha, acesso e exclusão de conta"
-                expanded={mobileExpandedSection === "security"}
-                onPress={() => {
-                  toggleMobileSection("security");
-                }}
-                grouped
-              >
-                {() => (<>
-                {accountSecuritySectionContent(desktopSettingsFieldMinHeight)}
-              </>)}
-              </MobileProfileSection>
               </View>
 
               <SettingsRow
@@ -3286,6 +3414,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                   </Pressable>
                 ) : null}
               </View>
+              </>}
             </View>
             </View>
           </ResponsivePage>
@@ -3656,7 +3785,8 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
 
             ) : null}
             <View key="settings" style={{ minWidth: 0, gap: 12 }}>
-            <MobileProfileSection
+            {editingOwnProfile || !inlineProfile ? <>
+            <ProfileEditSection editorKey="personal"
               icon="personSolid"
               title="Dados pessoais"
               subtitle="Identificação e contato"
@@ -3665,16 +3795,19 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
               onPress={() => setProfessionalExpandedSection((current) => current === "personal" ? null : "personal")}
             >
                 {() => (<>
+              {editingOwnProfile ? profileEditorPhoto : null}
+                <ProfileEditorFields enabled={editingOwnProfile}>
               <View style={{ gap: 7 }}>
-                <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Nome completo</Text>
-                <View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, borderRadius: 12, borderWidth: 1, borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.name ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 14, justifyContent: "center", position: "relative", overflow: "visible" }}>
+                <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>Nome completo</Text>
+                <View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, borderRadius: 12, borderWidth: 1, borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.name ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 14, justifyContent: "center", position: "relative", overflow: "visible" }}>
                   <FloatingFieldError message={mobileRequiredValidationAttempted ? mobileRequiredFieldErrors.name : null} />
                   <TextInput accessibilityLabel="Nome completo" autoCapitalize="words" value={mobileNameDraft} onChangeText={setMobileNameDraft} style={{ color: colors.text, fontSize: 14, paddingVertical: 0, borderRadius: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}) }} />
                 </View>
               </View>
+              {editingOwnProfile ? profileEmailField(desktopStaffFieldMinHeight) : null}
               <View style={{ gap: 7 }}>
-                <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Data de nascimento</Text>
-                <View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, borderRadius: 12, borderWidth: 1, borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.birthDate ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", position: "relative", overflow: "visible" }}>
+                <Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>Data de nascimento</Text>
+                <View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, borderRadius: 12, borderWidth: 1, borderColor: mobileRequiredValidationAttempted && mobileRequiredFieldErrors.birthDate ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", position: "relative", overflow: "visible" }}>
                   <FloatingFieldError message={mobileRequiredValidationAttempted ? mobileRequiredFieldErrors.birthDate : null} />
                   <NativeDateInput
                     accessibilityLabel="Data de nascimento"
@@ -3691,7 +3824,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                 </View>
               </View>
               <View style={{ gap: 7 }}>
-                <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Celular</Text>
+                <ProfilePhoneLabel label="Celular" hasNumber={Boolean(mobilePhoneDraft)} verified={isDisplayedPhoneVerified} />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <View ref={mobileCountryTriggerRef} collapsable={false} style={{ opacity: isDisplayedPhoneVerified ? 0.55 : 1 }}>
                     <Pressable
@@ -3716,7 +3849,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                       <GoAtletaIcon name="chevronDown" size={14} color={colors.muted} />
                     </Pressable>
                   </View>
-                  <View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, flex: 1, borderRadius: 12, borderWidth: 1, borderColor: (mobileRequiredValidationAttempted && mobileRequiredFieldErrors.phone) || phoneRequestError ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingLeft: 14, paddingRight: 6, flexDirection: "row", alignItems: "center", position: "relative", overflow: "visible" }}>
+                  <View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, flex: 1, borderRadius: 12, borderWidth: 1, borderColor: (mobileRequiredValidationAttempted && mobileRequiredFieldErrors.phone) || phoneRequestError ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingLeft: 14, paddingRight: 6, flexDirection: "row", alignItems: "center", position: "relative", overflow: "visible" }}>
                     <FloatingFieldError message={(mobileRequiredValidationAttempted ? mobileRequiredFieldErrors.phone : null) || phoneRequestError} />
                     <TextInput accessibilityLabel="Celular" editable={!isDisplayedPhoneVerified} accessibilityState={{ disabled: isDisplayedPhoneVerified }} keyboardType="phone-pad" placeholder="(00) 00000-0000" placeholderTextColor={colors.muted} value={mobilePhoneDraft} onChangeText={(value) => { const digits = value.replace(/\D/g, "").slice(0, 15); setMobilePhoneDraft(digits.length <= 11 ? (digits ? formatStudentPhone(digits) : "") : digits); setPendingPhoneVerification(""); setPhoneVerificationCode(""); setPhoneVerificationError(null); setPhoneVerificationRetryUntil(0); }} style={{ flex: 1, minWidth: 0, color: isDisplayedPhoneVerified ? colors.muted : colors.text, opacity: isDisplayedPhoneVerified ? 0.65 : 1, fontSize: 14, paddingVertical: 0, paddingRight: 8, borderRadius: 0 }} />
                     {isDisplayedPhoneVerified ? (
@@ -3734,14 +3867,14 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                   zIndex={6000}
                   maxHeight={344}
                   nestedScrollEnabled
-                  density="menu"
+                  density="menu" surface="solid"
                   fitContent
                   preferredWidth={320}
                   interactiveRefs={[mobileCountryTriggerRef]}
                   onRequestClose={() => setMobileCountryMenuOpen(false)}
                 >
                   <View style={{ paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 }}>
-                    <View style={{ minHeight: desktopStaffFieldMinHeight ?? 42, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ minHeight: desktopStaffFieldMinHeight ?? 42, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <GoAtletaIcon name="search" size={16} color={colors.muted} />
                       <TextInput
                         accessibilityLabel="Buscar país ou código"
@@ -3772,32 +3905,44 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                     >
                       <View style={{ minHeight: 34, flexDirection: "row", alignItems: "center", gap: 10 }}>
                         <CountryFlagIcon isoCode={country.code} />
-                        <Text style={{ flex: 1, color: mobileCountryIso === country.code ? colors.primaryText : colors.text, fontSize: metrics.bodyFontSize }}>{countryName}</Text>
+                        <Text style={{ flex: 1, color: mobileCountryIso === country.code ? colors.primaryText : colors.text, fontSize: metrics.metadataFontSize }}>{countryName}</Text>
                         <Text style={{ color: mobileCountryIso === country.code ? colors.primaryText : colors.muted, fontSize: metrics.bodyFontSize, fontWeight: "700" }}>{country.dialCode}</Text>
                       </View>
                     </AnchoredDropdownOption>
                     );
                   })}
                 </AnchoredDropdown>
-                {isDisplayedPhoneVerified ? <Text style={{ color: colors.muted, fontSize: 12 }}>Número verificado</Text> : null}
               </View>
 
-              <View style={{ gap: 10 }}>
-                {[{ label: "CPF", accessibilityLabel: "CPF", value: mobileCpfDraft, onChangeText: (value: string) => setMobileCpfDraft(value.includes("*") ? value : maskCpf(value)), placeholder: "000.000.000-00", keyboardType: "number-pad" as const }, { label: "RG (opcional)", accessibilityLabel: "RG", value: mobileRgDraft, onChangeText: (value: string) => setMobileRgDraft(formatRg(value)), placeholder: "RG", keyboardType: "default" as const }].map((field) => {
+              {[{ label: "CPF", accessibilityLabel: "CPF", value: mobileCpfDraft, onChangeText: (value: string) => setMobileCpfDraft(value.includes("*") ? value : maskCpf(value)), placeholder: "000.000.000-00", keyboardType: "number-pad" as const }, { label: "RG (opcional)", accessibilityLabel: "RG", value: mobileRgDraft, onChangeText: (value: string) => setMobileRgDraft(formatRg(value)), placeholder: "RG", keyboardType: "default" as const }].map((field) => {
                   const fieldError = field.accessibilityLabel === "CPF" && mobileRequiredValidationAttempted ? mobileRequiredFieldErrors.cpf : null;
-                  return <View key={field.label} style={{ gap: 7 }}><Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>{field.label}</Text><View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, borderRadius: 12, borderWidth: 1, borderColor: fieldError ? colors.dangerBorder : colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 14, justifyContent: "center", position: "relative", overflow: "visible" }}><FloatingFieldError message={fieldError} /><TextInput accessibilityLabel={field.accessibilityLabel} keyboardType={field.keyboardType} placeholder={field.placeholder} placeholderTextColor={colors.muted} value={field.value} onChangeText={field.onChangeText} style={{ color: colors.text, fontSize: 14, paddingVertical: 0, borderRadius: 0 }} /></View></View>;
+                  return <View key={field.label} style={{ gap: 7 }}><Text style={{ color: colors.muted, fontSize: metrics.metadataFontSize }}>{field.label}</Text><View style={{ minHeight: desktopStaffFieldMinHeight ?? 50, borderRadius: 12, borderWidth: 1, borderColor: fieldError ? colors.dangerBorder : colors.border, backgroundColor: personalFieldBackground, paddingHorizontal: 14, justifyContent: "center", position: "relative", overflow: "visible" }}><FloatingFieldError message={fieldError} /><TextInput accessibilityLabel={field.accessibilityLabel} keyboardType={field.keyboardType} placeholder={field.placeholder} placeholderTextColor={colors.muted} value={field.value} onChangeText={field.onChangeText} style={{ color: colors.text, fontSize: 14, paddingVertical: 0, borderRadius: 0 }} /></View></View>;
                 })}
-              </View>
-              <GenderIdentityField fieldMinHeight={desktopStaffFieldMinHeight} value={mobileGenderIdentityDraft} onChange={setMobileGenderIdentityDraft} />
-              <PostalAddressField fieldMinHeight={desktopStaffFieldMinHeight} value={mobileAddressDraft} onChange={setMobileAddressDraft} />
+                </ProfileEditorFields>
+                <GenderIdentityField fieldMinHeight={desktopStaffFieldMinHeight} value={mobileGenderIdentityDraft} onChange={setMobileGenderIdentityDraft} />
+                {!editingOwnProfile ? <PostalAddressField value={mobileAddressDraft} onChange={setMobileAddressDraft}
+                  fieldMinHeight={desktopStaffFieldMinHeight} fieldBackgroundColor={personalFieldBackground} /> : null}
             </>)}
-              </MobileProfileSection>
+              </ProfileEditSection>
+            {editingOwnProfile ? addressEditorPanel : null}
+            <ProfileEditSection editorKey="account"
+              icon="shield"
+              title="Conta e segurança"
+              subtitle={accountSecurity.loginLabel}
+              expanded={professionalExpandedSection === "account"}
+              pendingMessage={pendingNoticeFor("security")}
+              onPress={() => setProfessionalExpandedSection((current) => current === "account" ? null : "account")}
+            >
+              {() => accountSecuritySectionContent(desktopStaffFieldMinHeight)}
+            </ProfileEditSection>
+            </> : null}
+            {editingOwnProfile ? null : <>
             <MobileProfileSection
               icon="management"
               title="Preferências"
               subtitle="Notificações, aparência e acesso rápido"
-              expanded={professionalExpandedSection === "preferences"}
-              onPress={() => setProfessionalExpandedSection((current) => current === "preferences" ? null : "preferences")}
+              expanded={professionalSettingsExpandedSection === "preferences"}
+              onPress={() => setProfessionalSettingsExpandedSection((current) => current === "preferences" ? null : "preferences")}
             >
                 {() => (<>
               <SettingsRow
@@ -3842,24 +3987,11 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
               </MobileProfileSection>
 
             <MobileProfileSection
-              icon="shield"
-              title="Conta e segurança"
-              subtitle={accountSecurity.loginLabel}
-              expanded={professionalExpandedSection === "account"}
-              pendingMessage={pendingNoticeFor("security")}
-              onPress={() => setProfessionalExpandedSection((current) => current === "account" ? null : "account")}
-            >
-                {() => (<>
-              {accountSecuritySectionContent(desktopStaffFieldMinHeight)}
-            </>)}
-              </MobileProfileSection>
-
-            <MobileProfileSection
               icon="google"
               title="Integrações"
               subtitle="WhatsApp, Google e base acadêmica"
-              expanded={professionalExpandedSection === "integrations"}
-              onPress={() => setProfessionalExpandedSection((current) => current === "integrations" ? null : "integrations")}
+              expanded={professionalSettingsExpandedSection === "integrations"}
+              onPress={() => setProfessionalSettingsExpandedSection((current) => current === "integrations" ? null : "integrations")}
             >
                 {() => (<>
 
@@ -4295,35 +4427,38 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
                 </Pressable>
               ) : null}
             </View>
+            </>}
             </View>
           </ResponsiveGrid>
         </ResponsivePage>
         )}
       </ProfileSettingsBody>
   );
-  const profileSaveBar = (<FloatingSaveBar
-        bottom={responsiveLayout.isMobile ? insets.bottom + 104 : 18}
-        visible={Boolean(
-            isStudentMobileProfile
-              ? (mobileProfileHasChanges || mobileSportsHasChanges || athleteModalities.dirty)
-              : mobileProfileHasChanges
-        )}
-        label={savingMobileProfile
-          ? "Salvando..."
-          : mobileRequiredValidationAttempted && mobileProfileHasRequiredErrors
-            ? "Revise os dados informados"
-            : "Salvar alterações"}
-        onPress={async () => {
-          if (savingMobileProfile || athleteModalities.saving) return;
-          if ((mobileProfileHasChanges || (isStudentMobileProfile && mobileSportsHasChanges)) && !(await saveMobileStudentProfile())) return;
-          if (isStudentMobileProfile && athleteModalities.dirty && !(await athleteModalities.save())) return;
-          setPendingProfileNotice(null);
-          showSaveToast({ message: "Alterações salvas.", variant: "success" });
-        }}
-        disabled={savingMobileProfile || athleteModalities.saving || (athleteModalities.dirty && athleteModalities.loading) || (mobileRequiredValidationAttempted && mobileProfileHasRequiredErrors)}
-        loading={savingMobileProfile || athleteModalities.saving}
-        loadingLabel="Salvando..."
-      />);
+  const profileFormDirty = isStudentMobileProfile
+    ? (mobileProfileHasChanges || mobileSportsHasChanges || athleteModalities.dirty)
+    : mobileProfileHasChanges;
+  const profileFormSaving = savingMobileProfile || athleteModalities.saving;
+  const profileFormInvalid = mobileRequiredValidationAttempted && mobileProfileHasRequiredErrors;
+  const profileFormDisabled = (athleteModalities.dirty && athleteModalities.loading) || profileFormInvalid;
+  const saveProfileChanges = async () => {
+    if (profileFormSaving) return;
+    if ((mobileProfileHasChanges || (isStudentMobileProfile && mobileSportsHasChanges)) && !(await saveMobileStudentProfile())) return;
+    if (isStudentMobileProfile && athleteModalities.dirty && !(await athleteModalities.save())) return;
+    setPendingProfileNotice(null);
+    showSaveToast({ message: "Alterações salvas.", variant: "success" });
+    if (editingOwnProfile && !mobileSecurityHasChanges) setProfileEditorOpen(false);
+  };
+  const profileSaveBar = !editingOwnProfile ? (
+    <FloatingSaveBar
+      bottom={responsiveLayout.isMobile ? insets.bottom + 104 : 18}
+      visible={profileFormDirty}
+      label={savingMobileProfile ? "Salvando..." : profileFormInvalid ? "Revise os dados informados" : "Salvar alterações"}
+      onPress={saveProfileChanges}
+      disabled={profileFormSaving || profileFormDisabled}
+      loading={profileFormSaving}
+      loadingLabel="Salvando..."
+    />
+  ) : null;
   const workspaceControl = showWorkspaceSwitcher ? <>
           <View ref={workspaceTriggerRef} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }}>
           <Pressable
@@ -4344,7 +4479,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
             <GoAtletaIcon name={workspaceExpanded ? "chevronUp" : "chevronDown"} size={14} color={colors.muted} />
           </Pressable>
           </View>
-          <AnchoredDropdown visible={workspaceExpanded} layout={workspaceMenuLayout} container={null} animationStyle={{ opacity: 1 }} zIndex={6000} maxHeight={280} nestedScrollEnabled density="menu" preferredWidth={280} interactiveRefs={[workspaceTriggerRef]} onRequestClose={() => setWorkspaceExpanded(false)}>
+          <AnchoredDropdown visible={workspaceExpanded} layout={workspaceMenuLayout} container={null} animationStyle={{ opacity: 1 }} zIndex={6000} maxHeight={280} nestedScrollEnabled density="menu" surface="solid" preferredWidth={280} interactiveRefs={[workspaceTriggerRef]} onRequestClose={() => setWorkspaceExpanded(false)}>
             {organizations.map(org => <AnchoredDropdownOption
               key={org.id}
               active={org.id === activeOrganization?.id}
@@ -4374,8 +4509,24 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   ) : undefined;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      {settingsPage || inlineProfile ? <ProfileSettingsNavigationGuard blocked={mobileHasUnsavedChanges || savingMobileProfile || athleteModalities.saving || savingSecurityContact || savingPassword} onLeave={(navigate) => allowProfileNavigation.current ? navigate() : leaveMobileProfile(navigate)} /> : null}
-      {isStudentMobileProfile ? <PersonProfilePage
+      {settingsPage || inlineProfile ? <ProfileSettingsNavigationGuard blocked={mobileHasUnsavedChanges || profileMutationInFlight} onLeave={(navigate) => allowProfileNavigation.current ? navigate() : leaveMobileProfile(navigate)} /> : null}
+      {editingOwnProfile ? (
+        <KeyboardFormFrame>
+          <ProfileEditorFrame>
+            <ProfileEditorHeader name={mobileProfileBaseline.name || mobileNameDraft} onBack={closeProfileEditor}
+              backDisabled={profileMutationInFlight} />
+            <ProfileEditorTabs tabs={isStudentMobileProfile ? athleteEditorTabs : staffEditorTabs}
+              value={activeProfileEditorSection}
+              onChange={selectProfileEditorSection} />
+            {profileContent}
+            <ProfileEditorFooter>
+              {profileFormInvalid ? <Text accessibilityRole="alert" style={{ color: colors.dangerText }}>Revise os dados informados</Text> : null}
+              <ProfileEditorSaveButton saving={profileFormSaving} disabled={!profileFormDirty || profileFormDisabled}
+                onPress={() => void saveProfileChanges()} />
+            </ProfileEditorFooter>
+          </ProfileEditorFrame>
+        </KeyboardFormFrame>
+      ) : isStudentMobileProfile ? <PersonProfilePage
         density="compact"
         headerAction={assistantHeaderAction}
         testID="own-student-profile"
@@ -4399,11 +4550,11 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         ownProfile
         selectedTab={profileTab}
         onTabChange={setProfileTab}
-        settingsContent={settingsContent}
+        settingsContent={profileContent}
         refreshControl={profileRefreshControl}
-        onBack={() => navigateBackOrReplace({ router, fallback: "/student/home" })}
+        onBack={() => leaveMobileProfile()}
         onEditPhoto={() => setShowPhotoSheet(true)}
-        onEditProfile={() => { setMobileExpandedSection("personal"); setProfileTab("settings"); }}
+        onEditProfile={openProfileEditor}
       /> : staffProfile ? <StaffProfilePage
         key={`${activeOrganization?.id}:${session?.user.id}`}
         headerAction={assistantHeaderAction}
@@ -4416,7 +4567,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         workspaceControl={workspaceControl}
         selectedTab={profileTab}
         onTabChange={setProfileTab}
-        settingsContent={settingsContent}
+        settingsContent={profileContent}
         refreshControl={profileRefreshControl}
         organizationName={activeOrganization?.name ?? "Go Atleta"}
         email={session?.user.email}
@@ -4427,8 +4578,8 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         ownProfile
         onBack={() => leaveMobileProfile()}
         onEditPhoto={() => setShowPhotoSheet(true)}
-        onEditProfile={() => { setProfessionalExpandedSection("personal"); setProfileTab("settings"); }}
-      /> : settingsContent}
+        onEditProfile={openProfileEditor}
+      /> : profileContent}
       {profileSaveBar}
       <Modal
         visible={googleMenuOpen && Boolean(googleMenuAnchor)}

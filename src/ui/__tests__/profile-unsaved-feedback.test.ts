@@ -7,17 +7,19 @@ describe("profile unsaved feedback", () => {
   const source = fs.readFileSync(path.join(repoRoot, "app/profile.tsx"), "utf8");
 
   it("switches cards without confirming or discarding the shared draft", () => {
-    const toggle = source.slice(source.indexOf("const toggleMobileSection"), source.indexOf("const leaveMobileProfile"));
-    expect(toggle).toContain("setMobileExpandedSection");
+    const toggle = source.slice(source.indexOf("const toggleMobileSection"), source.indexOf("const profileMutationInFlight"));
+    expect(toggle).toContain("setExpandedSection((current)");
     expect(toggle).not.toContain("confirm(");
     expect(toggle).not.toContain(".discard()");
   });
 
-  it("shows modality saving only in a dirty floating bar without overlapping personal save", () => {
+  it("uses one save action per presentation for both personal and modality changes", () => {
     expect(source.match(/<FloatingSaveBar/g)).toHaveLength(1);
     expect(source).toContain('(mobileProfileHasChanges || mobileSportsHasChanges || athleteModalities.dirty)');
     expect(source).not.toContain('<Button label={athleteModalities.saving');
-    expect(source).toContain('loading={savingMobileProfile || athleteModalities.saving}');
+    expect(source).toContain('const profileFormSaving = savingMobileProfile || athleteModalities.saving;');
+    expect(source).toContain('const profileSaveBar = !editingOwnProfile ? (');
+    expect(source).toContain('<ProfileEditorSaveButton saving={profileFormSaving} disabled={!profileFormDirty || profileFormDisabled}');
     expect(source).not.toContain(': "Salvar posições"');
   });
 
@@ -91,11 +93,34 @@ describe("profile unsaved feedback", () => {
 
   it("reuses the complete account and security card across profile types", () => {
     expect(source).toContain("const accountSecuritySectionContent = (fieldMinHeight?: number) => (");
-    expect(source.match(/\{accountSecuritySectionContent\(desktop(?:Settings|Staff)FieldMinHeight\)\}/g)).toHaveLength(2);
+    expect(source.match(/\{\(\) => accountSecuritySectionContent\(desktop(?:Settings|Staff)FieldMinHeight\)\}/g)).toHaveLength(2);
     expect(source).toContain("<SecurityContactFields");
     expect(source).toContain('label="Nova senha"');
     expect(source).toContain('label="Confirmar nova senha"');
     expect(source).not.toContain('subtitle="E-mail, contato de segurança e senha"');
+  });
+
+  it("opens personal data in the dedicated editor and handles Android back before route navigation", () => {
+    expect(source).toContain('testID={editingOwnProfile ? "profile-editor" : "profile-settings-page"}');
+    expect(source.match(/onEditProfile=\{openProfileEditor\}/g)).toHaveLength(2);
+    expect(source).toContain('BackHandler.addEventListener("hardwareBackPress", () => {\n      closeProfileEditorHandler.current?.();\n      return true;');
+    expect(source).toMatch(/const closeProfileEditor = \(\) => confirmLeaveProfileChanges\(\(\) => \{[\s\S]*?setProfileEditorOpen\(false\)/);
+    expect(source).toContain('<ProfileEditorTabs tabs={isStudentMobileProfile ? athleteEditorTabs : staffEditorTabs}');
+  });
+
+  it("keeps personal data, address and account security in the staff editor and app preferences in settings", () => {
+    const tabs = source.match(/const staffEditorTabs = \[([\s\S]*?)\];/)?.[1] ?? "";
+    expect(tabs).toMatch(/ownProfileTab\("personal", "Dados pessoais"\)[\s\S]*addressEditorTab[\s\S]*ownProfileTab\("account", "Conta e segurança"\)/);
+    expect(source).toContain('const addressEditorTab = ownProfileTab("address", "Endereço")');
+    expect(source).toMatch(/<OwnProfileEditorPanel editorKey="address" title="Endereço" keepMounted[\s\S]*?<PostalAddressField/);
+    expect(source).toMatch(/\{editingOwnProfile \? addressEditorPanel : null\}[\s\S]*?title="Conta e segurança"/);
+    expect(source).toMatch(/\{editingOwnProfile \? null : <>\s*<MobileProfileSection\s+icon="management"\s+title="Preferências"/);
+    expect(source).toContain('expanded={professionalSettingsExpandedSection === "integrations"}');
+
+    const start = source.indexOf("const selectProfileEditorSection = ");
+    const switchTab = source.slice(start, source.indexOf("const closeProfileEditor = ", start));
+    expect(switchTab).toContain("setProfessionalExpandedSection(section)");
+    expect(switchTab).not.toMatch(/confirm|discard|reset/i);
   });
 
   it("embeds the student form without repeating the profile identity", () => {

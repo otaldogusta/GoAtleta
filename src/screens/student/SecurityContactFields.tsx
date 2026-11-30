@@ -12,11 +12,12 @@ import type { useSecurityContactVerification } from "./useSecurityContactVerific
 type FieldProps = { label: string; value: string; onChangeText: (v: string) => void; placeholder: string;
   error: string | null; autoComplete?: "email" | "off" | "one-time-code"; returnKeyType?: "done";
   keyboardType?: "email-address" | "number-pad"; maxLength?: number; onSubmitEditing?: () => void;
-  fieldMinHeight?: number };
-export function SecurityContactFields({ model, Field, ErrorBalloon, fieldMinHeight }: {
+  fieldMinHeight?: number; fieldBackgroundColor?: string };
+export function SecurityContactFields({ model, Field, ErrorBalloon, fieldMinHeight, fieldBackgroundColor }: {
   model: ReturnType<typeof useSecurityContactVerification>; Field: ComponentType<FieldProps>;
   ErrorBalloon: ComponentType<{ message: string | null }>;
   fieldMinHeight?: number;
+  fieldBackgroundColor?: string;
 }) {
   const { colors } = useAppTheme();
   const { confirm } = useConfirmDialog();
@@ -26,7 +27,7 @@ export function SecurityContactFields({ model, Field, ErrorBalloon, fieldMinHeig
   return <View style={{ gap: 12, overflow: "visible" }}>
     {m.verified ? <View style={{ gap: 8, overflow: "visible" }}>
       <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>E-mail alternativo</Text>
-      <View style={{ minHeight, paddingLeft: 14, paddingRight: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.secondaryBg, flexDirection: "row", alignItems: "center", gap: 8, overflow: "visible" }}>
+      <View style={{ minHeight, paddingLeft: 14, paddingRight: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: fieldBackgroundColor ?? colors.secondaryBg, flexDirection: "row", alignItems: "center", gap: 8, overflow: "visible" }}>
         <ErrorBalloon message={m.error} />
         <Text selectable style={{ color: colors.muted, fontSize: 15, flex: 1, minWidth: 0 }}>{m.draft}</Text>
         <View accessible accessibilityLabel="E-mail confirmado" accessibilityRole="image">
@@ -38,7 +39,7 @@ export function SecurityContactFields({ model, Field, ErrorBalloon, fieldMinHeig
           <GoAtletaIcon name="close" size={20} color={colors.muted} />
         </Pressable>
       </View>
-    </View> : <Field label="E-mail alternativo" value={m.draft} placeholder="email@exemplo.com" autoComplete="email" keyboardType="email-address" fieldMinHeight={fieldMinHeight}
+    </View> : <Field label="E-mail alternativo" value={m.draft} placeholder="email@exemplo.com" autoComplete="email" keyboardType="email-address" fieldMinHeight={fieldMinHeight} fieldBackgroundColor={fieldBackgroundColor}
       error={!m.pending ? m.error : null} onChangeText={value => { if (!m.busy) { m.setDraft(value); m.setCode(""); m.setError(null); } }} />
     }
     {!m.status ? <Button label={m.busy ? "Carregando..." : "Tentar novamente"} disabled={m.busy} onPress={() => void m.load()} /> : null}
@@ -48,7 +49,7 @@ export function SecurityContactFields({ model, Field, ErrorBalloon, fieldMinHeig
         <View style={{ position: "relative", overflow: "visible", minHeight }}>
           <ErrorBalloon message={m.error} />
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", gap: 6 }}>
-            {Array.from({ length: 8 }, (_, index) => <View key={index} testID={`security-code-cell-${index}`} style={{ flex: 1, minWidth: 0, maxWidth: 50, height: minHeight, borderRadius: 12, borderWidth: 1, borderColor: m.error ? colors.dangerBorder : codeFocused && index === Math.min(m.code.length, 7) ? colors.text : colors.border, backgroundColor: colors.inputBg, justifyContent: "center", alignItems: "center" }}>
+            {Array.from({ length: 8 }, (_, index) => <View key={index} testID={`security-code-cell-${index}`} style={{ flex: 1, minWidth: 0, maxWidth: 50, height: minHeight, borderRadius: 12, borderWidth: 1, borderColor: m.error ? colors.dangerBorder : codeFocused && index === Math.min(m.code.length, 7) ? colors.text : colors.border, backgroundColor: fieldBackgroundColor ?? colors.inputBg, justifyContent: "center", alignItems: "center" }}>
               <Text style={{ color: colors.text, fontSize: 22, fontWeight: "700" }}>{m.code[index] ?? ""}</Text>
             </View>)}
           </View>

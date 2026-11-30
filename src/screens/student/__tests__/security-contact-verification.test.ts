@@ -20,23 +20,27 @@ function deferredStatus() {
 // Exercise the actual profile binding and leave callback without mounting unrelated integrations.
 const profile = ts.createSourceFile("profile.tsx", readFileSync(resolve(__dirname, "../../../../app/profile.tsx"), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let securityBinding: ts.VariableDeclaration | undefined;
-let leaveCallback: ts.Expression | undefined;
+const navigationBindings = new Map<string, ts.VariableDeclaration>();
+const navigationVariables = ["profileMutationInFlight", "confirmLeaveProfileChanges", "leaveMobileProfile"];
 const visit = (node: ts.Node) => {
   if (ts.isVariableDeclaration(node)) {
     if (ts.isObjectBindingPattern(node.name) && node.name.elements.some(element => element.name.getText(profile) === "savingSecurityContact")) securityBinding = node;
-    if (node.name.getText(profile) === "leaveMobileProfile") leaveCallback = node.initializer;
+    const name = node.name.getText(profile);
+    if (navigationVariables.includes(name)) navigationBindings.set(name, node);
   }
   ts.forEachChild(node, visit);
 };
 visit(profile);
-if (!securityBinding || !leaveCallback) throw new Error("Profile security navigation callback not found");
-const leaveCode = ts.transpileModule(`const ${securityBinding.getText(profile)}; return (${leaveCallback.getText(profile)});`, {
+if (!securityBinding || navigationBindings.size !== navigationVariables.length) throw new Error("Profile security navigation callback not found");
+const declarations = [securityBinding, ...navigationBindings.values()].map(node => `const ${node.getText(profile)};`).join("\n");
+const leaveCode = ts.transpileModule(`${declarations}\nreturn leaveMobileProfile;`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText;
 function tryLeaving(securityContact: ReturnType<typeof useSecurityContactVerification>, dirty = false, savingPassword = false) {
   const navigate = jest.fn();
   const confirm = jest.fn().mockResolvedValue(true);
   const scope = { securityContact, savingMobileProfile: false, athleteModalities: { saving: false }, savingPassword,
+    requestingPhoneVerification: false, verifyingPhone: false, removingPhone: false,
     mobileHasUnsavedChanges: dirty, allowProfileNavigation: { current: false }, confirm };
   const leave = new Function(...Object.keys(scope), leaveCode)(...Object.values(scope));
   leave(navigate);

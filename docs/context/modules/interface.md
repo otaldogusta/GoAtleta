@@ -4,6 +4,11 @@ Referência inspecionada: `d5120cff`, 05/10/2026. [Índice e regra de leitura](.
 
 ## Responsabilidade e implementação atual
 
+Em **Meu perfil**, o botão **Editar perfil** abre o editor em abas e reúne
+dados pessoais, endereço e segurança da conta. **Configurações** apresenta
+preferências do app, integrações e ações de conta. O editor mantém o
+rascunho ao alternar as abas e confirma antes de descartar.
+
 No Android, [KeyboardAwareFields](../../../src/ui/KeyboardAwareFields.tsx)
 revela o campo em foco no contêiner rolável mais próximo. Os formulários com
 rodapé medem o espaço até o rodapé, e modais nativos também reduzem a área

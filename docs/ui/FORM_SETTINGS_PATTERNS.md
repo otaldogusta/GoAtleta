@@ -27,6 +27,13 @@ O resumo mostra a cobrança e os planos contratados do atleta em edição.
 
 Na lista de alunos da turma, tocar no nome abre diretamente o mesmo perfil em leitura usado no diretório de Atletas. **Editar perfil** abre os campos para alteração. No perfil, cada aba apresenta os campos de um assunto. Trocar de aba preserva o rascunho. Os controles de salvar e sair da edição continuam acessíveis em todas as abas.
 
+## Editor de Meu perfil
+
+Use o editor dedicado para dados pessoais, endereço e segurança da conta.
+A aba **Configurações** concentra aparência, notificações, integrações e
+ações de conta. A troca de aba preserva as alterações no editor até salvar
+ou confirmar o descarte.
+
 ## Paridade visual entre campos
 
 Em formulários Android, use `TextInput` e `ScrollView` de

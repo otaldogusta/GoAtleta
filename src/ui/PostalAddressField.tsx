@@ -7,10 +7,11 @@ import { useAppTheme } from "./app-theme";
 import { Button } from "./Button";
 import { useResponsiveLayout } from "./use-responsive-layout";
 
-export function PostalAddressField({ value, onChange, fieldMinHeight = 50 }: {
+export function PostalAddressField({ value, onChange, fieldMinHeight = 50, fieldBackgroundColor }: {
   value: string;
   onChange: (value: string) => void;
   fieldMinHeight?: number;
+  fieldBackgroundColor?: string;
 }) {
   const { colors } = useAppTheme();
   const { isMobile } = useResponsiveLayout("content");
@@ -56,12 +57,14 @@ export function PostalAddressField({ value, onChange, fieldMinHeight = 50 }: {
       request.current = null;
     };
   }, [cep, search]);
-  const container = { minHeight: fieldMinHeight, borderRadius: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inputBg, justifyContent: "center" as const };
+  const container = { minHeight: fieldMinHeight, borderRadius: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: fieldBackgroundColor ?? colors.inputBg, justifyContent: "center" as const };
   const input = { color: colors.text, fontSize: 14, borderRadius: 0, paddingVertical: 0 };
   const addressInput = (
-    <View style={container}>
+    <View style={[container, { flexDirection: "row", alignItems: "center", gap: 8 }]}>
       <TextInput accessibilityLabel="Endereço" value={value} onChangeText={onChange}
-        placeholder="Rua, número, complemento, bairro e cidade" placeholderTextColor={colors.muted} style={input} />
+        placeholder="Rua, número, complemento, bairro e cidade" placeholderTextColor={colors.muted}
+        style={[input, { flex: 1, minWidth: 0 }]} />
+      {busy ? <ActivityIndicator accessibilityLabel="Consultando CEP" size="small" color={colors.primaryBg} /> : null}
     </View>
   );
   return (
@@ -83,7 +86,6 @@ export function PostalAddressField({ value, onChange, fieldMinHeight = 50 }: {
               setCep(digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits);
             }} />
         </View>
-        {busy ? <ActivityIndicator accessibilityLabel="Consultando CEP" size="small" color={colors.primaryBg} /> : null}
         </View>
         <View style={{ flexGrow: 1, flexBasis: 120, minWidth: 0, gap: 7 }}>
         <Text style={{ color: colors.muted, fontSize: 13 }}>Número</Text>
