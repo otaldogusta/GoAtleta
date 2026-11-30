@@ -1,5 +1,6 @@
 import { useRef, type ReactNode, type RefObject } from "react";
-import { Platform, ScrollView, View } from "react-native";
+import { Platform, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { CalendarFoldHandle } from "./CalendarFold";
 import { useCalendarWheel, type useEventSheetGesture } from "./useEventSheetGesture";
 import { NativeCalendarEvents } from "./NativeCalendarEvents";

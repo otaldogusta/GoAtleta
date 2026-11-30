@@ -26,7 +26,8 @@ import {
     useState
 } from "react";
 
-import { Animated, AppState, FlatList, Modal, PanResponder, Platform, ScrollView, View, useWindowDimensions } from "react-native";
+import { Animated, AppState, FlatList, Modal, PanResponder, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";

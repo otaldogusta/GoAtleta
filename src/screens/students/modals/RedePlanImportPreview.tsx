@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { reconcileRedePlans, type RedePlanDecision, type RedePlanRow } from "../../../api/rede-plan-import";
 import { getClassModalityLabel } from "../../../core/class-modality";
 import { Button } from "../../../ui/Button";

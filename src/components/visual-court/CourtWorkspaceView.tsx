@@ -8,7 +8,8 @@ import { courtEditingDock, mobileCourtOverlayLayout } from "./court-overlay-layo
 import { CourtStepGallery } from "./CourtStepGallery";
 import { courtRoster } from "../../core/court-roster";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Platform, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import * as Clipboard from "expo-clipboard";

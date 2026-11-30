@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from '../../ui/OperationalText';
 import { Pressable } from '../../ui/Pressable';
 import { useAppTheme } from '../../ui/app-theme';

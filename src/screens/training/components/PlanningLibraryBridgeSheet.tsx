@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ImageBackground, Linking, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { ImageBackground, Linking, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { getLinkKey, requestLinkMetadata, type LinkMetadata } from "../../../api/link-metadata";

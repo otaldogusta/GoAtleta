@@ -2,7 +2,8 @@ import { markRender } from "../src/observability/perf";
 // perf-check: ignore-measure -- preference loading belongs to the instrumented WhatsAppSettingsProvider.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenPageHeader } from "../src/components/ui/ScreenPageHeader";

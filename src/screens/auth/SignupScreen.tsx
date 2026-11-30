@@ -7,15 +7,14 @@ import {
     useState
 } from "react";
 import {
-    Animated,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Pressable } from "../../ui/Pressable";
 import { markRender } from "../../observability/perf";

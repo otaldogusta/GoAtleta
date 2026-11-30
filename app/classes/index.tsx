@@ -1,7 +1,8 @@
 import { compactUiMetrics } from "../../src/theme/tokens";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useNavigationContainerRef, useRouter } from "expo-router";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, TextInput, Vibration, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Platform, Vibration, View } from "react-native";
+import { ScrollView, TextInput } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenLoadingState } from "../../src/components/ui/ScreenLoadingState";

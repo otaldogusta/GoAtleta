@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Platform, TextInput, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Platform, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { validateTrainerInvite } from "../../api/trainer-invite";
 import { getPastedStaffInviteProof, getInviteEmailSuggestion, normalizeInviteCodeInput } from "../../auth/invite-code-input";
 import type { StaffInviteProof } from "../../auth/staff-invite-link";

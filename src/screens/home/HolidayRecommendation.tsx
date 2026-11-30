@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import type { ClassGroup } from "../../core/models";
 import { GoAtletaIcon } from "../../ui/icon-registry";

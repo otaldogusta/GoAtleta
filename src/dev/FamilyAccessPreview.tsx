@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { InstitutionPlanPicker } from "../access/components/InstitutionPlanPicker";
 import { getPreviewInstitutionAccessPlans } from "../access/institution-access-plans";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { ScrollView } from "../ui/KeyboardAwareFields";
 import { FamilyAccessIntentFields } from "../screens/family/FamilyAccessIntentFields";
 import { FamilyInviteIdentitySummary } from "../screens/family/FamilyInviteIdentitySummary";
 import { GuardianAthleteInviteView } from "../screens/family/GuardianAthleteInvite";

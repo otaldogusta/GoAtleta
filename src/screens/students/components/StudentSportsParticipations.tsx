@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { getStudentParticipations, removeStudentRedePlan, setStudentParticipation, type SportParticipationKey, type StudentParticipation, type StudentParticipations } from "../../../api/student-participations";
 import { CLASS_MODALITY_OPTIONS, getClassModalityLabel } from "../../../core/class-modality";
 import type { ClassGroup, Student } from "../../../core/models";

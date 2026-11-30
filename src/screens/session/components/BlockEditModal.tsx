@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Platform, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
+import { AndroidFormScroll, KeyboardFieldBox, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type { LessonActivity } from "../../../core/models";
 import { buildActivityPlanText } from "../../../pdf/activity-plan-text";
@@ -211,28 +212,30 @@ export function BlockEditModal({
           </Pressable>
         </View>
 
-        <View style={{ gap: 6 }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: "800" }}>
-            Duração (min)
-          </Text>
-          <TextInput
-            value={draftDuration}
-            keyboardType="numeric"
-            inputMode="numeric"
-            onChangeText={setDraftDuration}
-            style={{
-              borderWidth: 1,
-              borderColor: colors.borderSubtle,
-              borderRadius: radius.internal,
-              paddingVertical: 10,
-              paddingHorizontal: 12,
-              backgroundColor: colors.inputBg,
-              color: colors.textPrimary,
-              fontSize: 15,
-              fontWeight: "600",
-            }}
-          />
-        </View>
+        <AndroidFormScroll>
+          <KeyboardFieldBox style={{ gap: 6 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: "800" }}>
+              Duração (min)
+            </Text>
+            <TextInput
+              value={draftDuration}
+              keyboardType="numeric"
+              inputMode="numeric"
+              onChangeText={setDraftDuration}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+                borderRadius: radius.internal,
+                paddingVertical: 10,
+                paddingHorizontal: 12,
+                backgroundColor: colors.inputBg,
+                color: colors.textPrimary,
+                fontSize: 15,
+                fontWeight: "600",
+              }}
+            />
+          </KeyboardFieldBox>
+        </AndroidFormScroll>
 
         <LessonActivityEditor
           activities={draftActivities}

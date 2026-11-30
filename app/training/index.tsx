@@ -3,7 +3,8 @@ import { useCopilotContext } from "../../src/copilot/CopilotProvider";
 import { buildPlanningCopilotContext } from "../../src/screens/training/application/planning-copilot-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, Animated, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AndroidFormScroll, ScrollView, TextInput } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenPageHeader } from "../../src/components/ui/ScreenPageHeader";
@@ -2377,6 +2378,7 @@ function TrainingWorkspace() {
           cardStyle={planningDetailCardStyle}
           position="center"
         >
+          <AndroidFormScroll>
           <View style={planningDetailContentStyle}>
             <View style={planningDetailHeaderStyle}>
               <View style={planningDetailTitleWrapStyle}>
@@ -2448,6 +2450,7 @@ function TrainingWorkspace() {
                 ))}
             </View>
           </View>
+          </AndroidFormScroll>
         </ModalSheet>
       ) : null}
       </SafeAreaView>

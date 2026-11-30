@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import type { ScoutingActionFundamental, ScoutingActionPhase, ScoutingContact, ScoutingRallyOutcome, ScoutingSide, Student } from "../../core/models";
 import { captureCriterion, captureResult, contactOutcome, getCaptureResultOptions, nextCaptureFundamental, rallyOutcomeWinner, scoutingRallyOutcomeLabel, validateScoutingRally } from "../../core/scouting-rallies";

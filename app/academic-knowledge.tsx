@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Platform, ScrollView, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, View } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "./KeyboardAwareFields";
 import { OperationalText as Text } from "./OperationalText";
 
 import type { ThemeColors } from "./app-theme";

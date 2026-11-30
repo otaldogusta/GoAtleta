@@ -1,7 +1,8 @@
 import { useIsFocused } from "expo-router";
 import { registerPendingEditsNavigation } from "../../navigation/pending-edits-navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Easing, Keyboard, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createEvent, deleteEvent, setEventClasses, updateEvent, type EventListItem } from "../../api/events";

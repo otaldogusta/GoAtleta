@@ -1,4 +1,5 @@
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { Pressable } from "../../ui/Pressable";
 import { CompactSelect } from "../../ui/CompactSelect";

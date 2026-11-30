@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, TextInput, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { TextInput } from "./KeyboardAwareFields";
 import { OperationalText as Text } from "./OperationalText";
 import { findPostalAddress } from "../api/postal-address";
 import { useAppTheme } from "./app-theme";

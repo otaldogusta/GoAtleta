@@ -1,7 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, View } from "react-native";
+import { TextInput } from "../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

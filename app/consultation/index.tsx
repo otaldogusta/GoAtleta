@@ -1,7 +1,8 @@
 import { Redirect, usePathname, useRouter } from "expo-router";
 // perf-check: ignore-inline-row-style - tela piloto usa composição local com chips/listas pequenas; extração fica para consolidação pós-piloto.
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Animated, KeyboardAvoidingView, Platform, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { Animated, KeyboardAvoidingView, Platform, useWindowDimensions, View } from "react-native";
+import { ScrollView, TextInput } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

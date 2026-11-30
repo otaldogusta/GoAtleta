@@ -28,7 +28,8 @@ import {
   useRef,
   useState
 } from "react";
-import { ActivityIndicator, FlatList, Platform, StyleSheet, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Pressable } from "../src/ui/Pressable";

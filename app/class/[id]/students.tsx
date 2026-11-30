@@ -4,7 +4,8 @@ import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, BackHandler, FlatList, LayoutAnimation, Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Animated, BackHandler, FlatList, LayoutAnimation, Platform, View, useWindowDimensions } from "react-native";
+import { AndroidFormScroll, ScrollView, TextInput } from "../../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../src/ui/OperationalText";
 import {
   SafeAreaView,
@@ -6497,6 +6498,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
         overlayZIndex={19000}
         cardStyle={inactivationModalCardStyle}
       >
+        <AndroidFormScroll>
         <View style={{ gap: 14 }}>
           <View style={{ gap: 4 }}>
             <Text
@@ -6599,6 +6601,7 @@ function ClassStudentsWorkspace({ id, organizationId }: { id: string; organizati
             </Pressable>
           </View>
         </View>
+        </AndroidFormScroll>
       </ModalSheet>
 
       <ModalSheet

@@ -1,15 +1,14 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Animated,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    useWindowDimensions,
-    View,
+  KeyboardAvoidingView,
+  Animated,
+  Platform,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { claimStudentRelationshipInvite } from "../src/api/student-relationship-invite";

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 
 import { InstitutionPlanCatalog, InstitutionPlanRequestReview } from "../../access/components/InstitutionPlanPicker";
 import { listMyFamilyPlanOffers, requestMyFamilyPlan, type FamilyPlanOffer } from "../../api/family-plans";

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { FlatList, TextInput, View, useWindowDimensions } from "react-native";
+import { FlatList, View, useWindowDimensions } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import type { StudentImportFunctionResult, StudentImportPlannedRow, StudentImportRow } from "../../../api/student-import";
 import { Button } from "../../../ui/Button";
 import { CompactSelect } from "../../../ui/CompactSelect";

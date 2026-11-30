@@ -2,7 +2,8 @@ import { compactUiMetrics } from "../../../theme/tokens";
 import * as DocumentPicker from "expo-document-picker";
 import { EncodingType, readAsStringAsync } from "expo-file-system/legacy";
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Platform, ScrollView, useWindowDimensions, View } from "react-native";
+import { Alert, Platform, useWindowDimensions, View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { ClassGroup } from "../../../core/models";

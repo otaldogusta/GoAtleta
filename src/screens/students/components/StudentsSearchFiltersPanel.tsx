@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 
 import { radius } from "../../../theme/tokens";
 import { Pressable } from "../../../ui/Pressable";

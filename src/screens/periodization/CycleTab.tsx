@@ -1,4 +1,5 @@
-import { Animated, FlatList, TextInput, View } from "react-native";
+import { Animated, FlatList, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
 import type { ClassGroup } from "../../core/models";

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type { ThemeColors } from "../../../ui/app-theme";
 import { Pressable } from "../../../ui/Pressable";

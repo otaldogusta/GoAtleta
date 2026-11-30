@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Platform, ScrollView, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

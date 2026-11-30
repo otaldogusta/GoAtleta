@@ -7,7 +7,8 @@ import {
     useRef,
     useState,
 } from "react";
-import { Animated, Platform, ScrollView, StyleSheet, StyleProp, TextInput, View, ViewStyle } from "react-native";
+import { Animated, Platform, StyleSheet, StyleProp, View, ViewStyle } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type {
     ClassGroup,
@@ -295,6 +296,7 @@ function OperationalIndicatorTile({
     colors,
     stacked,
     isLast,
+    flat = false,
     onPress,
     accessibilityLabel,
     showReason,
@@ -309,6 +311,7 @@ function OperationalIndicatorTile({
     colors: ThemeColors;
     stacked: boolean;
     isLast: boolean;
+    flat?: boolean;
     onPress?: () => void;
     accessibilityLabel?: string;
     showReason?: boolean;
@@ -346,7 +349,7 @@ function OperationalIndicatorTile({
                 ? operationalStyles.tileDividerVertical
                 : operationalStyles.tileDividerHorizontal
             : null,
-        { borderColor: colors.border, backgroundColor: colors.card },
+        { borderColor: colors.border, backgroundColor: flat ? undefined : colors.card },
     ];
 
     if (onPress) {
@@ -943,7 +946,7 @@ export function StudentEditModal({
                                     style={[
                                         operationalStyles.card,
                                         responsiveLayout.tier === "tablet" ? operationalStyles.cardTablet : null,
-                                        { borderColor: colors.border, backgroundColor: colors.card },
+                                        { borderColor: colors.border },
                                     ]}
                                 >
                                     <View
@@ -1027,6 +1030,7 @@ export function StudentEditModal({
                                         ) : null}
                                         <OperationalIndicatorTile
                                             title="Frequência"
+                                            flat
                                             indicator={attendanceIndicator}
                                             colors={colors}
                                             stacked={responsiveLayout.isMobile}

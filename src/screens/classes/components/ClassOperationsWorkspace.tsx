@@ -1,5 +1,6 @@
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

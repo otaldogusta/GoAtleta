@@ -11,7 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Alert, Animated, KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from "react-native";
+import { Alert, Animated, KeyboardAvoidingView, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import {
   SafeAreaView,

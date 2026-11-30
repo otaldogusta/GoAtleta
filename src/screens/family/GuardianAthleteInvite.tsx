@@ -1,6 +1,7 @@
 import { compactUiMetrics as metrics } from "../../theme/tokens";
 import { useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import * as Clipboard from "expo-clipboard";
 import { createStudentRelationshipInvite } from "../../api/student-relationship-invite";

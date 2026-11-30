@@ -1,6 +1,7 @@
 import { Link } from "expo-router";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Image, Linking, TextInput, View } from "react-native";
+import { Image, Linking, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { resolveGoogleUnitPlace, suggestUnitPlaces, type GoogleUnitPlace, type UnitPlace } from "../../api/organization-unit-places";
 import { geoapifyUnitPlaceReference, organizationUnitGoogleMapsUrl, parseGoogleMapsPlaceLink } from "../../core/organization-unit-location";
 import { createProfileRequestId } from "../../core/profile-request-id";

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, PanResponder, Platform, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, PanResponder, Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { resolveCourtLayers, type CourtLayerRef } from "../../core/court-layers";
 import { frameDrawings, type DrawingKind } from "../../core/visual-court-editor";
 import type { CourtVisualPayload } from "../../core/visual-court";

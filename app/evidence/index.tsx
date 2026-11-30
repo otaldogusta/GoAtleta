@@ -1,7 +1,8 @@
 import { markRender, measureAsync } from "../../src/observability/perf";
 import { useMemo, useState } from "react";
 import { usePathname, useRouter } from "expo-router";
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

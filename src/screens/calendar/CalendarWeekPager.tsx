@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, ScrollView, View } from "react-native";
+import { Platform, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 
 /** Native inertia / web scroll snapping keep the compact week horizontally pageable. */
 export function CalendarWeekPager({ rows, selectedRow, onChange, rowHeight = 59, onReady }: { rows: ReactNode[]; selectedRow: number; onChange: (index: number) => void; rowHeight?: number; onReady?: (ready: boolean) => void }) {

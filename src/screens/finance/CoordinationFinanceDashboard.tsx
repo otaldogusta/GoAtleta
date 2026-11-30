@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { useOptionalCopilotOpen } from "../../copilot/CopilotProvider";
 import { usesFinanceAssistantButton } from "../../copilot/route-visibility";
 import { OperationalText as Text } from "../../ui/OperationalText";

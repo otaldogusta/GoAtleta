@@ -2,17 +2,17 @@ import { createWebPortal } from "./web-portal";
 import { usePathname } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Animated,
-    Dimensions,
-    Modal,
-    Platform,
-    Pressable as RawPressable,
-    ScrollView,
-    StyleSheet,
-    StyleProp,
-    View,
-    ViewStyle,
+  Animated,
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable as RawPressable,
+  StyleSheet,
+  StyleProp,
+  View,
+  ViewStyle,
 } from "react-native";
+import { ScrollView } from "./KeyboardAwareFields";
 import { useAppTheme } from "./app-theme";
 import { resolveFloatingListZIndex } from "./overlay-layers";
 

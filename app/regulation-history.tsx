@@ -1,7 +1,8 @@
 import { useFocusEffect, usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { ActivityIndicator, Linking, Platform, ScrollView, Switch, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Switch, useWindowDimensions, View } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

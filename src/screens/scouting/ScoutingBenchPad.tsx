@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import type { ScoutingActionFundamental } from "../../core/models";
 import { captureCriterion, captureFundamentals, getCaptureResultOptions } from "../../core/scouting-rallies";
 import { OperationalText as Text } from "../../ui/OperationalText";

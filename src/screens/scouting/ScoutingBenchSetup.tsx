@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { TextInput, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import type { ScoutingSide, Student } from "../../core/models";
 import { compactUiMetrics as metrics, radius, spacing } from "../../theme/tokens";
 import { OperationalText as Text } from "../../ui/OperationalText";

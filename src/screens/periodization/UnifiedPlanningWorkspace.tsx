@@ -3,7 +3,8 @@ import { ProfilePlanReview } from "./components/ProfilePlanReview";
 import { WeeklyFocusEditor } from "./components/WeeklyFocusEditor";
 import { useActionSignal } from "../../hooks/use-action-signal";
 import { Suspense, lazy, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, useWindowDimensions, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import Svg, { Path } from "react-native-svg";
 

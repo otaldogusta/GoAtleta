@@ -24,6 +24,13 @@ Na lista de alunos da turma, tocar no nome abre diretamente o mesmo perfil em le
 
 ## Paridade visual entre campos
 
+Em formulários Android, use `TextInput` e `ScrollView` de
+`KeyboardAwareFields`. O contêiner vertical revela o campo em foco ao
+abrir o teclado ou ao trocar de campo. Use `KeyboardFieldBox` ao redor
+de caixas com borda ou acessórios fora do campo nativo. Em modais, limite
+a área rolável antes do rodapé de ações. Campos fixos precisam caber na
+área reduzida pelo teclado.
+
 Antes de implementar feedback, localizar o equivalente aprovado na própria tela,
 ler o JSX/estilo e reutilizar a primitive disponível. Não inventar outra aparência
 para o mesmo estado. Se ainda for inline, manter o contrato abaixo; uma extração

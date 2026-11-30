@@ -7,7 +7,8 @@ import type {
   StyleProp,
   ViewStyle,
 } from "react-native";
-import { Platform, ScrollView, View } from "react-native";
+import { Platform, View } from "react-native";
+import { ScrollView } from "./KeyboardAwareFields";
 import { toRgba } from "./unit-colors";
 import { useAppTheme } from "./app-theme";
 

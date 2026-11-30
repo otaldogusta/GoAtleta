@@ -1,4 +1,5 @@
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAppTheme } from "../../ui/app-theme";

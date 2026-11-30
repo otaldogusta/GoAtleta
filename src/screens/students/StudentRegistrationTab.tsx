@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
 import type { RefObject } from "react";
 import { useEffect, useMemo, useRef } from "react";
-import { Animated, TextInput, View } from "react-native";
+import { Animated, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import type { Student } from "../../core/models";
 import type { ExistingStudentMatch } from "../../core/students/find-possible-existing-students";
@@ -285,6 +286,22 @@ export function StudentRegistrationTab({
   doResetForm,
   confirmDialog,
 }: StudentRegistrationTabProps) {
+  const compactTextFieldStyle = {
+    minHeight: metrics.modalFieldHeight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+    color: colors.inputText,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+  };
+  const compactSelectFieldStyle = {
+    ...selectFieldStyle,
+    minHeight: metrics.modalFieldHeight,
+    paddingVertical: 0,
+  };
   const nameInputRef = useRef<TextInput | null>(null);
   const birthDateInputRef = useRef<TextInput | null>(null);
   const raInputRef = useRef<TextInput | null>(null);
@@ -403,7 +420,7 @@ export function StudentRegistrationTab({
           <View ref={typeTriggerRef}>
             <Pressable
               onPress={() => toggleFormPicker("type")}
-              style={selectFieldStyle}
+              style={compactSelectFieldStyle}
             >
               <Text
                 style={{ color: colors.text, fontWeight: "700", fontSize: metrics.bodyFontSize }}
@@ -514,14 +531,7 @@ export function StudentRegistrationTab({
                   placeholderTextColor={colors.placeholder}
                   accessibilityLabel="Nome do aluno"
                   style={[
-                    {
-                      borderWidth: 1,
-                      borderColor: colors.borderSubtle,
-                      padding: 12,
-                      borderRadius: radius.internal,
-                      backgroundColor: colors.inputBg,
-                      color: colors.textPrimary,
-                    },
+                    compactTextFieldStyle,
                     getValidationFieldStyle(
                       validationIssue?.field === "name",
                       colors.dangerSolidBg,
@@ -555,7 +565,7 @@ export function StudentRegistrationTab({
                           toggleFormPicker("unit");
                         }}
                         style={[
-                          selectFieldStyle,
+                          compactSelectFieldStyle,
                           getValidationFieldStyle(
                             validationIssue?.field === "unitClass",
                             colors.dangerSolidBg,
@@ -595,7 +605,7 @@ export function StudentRegistrationTab({
                           toggleFormPicker("class");
                         }}
                         style={[
-                          selectFieldStyle,
+                          compactSelectFieldStyle,
                           getValidationFieldStyle(
                             validationIssue?.field === "unitClass",
                             colors.dangerSolidBg,
@@ -706,7 +716,7 @@ export function StudentRegistrationTab({
                 </View>
               ) : null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                <View style={{ flex: 1, minWidth: 200, gap: 6 }}>
+                <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
                   <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Nascimento</Text>
                   <FormFieldValidationFeedback
                     message={
@@ -721,6 +731,9 @@ export function StudentRegistrationTab({
                     }
                   >
                     <DateInput
+                      compact
+                      backgroundColor={colors.background}
+                      inputStyle={{ fontSize: compactTextFieldStyle.fontSize }}
                       inputRef={birthDateInputRef}
                       value={birthDate}
                       onChange={(value) => {
@@ -744,14 +757,7 @@ export function StudentRegistrationTab({
                     onChangeText={(v) => setPhone(formatPhone(v))}
                     keyboardType="phone-pad"
                     placeholderTextColor={colors.placeholder}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      padding: 12,
-                      borderRadius: 12,
-                      backgroundColor: colors.background,
-                      color: colors.inputText,
-                    }}
+                    style={compactTextFieldStyle}
                   />
                 </View>
               </View>
@@ -959,14 +965,7 @@ export function StudentRegistrationTab({
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholderTextColor={colors.placeholder}
-                  style={{
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    padding: 12,
-                    borderRadius: 12,
-                    backgroundColor: colors.background,
-                    color: colors.inputText,
-                  }}
+                  style={compactTextFieldStyle}
                 />
               </View>
             </View>
@@ -1056,14 +1055,7 @@ export function StudentRegistrationTab({
                       )
                     }
                     placeholderTextColor={colors.placeholder}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      padding: 12,
-                      borderRadius: 12,
-                      backgroundColor: colors.background,
-                      color: colors.inputText,
-                    }}
+                    style={compactTextFieldStyle}
                   />
                 </View>
                 <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
@@ -1082,14 +1074,7 @@ export function StudentRegistrationTab({
                       )
                     }
                     placeholderTextColor={colors.placeholder}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      padding: 12,
-                      borderRadius: 12,
-                      backgroundColor: colors.background,
-                      color: colors.inputText,
-                    }}
+                    style={compactTextFieldStyle}
                   />
                 </View>
               </View>
@@ -1110,14 +1095,7 @@ export function StudentRegistrationTab({
                       )
                     }
                     placeholderTextColor={colors.placeholder}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      padding: 12,
-                      borderRadius: 12,
-                      backgroundColor: colors.background,
-                      color: colors.inputText,
-                    }}
+                    style={compactTextFieldStyle}
                   />
                 </View>
                 <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
@@ -1134,14 +1112,7 @@ export function StudentRegistrationTab({
                       )
                     }
                     placeholderTextColor={colors.placeholder}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      padding: 12,
-                      borderRadius: 12,
-                      backgroundColor: colors.background,
-                      color: colors.inputText,
-                    }}
+                    style={compactTextFieldStyle}
                   />
                 </View>
               </View>
@@ -1497,14 +1468,7 @@ export function StudentRegistrationTab({
                 onChangeText={setGuardianName}
                 onBlur={() => setGuardianName(formatName(guardianName))}
                 placeholderTextColor={colors.placeholder}
-                style={{
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  padding: 12,
-                  borderRadius: 12,
-                  backgroundColor: colors.background,
-                  color: colors.inputText,
-                }}
+                style={compactTextFieldStyle}
               />
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
@@ -1517,14 +1481,7 @@ export function StudentRegistrationTab({
                     onChangeText={(v) => setGuardianPhone(formatPhone(v))}
                     keyboardType="phone-pad"
                     placeholderTextColor={colors.placeholder}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      padding: 12,
-                      borderRadius: 12,
-                      backgroundColor: colors.background,
-                      color: colors.inputText,
-                    }}
+                    style={compactTextFieldStyle}
                   />
                 </View>
                 <View style={{ flex: 1, minWidth: 140, gap: 4 }}>
@@ -1534,7 +1491,7 @@ export function StudentRegistrationTab({
                   <View ref={guardianRelationTriggerRef}>
                     <Pressable
                       onPress={() => toggleFormPicker("guardianRelation")}
-                      style={selectFieldStyle}
+                    style={compactSelectFieldStyle}
                     >
                       <Text
                         style={{

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, TextInput, useWindowDimensions, View } from "react-native";
+import { KeyboardAvoidingView, Platform, useWindowDimensions, View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { DailyLessonPlan, LessonBlock } from "../../../core/models";

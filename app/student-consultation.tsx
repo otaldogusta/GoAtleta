@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from "expo-router";
 // perf-check: ignore-inline-row-style - lista curta de exercicios do piloto; componente dedicado fica para consolidacao apos teste real.
 import { useCallback, useEffect,  useState } from "react";
-import { Alert, Linking, ScrollView, TextInput, View } from "react-native";
+import { Alert, Linking, View } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

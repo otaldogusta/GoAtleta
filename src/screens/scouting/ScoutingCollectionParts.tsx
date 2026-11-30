@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type PropsWithChildren } from "react";
-import { Platform, ScrollView, View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { Pressable } from "../../ui/Pressable";
 import { AnchoredDropdown } from "../../ui/AnchoredDropdown";

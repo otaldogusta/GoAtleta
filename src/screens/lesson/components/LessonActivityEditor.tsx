@@ -1,4 +1,5 @@
-import { ScrollView, TextInput, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { getTrainingPlanActivitySourceLabel } from "../../../core/training-plan-activity-source";

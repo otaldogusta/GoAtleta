@@ -6,7 +6,8 @@ import {
 } from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Linking, Platform, ScrollView, View } from "react-native";
+import { Linking, Platform, View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { ClassGroup } from "../../../core/models";

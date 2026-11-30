@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { Pressable } from "../../ui/Pressable";
 import { GoAtletaIcon } from "../../ui/icon-registry";
 import { useAppTheme } from "../../ui/app-theme";

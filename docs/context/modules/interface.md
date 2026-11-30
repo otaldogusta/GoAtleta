@@ -4,6 +4,13 @@ Referência inspecionada: `d5120cff`, 05/10/2026. [Índice e regra de leitura](.
 
 ## Responsabilidade e implementação atual
 
+No Android, [KeyboardAwareFields](../../../src/ui/KeyboardAwareFields.tsx)
+revela o campo em foco no contêiner rolável mais próximo. Os formulários com
+rodapé medem o espaço até o rodapé, e modais nativos também reduzem a área
+disponível quando o teclado abre. Use a mesma entrada e o mesmo contêiner em
+novos formulários. Uma caixa com borda ou ícone externo pode declarar seus
+limites com `KeyboardFieldBox`.
+
 A janela de imagem do perfil pessoal e os editores da foto e da capa da
 instituição compartilham [ProfileImageSheet](../../../src/screens/profiles/ProfileImageSheet.tsx).
 As ações de câmera e galeria usam as mesmas linhas. No perfil institucional,

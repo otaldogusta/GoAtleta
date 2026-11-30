@@ -9,14 +9,13 @@ import {
     useState
 } from "react";
 import {
-    Animated,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    View
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Text,
+  View,
 } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Pressable } from "../src/ui/Pressable";
 

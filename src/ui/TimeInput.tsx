@@ -1,5 +1,6 @@
 
-import { TextInput, type TextInputProps } from "react-native";
+import { type TextInputProps } from "react-native";
+import { TextInput } from "./KeyboardAwareFields";
 import { useAppTheme } from "./app-theme";
 
 interface TimeInputProps extends Omit<TextInputProps, "value" | "onChangeText"> {

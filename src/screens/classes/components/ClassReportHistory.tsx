@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View, type ViewStyle } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import { compactUiMetrics, radius, spacing } from "../../../theme/tokens";
 import { AnchoredDropdown } from "../../../ui/AnchoredDropdown";

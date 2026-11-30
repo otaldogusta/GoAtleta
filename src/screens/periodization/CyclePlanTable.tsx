@@ -1,5 +1,6 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef } from "react";
-import { NativeScrollEvent, NativeSyntheticEvent, Platform, ScrollView, TextInput, View } from "react-native";
+import { NativeScrollEvent, NativeSyntheticEvent, Platform, View } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
 import {

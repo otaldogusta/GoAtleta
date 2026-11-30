@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AppState, Platform, ScrollView, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
+import { ScrollView } from "../ui/KeyboardAwareFields";
 import type { PendingWriteOrigin } from "../db/pending-write-identity";
 
 import { getCachedAttendanceEditor } from "../db/students";

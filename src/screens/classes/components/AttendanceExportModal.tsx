@@ -1,7 +1,8 @@
 import { compactUiMetrics } from "../../../theme/tokens";
 import { buildAttendanceExportDetailSheets } from "../application/attendance-export-groups";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, ScrollView, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { listHolidayMakeups } from "../../../api/holiday-makeups";

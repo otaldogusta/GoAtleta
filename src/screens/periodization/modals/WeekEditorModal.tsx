@@ -1,4 +1,5 @@
-import { KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type { WeeklyAutopilotPlanReview } from "../../../core/models";
 import type { ThemeColors } from "../../../ui/app-theme";

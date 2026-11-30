@@ -1,7 +1,8 @@
 import { compactUiMetrics } from "../../../theme/tokens";
 import { memo, type ReactNode, type RefObject, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { ActivityIndicator, Image, Pressable, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, useWindowDimensions, View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { ClassStaffAssignment } from "../../../api/class-responsibles";

@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { ScrollView } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import type { StaffInviteResult, StaffSignupFields } from "../src/api/staff-invite";
 import { refreshStaffSignupSession, resumeStaffSignup, StaffInviteUnavailableError } from "../src/api/staff-invite";

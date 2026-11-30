@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { getRedePlanParticipations, setRedePlanParticipations, type SportParticipationKey } from "../../../api/student-participations";
 import { CLASS_MODALITY_OPTIONS, getClassModalityLabel } from "../../../core/class-modality";
 import { Button } from "../../../ui/Button";

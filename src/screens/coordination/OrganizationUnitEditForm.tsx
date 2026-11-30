@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Image, KeyboardAvoidingView, Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { normalizeUnitKey } from "../../core/unit-key";
 import type { OrganizationUnitProfileFields } from "../../db/organization-unit-profile";
 import type { UnitDiscoveryCoverControls } from "./OrganizationUnitDiscoveryPreview";

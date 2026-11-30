@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, AppState, PanResponder, Platform, ScrollView, View } from "react-native";
+import { Animated, AppState, PanResponder, Platform, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { ModalSheet } from "../../ui/ModalSheet";
 import { SafeAreaView } from "react-native-safe-area-context";

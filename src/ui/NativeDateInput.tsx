@@ -1,4 +1,4 @@
-import { TextInput } from "react-native";
+import { TextInput } from "./KeyboardAwareFields";
 
 import { useAppTheme } from "./app-theme";
 

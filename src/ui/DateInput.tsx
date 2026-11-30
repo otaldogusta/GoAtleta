@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type Ref } from "react";
-import {
-    Platform,
-    TextInput,
-    type TextInputProps,
-    View,
-} from "react-native";
+import { Platform,
+  type TextInputProps,
+  View } from "react-native";
+import { TextInput } from "./KeyboardAwareFields";
 import { Pressable } from "./Pressable";
 
 import { useAppTheme } from "./app-theme";
@@ -52,6 +50,7 @@ export const parseDateInputToIso = (value: string) => {
 export type DateInputProps = {
   compact?: boolean;
   backgroundColor?: string;
+  inputStyle?: TextInputProps["style"];
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
@@ -67,6 +66,7 @@ export type DateInputProps = {
 function DateInputField({
   compact = false,
   backgroundColor,
+  inputStyle,
   value,
   onChange,
   placeholder = "Selecione a data",
@@ -148,14 +148,14 @@ function DateInputField({
         accessibilityLabel={accessibilityLabel ?? placeholder}
         accessibilityHint={accessibilityHint}
         placeholderTextColor={colors.placeholder}
-        style={{
+        style={[{
           flex: 1,
           borderRadius: 0,
           paddingVertical: compact ? 8 : 12,
           paddingRight: 36,
           color: colors.inputText,
           backgroundColor: "transparent",
-        }}
+        }, inputStyle]}
       />
       <Pressable
         accessibilityRole="button"

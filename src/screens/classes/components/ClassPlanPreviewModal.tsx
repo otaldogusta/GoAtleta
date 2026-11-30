@@ -1,7 +1,8 @@
 import { compactUiMetrics } from "../../../theme/tokens";
 import { useUndoHistory } from "../../../hooks/use-undo-history";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Animated, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { ptBR } from "../../../constants/copy/pt-br";

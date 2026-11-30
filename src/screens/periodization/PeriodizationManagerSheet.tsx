@@ -1,6 +1,7 @@
 import { PlanningAssistantButton, PlanningAssistantHost, usePlanningAssistant } from "./PlanningAssistant";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ScrollView, type StyleProp, TextInput, useWindowDimensions, View, type View as ViewType, type ViewStyle } from "react-native";
+import { type StyleProp, useWindowDimensions, View, type View as ViewType, type ViewStyle } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
 import { useAppTheme, type ThemeColors } from "../../ui/app-theme";

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type CSSProperties } from "react";
-import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import type { CourtDefenseCoverage, CourtSimulation } from "../../core/court-simulation-model";
 import { COURT_DEFENSE_ATTACKS, courtDefensePreset, type CourtDefensePreset } from "../../core/court-defense-preset";
 import { compactUiMetrics, radius, spacing } from "../../theme/tokens";

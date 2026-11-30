@@ -2,7 +2,8 @@ import { scheduleEffectTask } from "../../../hooks/schedule-effect-task";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import { ActivityIndicator, Platform, ScrollView, Share, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Share, StyleSheet, View } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import {

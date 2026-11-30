@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Switch, TextInput, View, type ViewStyle } from "react-native";
+import { Switch, View, type ViewStyle } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { fetchGoogleUnitProfileContent, resolveGoogleUnitPlace, type GoogleUnitProfileContent } from "../../api/organization-unit-places";
 import { isGeoapifyUnitPlaceReference, organizationUnitGoogleMapsUrl } from "../../core/organization-unit-location";
 import { createProfileRequestId } from "../../core/profile-request-id";

@@ -10,11 +10,10 @@ import {
   Animated,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   Text,
-  TextInput,
-  View
+  View,
 } from "react-native";
+import { ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { updatePasswordWithAccessToken } from "../src/api/auth-password";

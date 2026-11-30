@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, ScrollView, StyleSheet, View, type ScrollViewProps } from "react-native";
+import { AccessibilityInfo, StyleSheet, View, type ScrollViewProps } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { useAppTheme } from "../../ui/app-theme";
 import { Pressable } from "../../ui/Pressable";
 import { GoAtletaIcon } from "../../ui/icon-registry";

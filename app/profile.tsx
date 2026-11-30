@@ -18,7 +18,8 @@ import type { ScrollViewProps } from "react-native";
 import CountryList, { type Country } from "country-list-with-dial-code-and-flag";
 
 // perf-check: ignore-inline-row-style - compact mapped form controls require live theme and selection colors; lists are bounded and non-virtualized.
-import { Alert, AppState, Animated, LayoutAnimation, Modal, Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { Alert, AppState, Animated, LayoutAnimation, Modal, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput, KeyboardFieldBox } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -469,7 +470,10 @@ function AccountTextField({
 }) {
   const { colors } = useAppTheme();
   return (
-    <View style={{ gap: 8, overflow: "visible" }}>
+    <KeyboardFieldBox
+      testID={Platform.OS === "android" && secureTextEntry ? `profile-security-field-${returnKeyType}` : undefined}
+      style={{ gap: 8, overflow: "visible" }}
+    >
       <Text style={{ color: colors.text, fontSize: metrics.bodyFontSize, fontWeight: "700" }}>{label}</Text>
       <View style={{ position: "relative", overflow: "visible" }}>
         <FloatingFieldError message={error} />
@@ -532,7 +536,7 @@ function AccountTextField({
           ) : null}
         </View>
       </View>
-    </View>
+    </KeyboardFieldBox>
   );
 }
 

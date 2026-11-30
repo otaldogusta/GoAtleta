@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Animated, Easing, ScrollView, Text, View } from "react-native";
+import { Animated, Easing, Text, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 
 import type { FamilyPlanOffer } from "../../api/family-plans";
 import { familyPlanKindLabel, formatFamilyPlanTerms } from "../../finance/application/family-plans";

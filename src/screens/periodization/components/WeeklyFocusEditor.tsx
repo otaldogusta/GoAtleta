@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
+import { AndroidFormScroll, KeyboardFieldBox, TextInput } from "../../../ui/KeyboardAwareFields";
 import type { ClassPlan, PlanningCycle } from "../../../core/models";
 import { spacing, radius } from "../../../theme/tokens";
 import { Button } from "../../../ui/Button";
@@ -70,19 +71,24 @@ export function WeeklyFocusEditor({ colors, plan, cycle, onClose, onSaved }: {
       onClose={() => { if (!savingRef.current) onClose(); }}
       cardStyle={{ width: "100%", maxWidth: 440, backgroundColor: colors.background, padding: spacing.md, borderRadius: radius.container, gap: spacing.sm }}
     >
-      <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700" }}>{label}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12 }}>O foco vale para a semana inteira, mesmo quando ela começa em outro mês.</Text>
-      <View style={{ minHeight: 50, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.inputBg }}>
-        <TextInput
-          accessibilityLabel="Foco semanal"
-          value={focus}
-          onChangeText={setFocus}
-          editable={!saving}
-          multiline
-          style={{ minHeight: 50, borderRadius: 0, paddingVertical: 12, color: colors.text, fontSize: 14 }}
-        />
-      </View>
-      {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.dangerText }}>{error}</Text> : null}
+      <AndroidFormScroll contentContainerStyle={{ gap: spacing.sm }}>
+        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700" }}>{label}</Text>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>O foco vale para a semana inteira, mesmo quando ela começa em outro mês.</Text>
+        <KeyboardFieldBox style={{ minHeight: 50, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.inputBg }}>
+          <TextInput
+            accessibilityLabel="Foco semanal"
+            value={focus}
+            onChangeText={setFocus}
+            editable={!saving}
+            multiline
+            style={[
+              { minHeight: 50, borderRadius: 0, paddingVertical: 12, color: colors.text, fontSize: 14 },
+              Platform.OS === "android" && { maxHeight: 96, textAlignVertical: "top" },
+            ]}
+          />
+        </KeyboardFieldBox>
+        {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.dangerText }}>{error}</Text> : null}
+      </AndroidFormScroll>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: spacing.sm }}>
         <Button label="Cancelar" variant="ghost" disabled={saving} onPress={onClose} />
         <Button label={saving ? "Salvando" : "Salvar foco"} disabled={saving || !focus.trim() || focus.trim() === initialFocus} onPress={() => void save()} />

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Platform, StyleSheet, Text, TextInput } from "react-native";
+import { Platform, StyleSheet, Text } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { Pressable } from "../../ui/Pressable";
 
 export function CourtEditableTitle({ title, color, disabled, onCommit, compact = false }: { compact?: boolean; title: string; color: string; disabled: boolean; onCommit: (title: string) => void }) {

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type PropsWithChildren } from "react";
-import { Platform, ScrollView, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
+import { Platform, View, useWindowDimensions, type TextInputProps } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { useAppTheme } from "../../ui/app-theme";
 import { Pressable } from "../../ui/Pressable";

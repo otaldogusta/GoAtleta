@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { listCalendarPauses } from "../../api/holiday-decisions";
 import { listHolidayMakeups, scheduleHolidayMakeup, type HolidayMakeup } from "../../api/holiday-makeups";
 import { brazilDateKey, isPaused, type CalendarPause } from "../../core/holidays";

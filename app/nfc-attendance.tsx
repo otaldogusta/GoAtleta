@@ -4,7 +4,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Network from "expo-network";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Image, Modal, Platform, ScrollView, TextInput, Vibration, View } from "react-native";
+import { Animated, Easing, FlatList, Image, Modal, Platform, Vibration, View } from "react-native";
+import { AndroidModalKeyboardFrame, renderKeyboardAwareListScroll, ScrollView, TextInput } from "../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -1061,6 +1062,69 @@ const isAdmin = (activeOrganization?.role_level ?? 0) >= 50;
     ],
   } as const;
 
+  const androidBindForm = Platform.OS === "android";
+  const bindModalFields = (
+    <>
+      <Text style={{ color: colors.muted }}>UID: {pendingUid}</Text>
+
+      <TextInput
+        value={bindSearch}
+        onChangeText={setBindSearch}
+        placeholder="Buscar aluno por nome"
+        placeholderTextColor={colors.muted}
+        style={{
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: 10,
+          color: colors.text,
+          backgroundColor: colors.secondaryBg,
+          paddingHorizontal: 10,
+          paddingVertical: 9,
+        }}
+      />
+
+      {selectedStudentCurrentBinding &&
+      selectedStudentCurrentBinding.tagUid !== pendingUid ? (
+        <View
+          style={{
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            padding: 10,
+            gap: 8,
+          }}
+        >
+          <Text style={{ color: colors.text, fontWeight: "700" }}>
+            Tag atual do aluno selecionado
+          </Text>
+          <Text style={{ color: colors.muted }}>UID {selectedStudentCurrentBinding.tagUid}</Text>
+          <Pressable
+            onPress={() => {
+              void removeBindingForStudent(selectedStudentCurrentBinding);
+            }}
+            style={{
+              borderRadius: 10,
+              paddingVertical: 8,
+              alignItems: "center",
+              backgroundColor: colors.secondaryBg,
+              borderWidth: 1,
+              borderColor: colors.border,
+              opacity: removingBindingId === selectedStudentCurrentBinding.id ? 0.6 : 1,
+            }}
+            disabled={removingBindingId === selectedStudentCurrentBinding.id}
+          >
+            <Text style={{ color: colors.text, fontWeight: "700" }}>
+              {removingBindingId === selectedStudentCurrentBinding.id
+                ? "Removendo..."
+                : "Remover tag atual"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </>
+  );
+
   return (
     <SafeAreaView style={{ flex: embedded ? 0 : 1, backgroundColor: colors.background }}>
       <ScrollView
@@ -1472,6 +1536,7 @@ const isAdmin = (activeOrganization?.role_level ?? 0) >= 50;
       </ScrollView>
 
       <Modal visible={showBindModal} transparent animationType="fade" onRequestClose={closeBindModal}>
+        <AndroidModalKeyboardFrame>
         <View
           style={{
             flex: 1,
@@ -1492,66 +1557,15 @@ const isAdmin = (activeOrganization?.role_level ?? 0) >= 50;
             }}
           >
             <Text style={{ color: colors.text, fontSize: compactUiMetrics.titleFontSize, fontWeight: "700" }}>Vincular tag NFC</Text>
-            <Text style={{ color: colors.muted }}>UID: {pendingUid}</Text>
-
-            <TextInput
-              value={bindSearch}
-              onChangeText={setBindSearch}
-              placeholder="Buscar aluno por nome"
-              placeholderTextColor={colors.muted}
-              style={{
-                borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: 10,
-                color: colors.text,
-                backgroundColor: colors.secondaryBg,
-                paddingHorizontal: 10,
-                paddingVertical: 9,
-              }}
-            />
-
-            {selectedStudentCurrentBinding &&
-            selectedStudentCurrentBinding.tagUid !== pendingUid ? (
-              <View
-                style={{
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.card,
-                  padding: 10,
-                  gap: 8,
-                }}
-              >
-                <Text style={{ color: colors.text, fontWeight: "700" }}>
-                  Tag atual do aluno selecionado
-                </Text>
-                <Text style={{ color: colors.muted }}>UID {selectedStudentCurrentBinding.tagUid}</Text>
-                <Pressable
-                  onPress={() => {
-                    void removeBindingForStudent(selectedStudentCurrentBinding);
-                  }}
-                  style={{
-                    borderRadius: 10,
-                    paddingVertical: 8,
-                    alignItems: "center",
-                    backgroundColor: colors.secondaryBg,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    opacity: removingBindingId === selectedStudentCurrentBinding.id ? 0.6 : 1,
-                  }}
-                  disabled={removingBindingId === selectedStudentCurrentBinding.id}
-                >
-                  <Text style={{ color: colors.text, fontWeight: "700" }}>
-                    {removingBindingId === selectedStudentCurrentBinding.id
-                      ? "Removendo..."
-                      : "Remover tag atual"}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
+            {androidBindForm ? null : bindModalFields}
 
             <FlatList
-              style={{ maxHeight: 300 }}
+              style={[{ maxHeight: 300 }, androidBindForm && { flexShrink: 1, minHeight: 0 }]}
+              renderScrollComponent={androidBindForm ? renderKeyboardAwareListScroll : undefined}
+              keyboardShouldPersistTaps={androidBindForm ? "handled" : undefined}
+              ListHeaderComponent={androidBindForm ? (
+                <View style={{ gap: 10, paddingBottom: 10 }}>{bindModalFields}</View>
+              ) : undefined}
               data={filteredBindCandidates}
               keyExtractor={(student) => student.id}
               contentContainerStyle={{ gap: 8 }}
@@ -1645,6 +1659,7 @@ const isAdmin = (activeOrganization?.role_level ?? 0) >= 50;
             </View>
           </View>
         </View>
+        </AndroidModalKeyboardFrame>
       </Modal>
     </SafeAreaView>
   );

@@ -1,6 +1,7 @@
 import { compactUiMetrics } from "../../../theme/tokens";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Image, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, StyleSheet, View } from "react-native";
+import { AndroidFormScroll, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import Svg, { Path } from "react-native-svg";
 
@@ -414,6 +415,7 @@ export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, 
           </View>
         </View>
 
+        <AndroidFormScroll contentContainerStyle={{ gap: 12 }}>
         {!selectedStudentStatus ? (
           <View
             style={[
@@ -483,6 +485,7 @@ export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, 
           />
         </View>
 
+        </AndroidFormScroll>
         <Pressable
           onPress={confirmStudentDetails}
           disabled={!selectedStudentStatus || attendanceLocked}

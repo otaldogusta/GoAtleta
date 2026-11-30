@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StyleProp, ViewStyle, ViewToken } from "react-native";
-import { Animated, FlatList, Platform, StyleSheet, TextInput, View } from "react-native";
+import { Animated, FlatList, Platform, StyleSheet, View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { ClassGroup } from "../../../core/models";

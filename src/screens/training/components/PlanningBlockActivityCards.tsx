@@ -1,4 +1,5 @@
-import { TextInput, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { TrainingPlanActivity } from "../../../core/models";

@@ -4,7 +4,8 @@ import { useFocusEffect, useLocalSearchParams, usePathname, useRouter } from "ex
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { Alert, Animated, Dimensions, Platform, ScrollView, useWindowDimensions, View } from "react-native";
+import { Alert, Animated, Dimensions, Platform, useWindowDimensions, View } from "react-native";
+import { ScrollView } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 
 import {

@@ -1,7 +1,8 @@
 // perf-check: ignore-measure -- profile reads hydrated auth state only.
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

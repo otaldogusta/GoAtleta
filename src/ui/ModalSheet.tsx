@@ -3,6 +3,7 @@ import { NavigationContext } from "expo-router/react-navigation";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { Animated, Easing, Modal, Platform, Pressable as RawPressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AndroidModalKeyboardFrame } from "./KeyboardAwareFields";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModalCardStyle } from "./use-modal-card-style";
 
@@ -392,7 +393,7 @@ export function ModalSheet({
       presentationStyle={Platform.OS === "ios" ? "overFullScreen" : undefined}
       hardwareAccelerated={Platform.OS === "android"}
     >
-      {content}
+      <AndroidModalKeyboardFrame>{content}</AndroidModalKeyboardFrame>
     </Modal>
   );
 }

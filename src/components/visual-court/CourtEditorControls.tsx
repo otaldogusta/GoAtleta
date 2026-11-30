@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, Switch, Text, View, type ViewStyle } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { useAppTheme } from "../../ui/app-theme";
 import { Pressable } from "../../ui/Pressable";

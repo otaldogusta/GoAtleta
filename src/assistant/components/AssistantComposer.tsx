@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Platform, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { Platform, StyleSheet, View, type TextInputProps } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { Pressable } from "../../ui/Pressable";
 import { GoAtletaIcon } from "../../ui/icon-registry";
 import { useAppTheme } from "../../ui/app-theme";

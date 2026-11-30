@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { listAdminPendingAttendance, type AdminPendingAttendance } from "../../api/reports";
 import { attendanceDestinations } from "../attendance-destinations";
 import { ModalSheet } from "../../ui/ModalSheet";

@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import type { CourtVisualPayload } from "../../core/visual-court";
 import { spacing } from "../../theme/tokens";
 import { Pressable } from "../../ui/Pressable";

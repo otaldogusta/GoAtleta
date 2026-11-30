@@ -1,6 +1,7 @@
 // perf-check: ignore-inline-row-style - bounded profile facts and revisions use current theme tokens.
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type { useClassDiagnostic } from "../../../assistant/hooks/useClassDiagnostic";
 import { AssistantComposer } from "../../../assistant/components/AssistantComposer";

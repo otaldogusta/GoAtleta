@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { AndroidFormScroll, ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type {
   LessonPlanDraft,
@@ -458,6 +459,7 @@ export function PedagogicalPlanPreviewModal({
             </Pressable>
           </View>
 
+          <AndroidFormScroll contentContainerStyle={{ gap: 12 }}>
           <View style={{ gap: 6 }}>
             <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: "800" }}>
               Duração (min)
@@ -511,6 +513,7 @@ export function PedagogicalPlanPreviewModal({
             />
           </View>
 
+          </AndroidFormScroll>
           <View style={{ gap: 8, flex: 1 }}>
             <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: "800" }}>
               Atividades

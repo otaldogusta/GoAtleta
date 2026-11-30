@@ -1,7 +1,8 @@
 import * as Clipboard from "expo-clipboard";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { Linking, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

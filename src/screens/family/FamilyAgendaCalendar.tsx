@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 
 import type { FamilyScheduleItem } from "../../api/family-access";
 import { compactUiMetrics as metrics, radius, spacing } from "../../theme/tokens";

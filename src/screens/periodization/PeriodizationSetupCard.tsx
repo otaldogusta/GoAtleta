@@ -1,5 +1,6 @@
 import type React from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 
 import { CLASS_DEVELOPMENT_LEVEL_OPTIONS } from "../../core/class-development-level";

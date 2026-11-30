@@ -1,6 +1,7 @@
 import { memo, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { AnchoredDropdown } from "../../../ui/AnchoredDropdown";

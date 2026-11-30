@@ -1,5 +1,6 @@
 import { compactUiMetrics } from "../../../theme/tokens";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import type { StudentOperationalEvent } from "../../../core/models";

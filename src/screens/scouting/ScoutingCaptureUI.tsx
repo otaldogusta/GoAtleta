@@ -1,5 +1,6 @@
 import { useEffect, useState, type PropsWithChildren } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import type { ScoutingActionFundamental, ScoutingContact, Student } from "../../core/models";
 import { captureCriterion, captureFundamentals, captureResult, getCaptureResultOptions } from "../../core/scouting-rallies";

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { TextInput, View, type StyleProp, type TextStyle } from "react-native";
+import { View, type StyleProp, type TextStyle } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { supabasePost } from "../../../db/client";
 import { compactUiMetrics as metrics } from "../../../theme/tokens";
 import { useAppTheme } from "../../../ui/app-theme";

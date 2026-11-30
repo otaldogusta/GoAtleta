@@ -1,4 +1,5 @@
-import { Modal, Platform, ScrollView, useWindowDimensions, View } from "react-native";
+import { Modal, Platform, useWindowDimensions, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { useEffect, useState } from "react";
 

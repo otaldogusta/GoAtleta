@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Alert, Platform, StyleProp, TextInput, View, ViewStyle } from "react-native";
+import { Alert, Platform, StyleProp, View, ViewStyle } from "react-native";
+import { AndroidFormScroll, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 import type { ClassGroup } from "../../../core/models";
 import type { StudentDirectoryRecord } from "../../../core/student-read-models";
@@ -185,6 +186,7 @@ export function WhatsAppModal({
       position="center"
       backdropOpacity={0.65}
     >
+      <AndroidFormScroll>
       {(() => {
         if (!selectedStudentId) return null;
         const student = students.find((item) => item.id === selectedStudentId);
@@ -675,6 +677,7 @@ export function WhatsAppModal({
           </View>
         );
       })()}
+      </AndroidFormScroll>
     </ModalSheet>
   );
 }

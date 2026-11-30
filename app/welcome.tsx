@@ -2,16 +2,15 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   Animated,
-
   Image,
   NativeSyntheticEvent,
   NativeScrollEvent,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
-  View
+  View,
 } from "react-native";
+import { ScrollView } from "../src/ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { markRender } from "../src/observability/perf";

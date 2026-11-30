@@ -2,14 +2,13 @@ import { markRender, measureAsync } from "../../../src/observability/perf";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  View,
 } from "react-native";
+import { ScrollView, TextInput } from "../../../src/ui/KeyboardAwareFields";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../src/auth/auth";
 

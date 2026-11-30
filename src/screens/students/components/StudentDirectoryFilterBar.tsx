@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { Platform, StyleSheet, TextInput, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { compactUiMetrics, radius } from "../../../theme/tokens";

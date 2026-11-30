@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { useAppTheme } from "../../ui/app-theme";
 import { Button } from "../../ui/Button";
 import { Pressable } from "../../ui/Pressable";

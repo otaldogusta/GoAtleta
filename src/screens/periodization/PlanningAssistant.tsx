@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, ScrollView, View, useWindowDimensions } from "react-native";
+import { Animated, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CopilotFab, resolveCopilotFabBottom } from "../../copilot/components/CopilotFab";

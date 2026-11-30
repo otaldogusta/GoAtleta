@@ -1,6 +1,7 @@
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 

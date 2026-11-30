@@ -1,5 +1,6 @@
 import { useState, type RefObject } from "react";
-import { Platform, StyleSheet, TextInput, type TextInputProps, type TextStyle, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, type TextInputProps, type TextStyle, View, type StyleProp, type ViewStyle } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { ptBR } from "../../../constants/copy/pt-br";

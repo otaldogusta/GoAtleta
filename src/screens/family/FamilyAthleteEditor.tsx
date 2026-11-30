@@ -3,7 +3,8 @@ import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useNavigation } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, BackHandler, Platform, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
+import { ActivityIndicator, BackHandler, Platform, View, useWindowDimensions, type TextInputProps } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   FamilyAthleteAccessError,

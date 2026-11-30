@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { useOrganization } from "../../providers/organization-context";
 import { compactUiMetrics } from "../../theme/tokens";
 import { Button } from "../../ui/Button";

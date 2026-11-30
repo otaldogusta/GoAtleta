@@ -6,7 +6,8 @@ import {
     useRef,
     useState
 } from "react";
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, View } from "react-native";
+import { renderKeyboardAwareListScroll, TextInput } from "../../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Pressable } from "../../../src/ui/Pressable";
@@ -1267,6 +1268,7 @@ export default function AttendanceScreen() {
           ) : null}
 
           <FlatList
+            renderScrollComponent={Platform.OS === "android" ? renderKeyboardAwareListScroll : undefined}
             style={{ flex: 1, minHeight: 0 }}
             data={isClassDay ? items : []}
             keyExtractor={(item) => item.student.id}

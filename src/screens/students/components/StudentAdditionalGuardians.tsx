@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../../../ui/KeyboardAwareFields";
 import {
   addAdditionalGuardian, GuardianAccessDenied, GuardianAlreadyRegistered, listAdditionalGuardians,
   validAdditionalGuardianName, type AdditionalGuardian,

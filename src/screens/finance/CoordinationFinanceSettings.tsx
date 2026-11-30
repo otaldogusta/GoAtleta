@@ -2,7 +2,8 @@ import { scheduleEffectTask } from "../../hooks/schedule-effect-task";
 // perf-check: ignore-measure -- one organization-scoped connector status load.
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import {
   SafeAreaView,

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PanResponder, Platform, Text, TextInput, View } from "react-native";
+import { PanResponder, Platform, Text, View } from "react-native";
+import { TextInput } from "../../ui/KeyboardAwareFields";
 import { CourtEditorScene, displayActors, fromScenePoint, sceneBounds, scenePoint } from "./CourtEditorScene";
 import { changeDrawings, duplicateSelection, editableCourtSelection, editorId, frameDrawings, hasCourtArea as validArea, moveSelection, snapCourtPoint, limitPoint, type CourtDrawing, type DrawingKind } from "../../core/visual-court-editor";
 import type { CourtPoint, CourtVisualPayload } from "../../core/visual-court";
@@ -586,8 +587,33 @@ export function CourtEditorCanvas(props: Props) {
   const textFontSize = (textDraft?.size ?? 32) * scale;
   const textWidth = textDraft ? Math.max(36, Math.min(layout.width - 16, Math.ceil(measureCourtText(textDraft.value || "Texto", textFontSize) + textFontSize))) : 0;
   const textHeight = Math.ceil(textFontSize * 1.45);
-  const textLeft = textPoint ? Math.max(8, Math.min(layout.width - textWidth - 8, (layout.width - b.width * scale) / 2 + (textPoint.x - b.x) * scale - textWidth / 2)) : 0;
-  const textTop = textPoint ? Math.max(8, Math.min(layout.height - textHeight - 8, (layout.height - b.height * scale) / 2 + (textPoint.y - b.y) * scale - textFontSize * 1.1)) : 0;
+  let textLeft = textPoint ? Math.max(8, Math.min(layout.width - textWidth - 8, (layout.width - b.width * scale) / 2 + (textPoint.x - b.x) * scale - textWidth / 2)) : 0;
+  let textTop = textPoint ? Math.max(8, Math.min(layout.height - textHeight - 8, (layout.height - b.height * scale) / 2 + (textPoint.y - b.y) * scale - textFontSize * 1.1)) : 0;
+  let textRotation = textDraft?.rotation ?? 0;
+  if (textDraft && Platform.OS === "android") {
+    // The canvas relayouts with adjustResize. Keep the rotated editor inside
+    // the resized area, between the court controls when there is room.
+    const header = Math.max(8, props.selectionTopInset ?? 8);
+    const footer = Math.max(8, props.selectionBottomInset ?? 8);
+    const betweenControls = layout.height - header - footer >= textHeight;
+    const top = betweenControls ? header : 8;
+    const bottom = layout.height - (betweenControls ? footer : 8);
+    const radians = textRotation * Math.PI / 180;
+    const sin = Math.abs(Math.sin(radians));
+    const cos = Math.abs(Math.cos(radians));
+    let halfWidth = (textWidth * cos + textHeight * sin) / 2;
+    let halfHeight = (textWidth * sin + textHeight * cos) / 2;
+    if (halfWidth * 2 > layout.width - 16 || halfHeight * 2 > bottom - top) {
+      // In a short viewport the typing box can lie flat. The drawing keeps its rotation.
+      textRotation = 0;
+      halfWidth = textWidth / 2;
+      halfHeight = textHeight / 2;
+    }
+    const centerX = Math.max(8 + halfWidth, Math.min(layout.width - 8 - halfWidth, textLeft + textWidth / 2));
+    const centerY = Math.max(top + halfHeight, Math.min(bottom - halfHeight, textTop + textHeight / 2));
+    textLeft = centerX - textWidth / 2;
+    textTop = centerY - textHeight / 2;
+  }
   const areaDraft: CourtDrawing | undefined = pointsMode && areaPoints.length ? { id: "area-points-preview", kind: "area", points: areaHover ? [...areaPoints, areaHover] : areaPoints, color: props.color, dashed: props.dashed, size: 32, rotation: 0 } : undefined;
   const linking = arrowPreview?.kind === "start" && arrowPreview.drawing.startBallId ? arrowPreview.drawing : draft?.startBallId ? draft : undefined;
   const linkingPoint = linking?.points[0] ? scenePoint(linking.points[0], props.landscape) : undefined;
@@ -635,7 +661,7 @@ export function CourtEditorCanvas(props: Props) {
       <CourtToolIcon name="link" color={colors.primaryBg} size={14} /><Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontSize: 12 }}>Solte para ligar à bola</Text>
     </View> : null}
     {marquee ? <View pointerEvents="none" style={{ position: "absolute", left: Math.min(marquee.start.x, marquee.end.x), top: Math.min(marquee.start.y, marquee.end.y), width: Math.abs(marquee.end.x - marquee.start.x), height: Math.abs(marquee.end.y - marquee.start.y), borderWidth: 1.5, borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.14)" }} /> : null}
-    {textDraft ? <TextInput autoFocus accessibilityLabel="Texto da anotação" placeholder="Texto" placeholderTextColor={`${textDraft.color}99`} selectionColor={textDraft.color} value={textDraft.value} onChangeText={value => setTextDraft(current => current ? { ...current, value } : current)} onSubmitEditing={() => finishText(true)} onBlur={() => finishText(true)} onKeyPress={event => { if (event.nativeEvent.key === "Escape") finishText(false); }} returnKeyType="done" style={{ position: "absolute", left: textLeft, top: textTop, width: textWidth, height: textHeight, padding: 0, margin: 0, borderWidth: 0, backgroundColor: "transparent", color: textDraft.color, fontFamily: COURT_TEXT_FONT, fontWeight: "600", fontSize: textFontSize, lineHeight: textFontSize * 1.2, textAlign: "center", transform: [{ rotate: `${textDraft.rotation}deg` }], ...(Platform.OS === "web" ? { cursor: "text", userSelect: "text", outline: "none", boxShadow: "none" } as object : {}) }} /> : null}
+    {textDraft ? <TextInput autoFocus accessibilityLabel="Texto da anotação" placeholder="Texto" placeholderTextColor={`${textDraft.color}99`} selectionColor={textDraft.color} value={textDraft.value} onChangeText={value => setTextDraft(current => current ? { ...current, value } : current)} onSubmitEditing={() => finishText(true)} onBlur={() => finishText(true)} onKeyPress={event => { if (event.nativeEvent.key === "Escape") finishText(false); }} returnKeyType="done" style={{ position: "absolute", left: textLeft, top: textTop, width: textWidth, height: textHeight, padding: 0, margin: 0, borderWidth: 0, backgroundColor: "transparent", color: textDraft.color, fontFamily: COURT_TEXT_FONT, fontWeight: "600", fontSize: textFontSize, lineHeight: textFontSize * 1.2, textAlign: "center", transform: [{ rotate: `${textRotation}deg` }], ...(Platform.OS === "web" ? { cursor: "text", userSelect: "text", outline: "none", boxShadow: "none" } as object : {}) }} /> : null}
     <CourtSelectionActions visible={!!anchors.length && !!props.selectionActions && !preview && !arrowPreview && !textDraft && !pointsMode} left={actionLeft} top={actionTop}>{props.selectionActions}</CourtSelectionActions>
   </View>;
 }

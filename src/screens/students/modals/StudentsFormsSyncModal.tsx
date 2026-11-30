@@ -1,7 +1,8 @@
 import { compactUiMetrics } from "../../../theme/tokens";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, TextInput, View } from "react-native";
+import { Alert, View } from "react-native";
+import { ScrollView, TextInput } from "../../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../../ui/OperationalText";
 
 import { useAuth } from "../../../auth/auth";

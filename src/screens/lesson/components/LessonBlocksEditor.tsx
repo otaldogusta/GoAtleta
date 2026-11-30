@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { ScrollView } from "../../../ui/KeyboardAwareFields";
 
 import type { LessonBlock } from "../../../core/models";
 import { useSingleAccordion } from "../../../ui/use-single-accordion";

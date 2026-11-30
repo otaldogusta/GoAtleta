@@ -1,6 +1,7 @@
 import { useNavigationContainerRef, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ScrollView, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
+import { useWindowDimensions, View, type GestureResponderEvent } from "react-native";
+import { ScrollView } from "./KeyboardAwareFields";
 import { OperationalText as Text } from "./OperationalText";
 
 import { useAuth } from "../auth/auth";

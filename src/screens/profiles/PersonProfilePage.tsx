@@ -1,6 +1,7 @@
 import { PageBreadcrumbHeader } from "../../components/ui/PageBreadcrumbHeader";
 import { useEffect, useState, useRef, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Platform, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, Platform, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput } from "../../ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../ui/OperationalText";
 import type { ScrollViewProps } from "react-native";
 import type { OrgClass } from "../../api/members";

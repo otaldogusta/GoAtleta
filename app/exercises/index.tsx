@@ -7,7 +7,8 @@ import {
     useRef,
     useState
 } from "react";
-import { Alert, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, Share, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, Image, KeyboardAvoidingView, Linking, Platform, Share, useWindowDimensions, View } from "react-native";
+import { ScrollView, TextInput } from "../../src/ui/KeyboardAwareFields";
 import { OperationalText as Text } from "../../src/ui/OperationalText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Pressable } from "../../src/ui/Pressable";
