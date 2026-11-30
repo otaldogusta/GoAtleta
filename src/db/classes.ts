@@ -258,7 +258,7 @@ export async function seedStudentsIfEmpty() {
 // CRUD
 // ---------------------------------------------------------------------------
 
-export async function getClasses(options: { organizationId?: string | null } = {}): Promise<ClassGroup[]> {
+export async function getClasses(options: { organizationId?: string | null; includePedagogicalProfiles?: boolean } = {}): Promise<ClassGroup[]> {
   const startedAt = Date.now();
   const identity = getSessionIdentity();
   const cacheGeneration = getReadCacheGeneration();
@@ -299,11 +299,12 @@ export async function getClasses(options: { organizationId?: string | null } = {
     }));
     await writeCache(cacheKey, mapped);
     assertContext();
-    const profiles = await getClassPedagogicalProfiles(activeOrganizationId);
+    const includePedagogicalProfiles = options.includePedagogicalProfiles !== false;
+    const profiles = includePedagogicalProfiles ? await getClassPedagogicalProfiles(activeOrganizationId) : [];
     assertContext();
     const profileByClass = new Map(profiles.map(profile => [profile.class_id, profile]));
     Sentry.addBreadcrumb({ category: "sqlite-query", message: "getClasses", level: "info", data: { ms: Date.now() - startedAt, rows: mapped.length } });
-    return mapped.map(cls => ({ ...cls, pedagogicalProfile: profileByClass.get(cls.id) }));
+    return includePedagogicalProfiles ? mapped.map(cls => ({ ...cls, pedagogicalProfile: profileByClass.get(cls.id) })) : mapped;
   } catch (error) {
     if (isNetworkError(error)) {
       assertContext();

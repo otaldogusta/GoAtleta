@@ -190,13 +190,17 @@ export default function ClassesScreen() {
   const classFocused = useIsFocused();
   const classIdentity = getSessionIdentity();
   const classCacheGeneration = getReadCacheGeneration();
-  const classLoadScope = JSON.stringify([classIdentity.userId, classIdentity.generation, classCacheGeneration, activeOrganization?.id, classFocused]);
   const classDataScope = JSON.stringify([
     classIdentity.userId, classIdentity.generation, classCacheGeneration,
     activeOrganization?.id, activeOrganization?.role_level, isCoordinationScope, memberPermissions,
   ]);
+  const classLoadScope = JSON.stringify([classDataScope, classFocused]);
   const loadedClassDataScopeRef = useRef<string | null>(null);
+  const loadedClassIdsRef = useRef<string | null>(null);
   const [loadedClassDataScope, setLoadedClassDataScope] = useState<string | null>(null);
+  const [auxiliaryClassDataScope, setAuxiliaryClassDataScope] = useState<string | null>(null);
+  const [failedAuxiliaryClassDataScope, setFailedAuxiliaryClassDataScope] = useState<string | null>(null);
+  const classDetailsReady = auxiliaryClassDataScope === classDataScope;
   const classLoadScopeRef = useRef(classLoadScope);
   const classLoadRequestRef = useRef(0);
   useLayoutEffect(() => {
@@ -268,6 +272,7 @@ export default function ClassesScreen() {
   });
   const requestDeleteClass = useCallback(
     (target: ClassGroup, defer = false) => {
+      if (!classDetailsReady) return false;
       const linkedStudents = students.filter(
         (student) => student.classId === target.id
       );
@@ -289,7 +294,7 @@ export default function ClassesScreen() {
       }
       return true;
     },
-    [confirmDialog, students, undoableClassDelete]
+    [classDetailsReady, confirmDialog, students, undoableClassDelete]
   );
 
   useCopilotContext(
@@ -648,6 +653,7 @@ export default function ClassesScreen() {
 
   const studentsByClassId = useMemo(() => groupStudentsByClassId(students), [students]);
   const classCardPhotoCandidates = useMemo(() => {
+    if (!classDetailsReady) return [];
     const candidatesById = new Map<string, ClassStudentRecord>();
     visiblePhotoClassIds.forEach((classId) => {
       const classStudents = studentsByClassId[classId] ?? [];
@@ -659,7 +665,7 @@ export default function ClassesScreen() {
         });
     });
     return Array.from(candidatesById.values());
-  }, [studentsByClassId, visiblePhotoClassIds]);
+  }, [classDetailsReady, studentsByClassId, visiblePhotoClassIds]);
   const { resolvePhotoUrl: resolveClassPhotoUrl } = useStudentPhotoAccess(classCardPhotoCandidates, activeOrganization?.id);
 
   const resolveClassCardStudentPhotoUrl = useCallback(
@@ -671,7 +677,7 @@ export default function ClassesScreen() {
   const classCardViewModelsById = useMemo(() => {
     return displayClasses.reduce<Record<string, ReturnType<typeof buildClassCardViewModel>>>(
       (acc, classGroup) => {
-        const responsible = classHeadsById[classGroup.id];
+        const responsible = classDetailsReady ? classHeadsById[classGroup.id] : undefined;
         const teacher = responsible
           ? {
               name: responsible.displayName,
@@ -680,12 +686,12 @@ export default function ClassesScreen() {
           : null;
         acc[classGroup.id] = buildClassCardViewModel({
           classGroup,
-          students: (studentsByClassId[classGroup.id] ?? []).map((student) => {
+          students: (classDetailsReady ? studentsByClassId[classGroup.id] ?? [] : []).map((student) => {
             const photoUrl = resolveClassCardStudentPhotoUrl(student);
             return photoUrl === student.photoUrl ? student : { ...student, photoUrl };
           }),
           teacher,
-          staff: (classStaffById[classGroup.id] ?? []).map((member) => ({
+          staff: (classDetailsReady ? classStaffById[classGroup.id] ?? [] : []).map((member) => ({
             id: member.userId,
             name: member.displayName,
             photoUrl: member.photoUrl,
@@ -699,6 +705,7 @@ export default function ClassesScreen() {
     );
   }, [
     classCoverageSummariesByClassId,
+    classDetailsReady,
     classHeadsById,
     classStaffById,
     displayClasses,
@@ -836,6 +843,7 @@ export default function ClassesScreen() {
       string,
       { name: string; day: number; modality: ClassGroup["modality"]; kind: "conflict" | "integration" }[]
     > = {};
+    if (!classDetailsReady) return map;
     const classById = new Map(classes.map((item) => [item.id, item]));
     const addedIntegrationPairKeys = new Set<string>();
 
@@ -914,6 +922,7 @@ export default function ClassesScreen() {
     hasPersistedIntegrationRules,
     integrationPairKeys,
     integrationRules,
+    classDetailsReady,
     isComplementaryGenderPair,
   ]);
 
@@ -983,6 +992,7 @@ export default function ClassesScreen() {
     [editUnit, getTrainingSpaceOptions]
   );
 
+  const classOrganizationId = activeOrganization?.id;
   const loadClasses = useCallback(async (alive?: { current: boolean }) => {
     if (!classFocused || classLoadScopeRef.current !== classLoadScope) return;
     const request = ++classLoadRequestRef.current;
@@ -992,48 +1002,70 @@ export default function ClassesScreen() {
     // Returning to a retained list revalidates in the background; a new identity
     // or permission scope still gets the blocking initial loading state.
     setLoading(loadedClassDataScopeRef.current !== classDataScope);
+    let basePublished = false;
     try {
-      const [data, rules, studentList] = await Promise.all([
-        measureAsync(
-          "screen.classes.load.list",
-          () => getClasses(),
-          { screen: "classes" }
-        ),
-        getTrainingIntegrationRules(),
+      const auxiliaryReads = Promise.allSettled([
+        getTrainingIntegrationRules({ organizationId: classOrganizationId }),
         measureAsync(
           "screen.classes.load.students",
-          () => getClassStudentRecords({ organizationId: activeOrganization?.id }),
+          () => getClassStudentRecords({ organizationId: classOrganizationId }),
           { screen: "classes" }
         ),
-      ]);
+      ] as const);
+      const data = await measureAsync(
+        "screen.classes.load.list",
+        () => getClasses({ organizationId: classOrganizationId, includePedagogicalProfiles: false }),
+        { screen: "classes" }
+      );
       if (!isAlive()) return;
+      const classIds = data.map((item) => item.id);
+      const classIdsKey = JSON.stringify([...classIds].sort());
+      if (loadedClassDataScopeRef.current !== classDataScope || loadedClassIdsRef.current !== classIdsKey) {
+        setClassCoverageSummariesByClassId({});
+        setAuxiliaryClassDataScope(null);
+        setFailedAuxiliaryClassDataScope(null);
+      }
+      loadedClassIdsRef.current = classIdsKey;
+      loadedClassDataScopeRef.current = classDataScope;
+      setLoadedClassDataScope(classDataScope);
+      setClasses(data);
+      setFailedClassDataScope(null);
+      setLoading(false);
+      basePublished = true;
+
       let classHeads: ClassResponsible[] = [];
       let classStaff: ClassStaffAssignment[] = [];
       let loadedOrganizationMembers: OrgMember[] = [];
-      let classCoverageSummariesByClassId: Record<string, ReturnType<typeof getCoverageSummary> | null> = {};
       const organizationId = data.find((item) => item.organizationId)?.organizationId ?? "";
+      const coverageLoad = organizationId
+        ? listUpcomingClassSessionCoverages(organizationId, toLocalDateKey(new Date())).then((coverages) => {
+            if (!isAlive()) return;
+            const nextCoverageByClassId = new Map<string, ClassSessionCoverage>();
+            for (const coverage of coverages) {
+              const current = nextCoverageByClassId.get(coverage.classId);
+              if (!current || coverage.sessionDate < current.sessionDate) {
+                nextCoverageByClassId.set(coverage.classId, coverage);
+              }
+            }
+            setClassCoverageSummariesByClassId(Object.fromEntries(
+              Array.from(nextCoverageByClassId, ([classId, coverage]) => [classId, getCoverageSummary(coverage)])
+            ));
+          }).catch((error) => {
+            console.warn("[ClassesScreen] Failed to load class coverage summaries", error);
+          })
+        : Promise.resolve();
       if (organizationId && data.length > 0) {
-        const classIds = data.map((item) => item.id);
         const [loadedClassHeads, loadedClassStaff, organizationMembersResult] = await Promise.all([
           listClassHeadsByClassIds({
             organizationId,
             classIds,
-          }).catch((error) => {
-            console.warn("[ClassesScreen] Failed to load class responsibles", error);
-            return [] as ClassResponsible[];
           }),
           listClassStaffIdentitiesByClassIds({
             organizationId,
             classIds,
-          }).catch((error) => {
-            console.warn("[ClassesScreen] Failed to load class staff identities", error);
-            return [] as ClassStaffAssignment[];
           }),
           isCoordinationScope
-            ? listOrgStaffCandidates(organizationId).catch((error) => {
-                console.warn("[ClassesScreen] Failed to load member identities", error);
-                return [] as OrgMember[];
-              })
+            ? listOrgStaffCandidates(organizationId)
             : Promise.resolve([] as OrgMember[]),
         ]);
         if (!isAlive()) return;
@@ -1052,37 +1084,13 @@ export default function ClassesScreen() {
           assignments: classStaff,
           classes: data,
         });
-        try {
-          const upcomingCoverages = await listUpcomingClassSessionCoverages(
-            organizationId,
-            toLocalDateKey(new Date())
-          );
-          const nextCoverageByClassId = new Map<string, ClassSessionCoverage>();
-          for (const coverage of upcomingCoverages) {
-            const current = nextCoverageByClassId.get(coverage.classId);
-            if (!current || coverage.sessionDate < current.sessionDate) {
-              nextCoverageByClassId.set(coverage.classId, coverage);
-            }
-          }
-          classCoverageSummariesByClassId = Object.fromEntries(
-            Array.from(nextCoverageByClassId.entries()).map(([classId, coverage]) => [
-              classId,
-              getCoverageSummary(coverage),
-            ])
-          );
-        } catch (error) {
-          console.warn("[ClassesScreen] Failed to load class coverage summaries", error);
-        }
       }
+      const [rules, studentList] = await auxiliaryReads;
       if (isAlive()) {
-        loadedClassDataScopeRef.current = classDataScope;
-        setLoadedClassDataScope(classDataScope);
-        setClasses(data);
-        setFailedClassDataScope(null);
-      }
-      if (isAlive()) setIntegrationRules(rules);
-      if (isAlive()) setStudents(studentList);
-      if (isAlive()) {
+        if (rules.status === "rejected") throw rules.reason;
+        if (studentList.status === "rejected") throw studentList.reason;
+        setIntegrationRules(rules.value);
+        setStudents(studentList.value);
         setOrganizationMembers(loadedOrganizationMembers);
         setClassHeadsById(
           Object.fromEntries(classHeads.map((responsible) => [responsible.classId, responsible]))
@@ -1094,17 +1102,24 @@ export default function ClassesScreen() {
             return acc;
           }, {})
         );
-        setClassCoverageSummariesByClassId(classCoverageSummariesByClassId);
+        setAuxiliaryClassDataScope(classDataScope);
+        setFailedAuxiliaryClassDataScope(null);
       }
+      await coverageLoad;
     } catch (error) {
       if (isAlive()) {
+        if (basePublished) {
+          console.warn("[ClassesScreen] Failed to load class details", error);
+          setFailedAuxiliaryClassDataScope(classDataScope);
+          return;
+        }
         setFailedClassDataScope(classDataScope);
         throw error;
       }
     } finally {
       if (isAlive()) setLoading(false);
     }
-  }, [isCoordinationScope, activeOrganization?.id, classFocused, classLoadScope, classDataScope, classIdentity.userId, classIdentity.generation, classCacheGeneration]);
+  }, [isCoordinationScope, classOrganizationId, classFocused, classLoadScope, classDataScope, classIdentity.userId, classIdentity.generation, classCacheGeneration]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1345,6 +1360,7 @@ export default function ClassesScreen() {
   }, [mainTab, mainTabAnim]);
 
   const openEditModal = useCallback((item: ClassGroup) => {
+    if (!classDetailsReady) return;
     const nextAgeBand = item.ageBand ?? "08-09";
     const goalValue = item.goal ?? "Fundamentos";
     const isAgeBandCustom = nextAgeBand.trim().length > 0 && !ageBandOptions.includes(nextAgeBand);
@@ -1410,7 +1426,7 @@ export default function ClassesScreen() {
     });
     setEditFormError("");
     setShowEditModal(true);
-  }, [DEFAULT_CLASS_CYCLE_LENGTH_WEEKS, activeOrganization?.id, ageBandOptions, classHeadsById, classStaffById, computeEndTimeFromDuration, goalOptions, parseDurationFromTimeRange]);
+  }, [DEFAULT_CLASS_CYCLE_LENGTH_WEEKS, activeOrganization?.id, ageBandOptions, classDetailsReady, classHeadsById, classStaffById, computeEndTimeFromDuration, goalOptions, parseDurationFromTimeRange]);
 
   useEffect(() => {
     if (tabParam !== "criar") {
@@ -1441,7 +1457,7 @@ export default function ClassesScreen() {
 
   useEffect(() => {
     if (!editParam || editParam === handledEditId) return;
-    if (classes.length === 0 || showEditModal) return;
+    if (!classDetailsReady || classes.length === 0 || showEditModal) return;
     const classToEdit = classes.find((cls) => cls.id === editParam);
     if (classToEdit) {
       Promise.resolve().then(() => {
@@ -1451,7 +1467,7 @@ export default function ClassesScreen() {
         openEditModal(classToEdit);
       });
     }
-  }, [editParam, handledEditId, classes, showEditModal, openEditModal]);
+  }, [editParam, handledEditId, classDetailsReady, classes, showEditModal, openEditModal]);
 
   const editCurrentSnapshot = useMemo(
     () => ({
@@ -2113,7 +2129,8 @@ export default function ClassesScreen() {
                   responsiveLayout.isMobile || responsiveLayout.tier === "tablet"
                 }
                 onImportStudents={openStudentsImportModal}
-                onExportAttendance={canExportAttendance ? openAttendanceExportModal : undefined}
+                detailsReady={classDetailsReady}
+                onExportAttendance={canExportAttendance && classDetailsReady ? openAttendanceExportModal : undefined}
               />
               {canCreateClass ? <Pressable
                 accessibilityRole="button"
@@ -2165,9 +2182,11 @@ export default function ClassesScreen() {
               dayNames={dayNames}
               colors={colors}
               onOpenClass={handleOpenClass}
-              onEditClass={handleEditClassFromCard}
+              onEditClass={classDetailsReady ? handleEditClassFromCard : undefined}
               onDuplicateClass={(activeOrganization?.role_level ?? 0) >= 50 ? handleDuplicateClassFromCard : undefined}
-              onDeleteClass={handleDeleteClassFromCard}
+              onDeleteClass={classDetailsReady ? handleDeleteClassFromCard : undefined}
+              detailsReady={classDetailsReady}
+              detailsFailed={failedAuxiliaryClassDataScope === classDataScope}
               classCardViewModelsById={classCardViewModelsById}
               onVisiblePhotoClassesChange={onVisiblePhotoClassesChange}
               refreshing={refreshing}
@@ -2692,7 +2711,7 @@ export default function ClassesScreen() {
         onClose={closeStudentsImportModal}
         onImportApplied={handleImportStudentsApplied}
       />
-      {showAttendanceExportModal && canExportAttendance && classDataCurrent && classFocused ? (
+      {showAttendanceExportModal && canExportAttendance && classDataCurrent && classDetailsReady && classFocused ? (
         <Suspense fallback={null}>
           <AttendanceExportModal
             key={classDataScope}

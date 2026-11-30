@@ -31,9 +31,11 @@ type Props = {
   dayNames: string[];
   colors: ThemeColors;
   onOpenClass: (item: ClassGroup) => void;
-  onEditClass: (item: ClassGroup) => void;
+  onEditClass?: (item: ClassGroup) => void;
   onDuplicateClass?: (item: ClassGroup) => void;
-  onDeleteClass: (item: ClassGroup) => void;
+  onDeleteClass?: (item: ClassGroup) => void;
+  detailsReady?: boolean;
+  detailsFailed?: boolean;
   classCardViewModelsById: Record<string, ClassCardViewModel>;
   onVisiblePhotoClassesChange?: (classIds: string[]) => void;
   refreshing?: boolean;
@@ -55,6 +57,8 @@ export const ClassesListSection = memo(function ClassesListSection({
   onEditClass,
   onDuplicateClass,
   onDeleteClass,
+  detailsReady = true,
+  detailsFailed = false,
   classCardViewModelsById,
   onVisiblePhotoClassesChange,
   refreshing,
@@ -188,6 +192,7 @@ export const ClassesListSection = memo(function ClassesListSection({
           onEdit={onEditClass}
           onDuplicate={onDuplicateClass}
           onDelete={onDeleteClass}
+          detailsReady={detailsReady}
           layout={showTable ? "table" : "card"}
           compactTable={compactTable}
           showUnit={selectedUnitKey === ALL_UNITS_KEY}
@@ -202,6 +207,7 @@ export const ClassesListSection = memo(function ClassesListSection({
       compactTable,
       conflictsById,
       dayNames,
+      detailsReady,
       onDeleteClass,
       onDuplicateClass,
       onEditClass,
@@ -215,7 +221,7 @@ export const ClassesListSection = memo(function ClassesListSection({
   );
 
   const showFilters = totalClasses > 0;
-  const showLoadError = loadFailed && onRefresh;
+  const showLoadError = (loadFailed || detailsFailed) && onRefresh;
 
   return (
     <View
@@ -228,8 +234,12 @@ export const ClassesListSection = memo(function ClassesListSection({
           <View style={[styles.loadNotice, { borderColor: colors.border, backgroundColor: colors.card }]}>
             <GoAtletaIcon name="warningCircle" size={18} color={colors.dangerText} />
             <View style={styles.noticeCopy} accessibilityLiveRegion="polite">
-              <Text style={[styles.stateTitle, { color: colors.text }]}>Não foi possível carregar as turmas</Text>
-              {showFilters ? <Text style={{ color: colors.muted }}>A lista mostra a última consulta disponível.</Text> : null}
+              <Text style={[styles.stateTitle, { color: colors.text }]}>
+                {loadFailed ? "Não foi possível carregar as turmas" : "Não foi possível atualizar os dados complementares"}
+              </Text>
+              {(loadFailed && showFilters) || (detailsFailed && detailsReady) ? (
+                <Text style={{ color: colors.muted }}>A lista mostra a última consulta disponível.</Text>
+              ) : null}
             </View>
             <View style={styles.noticeAction}>
               <Button label="Tentar novamente" variant="outline" onPress={() => void onRefresh()} loading={refreshing} />
@@ -293,7 +303,7 @@ export const ClassesListSection = memo(function ClassesListSection({
         {showTable && selectedClasses.length > 0 ? (
           <View style={[styles.tableHeader, { borderBottomColor: colors.borderSubtle ?? colors.border }]}>
             {([['TURMA', 'name', styles.tableIdentityHeading], ['HORÁRIO', 'time', styles.tableScheduleHeading], ['IDADE / NÍVEL', 'age', styles.tableFocusHeading], ['ALUNOS', 'students', styles.tableStudentsHeading], ['PROFESSOR', 'teacher', styles.tableTeacherHeading]] as const).map(([label, key, style]) => (
-              <Pressable key={key} accessibilityRole="button" accessibilityLabel={`Ordenar por ${label}`} suppressWebHoverFeedback disableWebPressScale onPress={() => selectSort(key)} style={[styles.tableHeadingButton, style, compactTable && compactClassTableColumns[key]]}>
+              <Pressable key={key} accessibilityRole="button" accessibilityLabel={`Ordenar por ${label}`} disabled={!detailsReady && (key === "students" || key === "teacher")} suppressWebHoverFeedback disableWebPressScale onPress={() => selectSort(key)} style={[styles.tableHeadingButton, style, compactTable && compactClassTableColumns[key]]}>
                 <Text numberOfLines={1} style={[styles.tableHeading, compactTable && styles.tableHeadingCompact, { color: sortKey === key ? colors.text : (colors.textMuted ?? colors.muted) }]}>{label}</Text>
                 {sortKey === key ? <Animated.View style={{ opacity: sortIndicator, transform: [{ scale: sortIndicator.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1] }) }, { translateY: sortIndicator.interpolate({ inputRange: [0, 1], outputRange: [-3, 0] }) }] }}><GoAtletaIcon name="swapVertical" size={13} color={colors.text} /></Animated.View> : <GoAtletaIcon name="swapVertical" size={13} color={colors.textMuted ?? colors.muted} />}
               </Pressable>

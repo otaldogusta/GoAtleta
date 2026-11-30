@@ -31,6 +31,7 @@ type Props = {
   colors: ThemeColors;
   googleAccountConnected: boolean;
   compact?: boolean;
+  detailsReady?: boolean;
   onImportStudents?: () => void;
   onExportAttendance?: () => void;
 };
@@ -91,6 +92,7 @@ export function ClassesExportSyncMenu({
   colors,
   googleAccountConnected,
   compact = false,
+  detailsReady = true,
   onImportStudents,
   onExportAttendance,
 }: Props) {
@@ -237,12 +239,12 @@ export function ClassesExportSyncMenu({
   const rowTextColor = colors.textPrimary ?? colors.text;
   const menuContent = (
     <>
-      <MenuRow
+      {detailsReady ? <MenuRow
         icon="download"
         label="Exportar lista (.xlsx)"
         colors={colors}
         onPress={exportXlsx}
-      />
+      /> : null}
       {onExportAttendance ? (
         <MenuRow
           icon="document"

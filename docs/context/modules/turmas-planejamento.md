@@ -125,6 +125,11 @@ edições do professor e distinguindo proposta, plano aplicado e aula realizada.
 
 - A lista usa somente turmas retornadas pela consulta, inclusive em desenvolvimento.
   Ausência de turmas não injeta exemplos nem atribui o usuário atual como responsável.
+  A leitura base da lista dispensa perfis pedagógicos. Regras, alunos, equipe e
+  coberturas chegam em segundo plano. Edição, exclusão e exportações que usam
+  esses dados dependem de uma leitura válida para a organização, sessão,
+  permissões e conjunto de turmas atuais. Uma falha complementar mantém as
+  turmas na tela e oferece nova tentativa.
 
 
 O [perfil pedagógico](../../../docs/operations/class-pedagogical-profile.md) é a

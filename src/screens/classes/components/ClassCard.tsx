@@ -40,6 +40,7 @@ type ClassCardProps = {
   onEdit?: (value: ClassGroup) => void;
   onDuplicate?: (value: ClassGroup) => void;
   onDelete?: (value: ClassGroup) => void;
+  detailsReady?: boolean;
   layout?: "card" | "table";
   compactTable?: boolean;
   showUnit?: boolean;
@@ -410,6 +411,7 @@ export const ClassCard = memo(function ClassCard({
   onEdit,
   onDuplicate,
   onDelete,
+  detailsReady = true,
   layout = "card",
   compactTable = false,
   showUnit = false,
@@ -438,10 +440,10 @@ export const ClassCard = memo(function ClassCard({
     ? viewModel.supportStaff[0]
     : null;
   const menuItems = [
-    { label: "Editar", action: () => onEdit?.(item), danger: false },
+    ...(onEdit ? [{ label: "Editar", action: () => onEdit(item), danger: false }] : []),
     ...(onDuplicate ? [{ label: "Duplicar", action: () => onDuplicate(item), danger: false }] : []),
     { label: "Ver turma", action: () => onOpen(item), danger: false },
-    { label: "Apagar", action: () => onDelete?.(item), danger: true },
+    ...(onDelete ? [{ label: "Apagar", action: () => onDelete(item), danger: true }] : []),
   ];
 
   const resolveActionMenuLayout = useCallback((x: number, y: number, width: number, height: number) => {
@@ -607,7 +609,7 @@ export const ClassCard = memo(function ClassCard({
               />
             )) : (
               <Text numberOfLines={1} style={[styles.noStudentsText, { color: colors.textMuted ?? colors.muted }]}>
-                Sem alunos
+                {detailsReady ? "Sem alunos" : "—"}
               </Text>
             )}
             {viewModel.studentCount > 0 ? (
@@ -619,17 +621,17 @@ export const ClassCard = memo(function ClassCard({
         </View>
 
         <View style={[styles.tableCell, styles.tableTeacherCell, compactTable && compactClassTableColumns.teacher]}>
-          <TeacherAvatarItem
+          {detailsReady ? <TeacherAvatarItem
             teacher={viewModel.teacher}
             infoBg={colors.infoBg}
             infoText={colors.infoText}
             containerStyle={styles.tableTeacherAvatar}
             imageStyle={styles.teacherAvatarImage}
             textStyle={styles.teacherAvatarText}
-          />
+          /> : null}
           <View style={styles.inlineInternText}>
             <Text numberOfLines={1} style={[styles.tableTeacherName, { color: colors.textPrimary ?? colors.text }]}>
-              {viewModel.teacher.compactName}
+              {detailsReady ? viewModel.teacher.compactName : "—"}
             </Text>
             {soleIntern ? (
               <Text numberOfLines={1} accessibilityLabel={`${soleIntern.roleLabel}: ${soleIntern.name}`} style={[styles.teacherName, { color: colors.textMuted ?? colors.muted }]}>
@@ -732,7 +734,7 @@ export const ClassCard = memo(function ClassCard({
             )) : (
               !narrowCard ? (
                 <Text numberOfLines={1} style={[styles.noStudentsText, { color: colors.textMuted ?? colors.muted }]}>
-                  Sem alunos
+                  {detailsReady ? "Sem alunos" : "—"}
                 </Text>
               ) : null
             )}
@@ -835,20 +837,20 @@ export const ClassCard = memo(function ClassCard({
       </View>
 
       <View style={[styles.teacherRow, narrowCard ? styles.teacherRowNarrow : null, { borderTopColor: colors.borderSubtle ?? colors.border }]}>
-        <TeacherAvatarItem
+        {detailsReady ? <TeacherAvatarItem
           teacher={viewModel.teacher}
           infoBg={colors.infoBg}
           infoText={colors.infoText}
           containerStyle={[styles.teacherAvatar, narrowCard ? styles.teacherAvatarNarrow : null]}
           imageStyle={styles.teacherAvatarImage}
           textStyle={styles.teacherAvatarText}
-        />
+        /> : null}
         <View style={{ minWidth: 0, flex: 1 }}>
           {!narrowCard ? (
             <Text style={[styles.teacherKicker, { color: colors.textMuted ?? colors.muted }]}>Professor</Text>
           ) : null}
           <Text numberOfLines={1} style={[styles.teacherName, { color: colors.textPrimary ?? colors.text }]}>
-            {viewModel.teacher.name}
+            {detailsReady ? viewModel.teacher.name : "—"}
           </Text>
         </View>
         {soleIntern ? (

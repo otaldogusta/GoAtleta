@@ -129,6 +129,16 @@ describe("getClasses read performance and contracts", () => {
     }));
   });
 
+  it("can read the class list without loading pedagogical profiles", async () => {
+    jest.mocked(supabaseGet).mockImplementation(async path => (
+      path.startsWith("/units?") ? [{ id: "unit-1", name: "Unidade atual" }] : classRows
+    ));
+
+    await expect(getClasses({ organizationId: "org-1", includePedagogicalProfiles: false }))
+      .resolves.toEqual([expect.objectContaining({ id: "class-1", unit: "Unidade atual" })]);
+    expect(getClassPedagogicalProfiles).not.toHaveBeenCalled();
+  });
+
   it("does not request units or classes without an organization", async () => {
     jest.mocked(getScopedOrganizationId).mockResolvedValue(null);
     await expect(getClasses()).resolves.toEqual([]);
