@@ -14,7 +14,7 @@ describe("Google Drive OAuth callback routing", () => {
       destination:
         "https://hgmdpetpwclucvquoklv.supabase.co/functions/v1/document-drive-oauth",
     });
-    expect(config.rewrites?.[1]).toEqual({
+    expect(config.rewrites?.at(-1)).toEqual({
       source: "/(.*)",
       destination: "/index.html",
     });

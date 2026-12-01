@@ -14,14 +14,16 @@ Sem sessão ou turma disponível, **Baixar jogada** entrega o arquivo editável.
 
 O link copiado usa `goatleta.com`, inclusive em localhost. O caminho padrão é
 `/court/shared`. Novos links de sistemas com seis rodízios e abertura compatível com a
-recepção inicial do modelo usam a página Open Graph correspondente. Cada
+recepção inicial do modelo usam `/q/5x1`, `/q/4x2`, `/q/6x2` ou `/q/6x0`.
+A Vercel serve a página Open Graph correspondente nesse endereço. Cada
 modelo (5×1, 4×2, 6×2 e 6×0) tem seu PNG exportado, seu número no título
 e a descrição Recepção, Ataque e Defesa. A página estática encaminha
 o fragmento ao visualizador original e oferece ao WhatsApp apenas a capa
-pública. As outras jogadas e os links anteriores seguem a rota padrão.
-Copiar novamente o link gerado mantém ID, código e caminho. O visualizador
-abre `/court/shared` com ID e código aleatório de 256 bits no fragmento,
-sem colocar o código na query de navegação. Qualquer pessoa com o link pode ler
+pública. As outras jogadas usam `/court/shared`. Copiar novamente mantém
+o mesmo link. O fragmento novo reúne os 16 bytes do UUID e os 32 bytes
+do código aleatório em 64 caracteres Base64URL. O visualizador também
+aceita o fragmento anterior com `id=` e `code=`, inclusive nas páginas
+Open Graph anteriores. Qualquer pessoa com o link pode ler
 a cópia publicada. O servidor guarda somente o hash do código. Gerar outro link
 substitui o código anterior; revogar impede novas leituras. O visualizador aberto
 reconfere o acesso a cada 60 segundos em primeiro plano, ao retornar à aba e

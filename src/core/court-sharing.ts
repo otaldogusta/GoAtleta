@@ -5,6 +5,8 @@ import { getCourtSimulation } from './court-simulation';
 import { buildSimulatedReceptionRotationPreset } from './court-simulation-sequence';
 
 export const courtShareCodePattern = /^[a-f0-9]{64}$/;
+const courtShareIdPattern = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const compactCourtSharePattern = /^[A-Za-z0-9_-]{64}$/;
 export function publishableCourt(payload: CourtVisualPayload): CourtVisualPayload {
   const parsed = parseEditorImport(JSON.stringify({ format: 'goatleta-court', version: 1, payload }));
   return { ...parsed, editor: { ...parsed.editor!, folder: '', tags: '', favorite: false, lessonLink: undefined,
@@ -40,11 +42,25 @@ export function courtSharePreviewSystem(payload: CourtVisualPayload): CourtSimul
 }
 
 export function courtShareLink(id: string, code: string, previewSystem?: CourtSimulation['system']) {
-  const path = previewSystem ? `/court-${previewSystem.replace('-', 'x')}.html` : '/court/shared';
-  return `https://goatleta.com${path}#${new URLSearchParams({ id, code })}`;
+  if (!courtShareIdPattern.test(id) || !courtShareCodePattern.test(code)) throw new Error('Link inválido.');
+  const path = previewSystem ? `/q/${previewSystem.replace('-', 'x')}` : '/court/shared';
+  // The UUID and the original 256-bit proof occupy 48 bytes together.
+  const hex = id.replace(/-/g, '') + code;
+  const bytes = hex.replace(/../g, byte => String.fromCharCode(Number.parseInt(byte, 16)));
+  const token = btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_');
+  return `https://goatleta.com${path}#${token}`;
 }
+
 export function parseCourtShareHash(hash: string) {
-  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const fragment = hash.replace(/^#/, '');
+  if (compactCourtSharePattern.test(fragment)) {
+    const bytes = atob(fragment.replace(/-/g, '+').replace(/_/g, '/'));
+    const hex = Array.from(bytes, byte => byte.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    const uuid = hex.slice(0, 32);
+    const id = `${uuid.slice(0, 8)}-${uuid.slice(8, 12)}-${uuid.slice(12, 16)}-${uuid.slice(16, 20)}-${uuid.slice(20)}`;
+    return { id, code: hex.slice(32) };
+  }
+  const params = new URLSearchParams(fragment);
   const id = params.get('id') || '', code = params.get('code') || '';
-  return /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) && courtShareCodePattern.test(code) ? { id, code } : null;
+  return courtShareIdPattern.test(id) && courtShareCodePattern.test(code) ? { id, code } : null;
 }

@@ -346,7 +346,9 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
   remotos conferidos. Smoke com conta real em localhost validou publicar, ler,
   reproduzir, prévia e revogar. Publicação do cliente permanece separada.
   Novos links dos sistemas compatíveis podem mostrar a capa pública
-  exportada do respectivo modelo no WhatsApp. O código e o ID seguem no fragmento até o visualizador.
+  exportada do respectivo modelo no WhatsApp, pelo caminho curto `/q/<sistema>`.
+  O fragmento compacto preserva o ID e o código até o visualizador, que
+  também aceita o formato anterior.
   [Contrato e evidência](../../ui/QUADRA_COMPARTILHAMENTO_2026-10-27.md).
 
 - Em 25/10, o hook de rascunho suspende bootstrap, retries e autosave ao ocultar

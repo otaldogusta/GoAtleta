@@ -28,6 +28,22 @@
       "destination": "https://hgmdpetpwclucvquoklv.supabase.co/functions/v1/document-drive-oauth"
     },
     {
+      "source": "/q/5x1",
+      "destination": "/court-5x1.html"
+    },
+    {
+      "source": "/q/4x2",
+      "destination": "/court-4x2.html"
+    },
+    {
+      "source": "/q/6x2",
+      "destination": "/court-6x2.html"
+    },
+    {
+      "source": "/q/6x0",
+      "destination": "/court-6x0.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
