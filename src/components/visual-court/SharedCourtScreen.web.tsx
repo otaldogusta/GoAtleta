@@ -72,10 +72,10 @@ export default function SharedCourtScreen() {
   if (typeof document === 'undefined') return null;
   return createPortal(<div style={{ position: 'fixed', inset: 0, zIndex: 6100, display: 'flex' }}>
     {payload ? <CourtReadOnlyPlayer payload={payload} onClose={() => router.replace('/welcome')} /> : <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }}>
-      <Text style={{ color: colors.text, fontSize: 22, fontWeight: '600' }}>Quadra compartilhada</Text>
-      <Text accessibilityRole={error ? 'alert' : undefined} style={{ color: colors.muted, textAlign: 'center' }}>{error === 'LINK_UNAVAILABLE' ? 'Este link foi revogado ou não é válido.' : error ? 'Não foi possível abrir a jogada. Tente novamente.' : 'Abrindo jogada…'}</Text>
+      <Text style={{ color: colors.text, fontSize: 22, fontWeight: '600' }}>Quadra Online</Text>
+      <Text accessibilityRole={error ? 'alert' : undefined} style={{ color: colors.muted, textAlign: 'center' }}>{error === 'LINK_UNAVAILABLE' ? 'Link indisponível.' : error ? 'Não foi possível carregar a jogada.' : 'Abrindo jogada…'}</Text>
       {error && error !== 'LINK_UNAVAILABLE' ? <CourtActionButton icon="view" text label="Tentar novamente" onPress={() => setEpoch(value => value + 1)} /> : null}
-      <CourtActionButton icon="view" text label="Ir para o Go Atleta" onPress={() => router.replace('/welcome')} />
+      <CourtActionButton icon="view" text label="Ir para o início" onPress={() => router.replace('/welcome')} />
     </View>}
   </div>, document.body);
 }

@@ -1,5 +1,8 @@
 import type { CourtVisualPayload } from './visual-court';
-import { parseEditorImport } from './visual-court-editor';
+import { frameDrawings, parseEditorImport } from './visual-court-editor';
+import type { CourtSimulation } from './court-simulation-model';
+import { getCourtSimulation } from './court-simulation';
+import { buildSimulatedReceptionRotationPreset } from './court-simulation-sequence';
 
 export const courtShareCodePattern = /^[a-f0-9]{64}$/;
 export function publishableCourt(payload: CourtVisualPayload): CourtVisualPayload {
@@ -9,8 +12,36 @@ export function publishableCourt(payload: CourtVisualPayload): CourtVisualPayloa
       team: meta.team, locked: meta.locked, ...(typeof meta.hidden === "boolean" ? { hidden: meta.hidden } : {}), simulationSupport: meta.simulationSupport,
     }])) } };
 }
-export function courtShareLink(id: string, code: string) {
-  return `https://goatleta.com/court/shared#${new URLSearchParams({ id, code })}`;
+function openingFormation(payload: CourtVisualPayload) {
+  const step = payload.timeline.steps[0];
+  const simulation = getCourtSimulation(payload, 0);
+  if (!simulation || simulation.mode !== 'receive' || simulation.rotation !== 0 ||
+      payload.markers.length || step.highlights?.length ||
+      frameDrawings(payload, 0).some(drawing => drawing.id !== simulation.ballId)) return null;
+
+  return JSON.stringify({
+    serve: [simulation.serve, simulation.seam, simulation.format, simulation.landingOverride],
+    actors: simulation.actorIds.map(id => {
+      const actor = payload.actors.find(item => item.id === id);
+      const position = step.actorPositions[id];
+      return [actor?.label, actor?.color, actor?.baseColor, position?.x, position?.y, payload.editor?.actorMeta[id]?.hidden === true];
+    }),
+  });
+}
+
+export function courtSharePreviewSystem(payload: CourtVisualPayload): CourtSimulation['system'] | undefined {
+  const rotations = payload.timeline.steps.flatMap((step, index) =>
+    step.simulation?.mode === 'defense' ? [] : [getCourtSimulation(payload, index)]);
+  const system = rotations[0]?.system;
+  if (!system || rotations.length !== 6 || rotations.some(rotation => rotation?.system !== system) ||
+      new Set(rotations.map(rotation => rotation?.rotation)).size !== 6) return;
+  const formation = openingFormation(payload);
+  if (formation !== null && formation === openingFormation(buildSimulatedReceptionRotationPreset(system))) return system;
+}
+
+export function courtShareLink(id: string, code: string, previewSystem?: CourtSimulation['system']) {
+  const path = previewSystem ? `/court-${previewSystem.replace('-', 'x')}.html` : '/court/shared';
+  return `https://goatleta.com${path}#${new URLSearchParams({ id, code })}`;
 }
 export function parseCourtShareHash(hash: string) {
   const params = new URLSearchParams(hash.replace(/^#/, ''));

@@ -12,9 +12,15 @@ A escolha da turma não salva a jogada na biblioteca. O atalho mantém uma chave
 própria para o modelo ou a jogada importada, separada dos documentos da turma.
 Sem sessão ou turma disponível, **Baixar jogada** entrega o arquivo editável.
 
-O link copiado sempre usa `https://goatleta.com/court/shared`, inclusive quando
-o editor está em localhost. Links locais já gerados conservam o mesmo ID/código
-ao copiar novamente, sem republicar a jogada. O visualizador abre `/court/shared` com ID e código aleatório de 256 bits no fragmento,
+O link copiado usa `goatleta.com`, inclusive em localhost. O caminho padrão é
+`/court/shared`. Novos links de sistemas com seis rodízios e abertura compatível com a
+recepção inicial do modelo usam a página Open Graph correspondente. Cada
+modelo (5×1, 4×2, 6×2 e 6×0) tem seu PNG exportado, seu número no título
+e a descrição Recepção, Ataque e Defesa. A página estática encaminha
+o fragmento ao visualizador original e oferece ao WhatsApp apenas a capa
+pública. As outras jogadas e os links anteriores seguem a rota padrão.
+Copiar novamente o link gerado mantém ID, código e caminho. O visualizador
+abre `/court/shared` com ID e código aleatório de 256 bits no fragmento,
 sem colocar o código na query de navegação. Qualquer pessoa com o link pode ler
 a cópia publicada. O servidor guarda somente o hash do código. Gerar outro link
 substitui o código anterior; revogar impede novas leituras. O visualizador aberto

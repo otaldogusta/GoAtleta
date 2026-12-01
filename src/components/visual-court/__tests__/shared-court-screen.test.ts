@@ -110,7 +110,7 @@ it('removes the player on definitive revocation and stops revalidating that acce
   await mount();
   jest.mocked(readSharedCourt).mockRejectedValueOnce(new Error('LINK_UNAVAILABLE'));
   act(() => windowEvents.emit('online')); await flush();
-  expect(viewers()).toHaveLength(0); expect(JSON.stringify(tree!.toJSON())).toContain('Este link foi revogado ou não é válido.');
+  expect(viewers()).toHaveLength(0); expect(JSON.stringify(tree!.toJSON())).toContain('Link indisponível.');
   act(() => { jest.advanceTimersByTime(120000); windowEvents.emit('online'); windowEvents.emit('pageshow'); }); await flush();
   expect(readSharedCourt).toHaveBeenCalledTimes(2); expect(mockPlayerUnmounted).toHaveBeenCalledTimes(1);
 });
@@ -134,7 +134,7 @@ it('ends an initial request timeout with a retry action even if the old read ign
   await mount(); const signal = jest.mocked(readSharedCourt).mock.calls[0][2];
   act(() => jest.advanceTimersByTime(20000)); await flush();
   expect(signal.aborted).toBe(true); expect(viewers()).toHaveLength(0);
-  expect(JSON.stringify(tree!.toJSON())).toContain('Não foi possível abrir a jogada. Tente novamente.');
+  expect(JSON.stringify(tree!.toJSON())).toContain('Não foi possível carregar a jogada.');
   act(() => action('Tentar novamente').props.onPress()); await flush();
   expect(viewers()[0].props.payload).toBe(payload);
   await act(async () => old.resolve(newCourtBoard())); expect(viewers()[0].props.payload).toBe(payload);
