@@ -183,15 +183,14 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function useAppTheme() {
+export function useAppTheme(localMode?: ThemeMode) {
   const context = useContext(AppThemeContext);
-  if (!context) {
-    return {
-      mode: "light" as ThemeMode,
-      colors: lightColors,
-      setMode: () => {},
-      toggleMode: () => {},
-    };
-  }
-  return context;
+  const theme = context ?? {
+    mode: "light" as ThemeMode,
+    colors: lightColors,
+    setMode: () => {},
+    toggleMode: () => {},
+  };
+  if (!localMode || localMode === theme.mode) return theme;
+  return { ...theme, mode: localMode, colors: localMode === "dark" ? darkColors : lightColors };
 }

@@ -50,7 +50,8 @@ Scouting registra observações técnicas da equipe e autorregistros individuais
 
 - Em **Atalhos → Quadra**, professores com permissão de planejamento abrem a
   Recepção P1 do 5×1. A quadra independente tem 2D e 3D, seis rodízios, Ataque,
-  Defesa e exportação de arquivo. A Biblioteca oferece os mesmos modelos de
+  Defesa e exportação de arquivo. Na Biblioteca, Quadra vazia abre uma etapa
+  sem jogadores nem simulação. A Biblioteca oferece os mesmos modelos de
   recepção 5×1, 4×2 simples, 6×2 e 6×0 da quadra da turma. Cada um abre seis rodízios.
   No 4×2 levanta quem está na rede; no 6×2, quem vem do fundo.
   No 6×0, os controles mostram R1, R6, R5, R4, R3 e R2. Os jogadores têm

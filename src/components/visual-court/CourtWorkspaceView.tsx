@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import * as Clipboard from "expo-clipboard";
 import { useSaveToast } from "../../ui/save-toast";
-import { useAppTheme } from "../../ui/app-theme";
+import { AppThemeContext, useAppTheme } from "../../ui/app-theme";
 import { compactUiMetrics } from "../../theme/tokens";
 import { GoAtletaIcon } from "../../ui/icon-registry";
 import { Pressable } from "../../ui/Pressable";
@@ -112,7 +112,9 @@ export function CourtWorkspaceView({ classId, documentId, lessonDate, planId, on
   const stepIndex = activeViewerSimulation?.stepIndex ?? editor.stepIndex;
   const payload = useMemo(() => readOnly && viewerHiddenLayers ? { ...simulationPayload, editor: { ...simulationPayload.editor!, hiddenLayers: viewerHiddenLayers } } : simulationPayload, [simulationPayload, readOnly, viewerHiddenLayers]);
   const commit: typeof editor.commit = readOnly ? readonlyNoop : editor.commit;
-  const { colors, mode } = useAppTheme();
+  const [courtView, setCourtView] = useState<"2d" | "3d">(initialView?.mode ?? (readOnly ? "3d" : "2d"));
+  const courtTheme = useAppTheme(courtView === "3d" ? "dark" : undefined);
+  const { colors, mode } = courtTheme;
   const { width, height } = useWindowDimensions();
   // The soft keyboard shrinks the visual viewport without rotating the editor.
   const webLayout = Platform.OS === "web" && typeof document !== "undefined" ? document.documentElement : null;
@@ -126,7 +128,6 @@ export function CourtWorkspaceView({ classId, documentId, lessonDate, planId, on
     ? Math.max(0.8, Math.min(1, width / 1329, height / 880)) : 1;
   const overlayScale = (transformOrigin: ViewStyle["transformOrigin"]): Pick<ViewStyle, "transform" | "transformOrigin"> | undefined =>
     Platform.OS === "web" ? { transform: [{ scale: uiScale }], transformOrigin } : undefined;
-  const [courtView, setCourtView] = useState<"2d" | "3d">(initialView?.mode ?? (readOnly ? "3d" : "2d"));
   const [perspectiveMounted, setPerspectiveMounted] = useState(courtView === "3d");
   const [cameraView, setCameraView] = useState<"front" | "side" | "orbit">("front");
   const [cameraReset, setCameraReset] = useState(0);
@@ -799,7 +800,7 @@ export function CourtWorkspaceView({ classId, documentId, lessonDate, planId, on
       {["arrow", "curve", "pen", "area"].includes(tool) ? toggle("Traço pontilhado", dashed, setDashed) : null}
     </> : null}
   </>;
-  const openBlankBoard = async () => { const board = newCourtBoard(boardName.trim() || "Nova quadra"); board.actors = []; board.editor!.actorMeta = {}; board.timeline.steps[0].actorPositions = {}; await openPayload(board); setNewBoardOpen(false); };
+  const openBlankBoard = async (title = boardName.trim() || "Nova quadra") => { const board = newCourtBoard(title); board.actors = []; board.editor!.actorMeta = {}; board.timeline.steps[0].actorPositions = {}; await openPayload(board); setNewBoardOpen(false); };
   const closeWorkspacePanel = () => {
     setWorkspacePanelOpen(false);
     setLibraryMenuId(null);
@@ -998,6 +999,7 @@ export function CourtWorkspaceView({ classId, documentId, lessonDate, planId, on
             </View>
         </ScrollView> : <>
           {libraryNewOpen ? <View style={{ flexDirection: "row", gap: 8 }}>{([['Nova jogada', false], ['Novo sistema', true]] as const).map(([label, system]) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={editor.saving} onPress={() => { const board = newCourtBoard(label); if (system) board.editor!.tags = "sistema"; setLibraryNewOpen(false); void openPayload(board); }} style={[styles.libraryChoice, denseControls ? { minHeight: 34, borderRadius: 999 } : null, { borderColor: colors.border, backgroundColor: colors.inputBg }]}><Text style={{ color: ink, fontSize: 14 }}>{label}</Text></Pressable>)}</View> : null}
+          {standalone && !readOnly ? <CourtActionButton tooltipScale={uiScale} compact={denseControls} label="Quadra vazia" icon="add" onPress={() => void openBlankBoard("Quadra vazia")} disabled={changingCourt} text /> : null}
           <CourtLibraryBrowser templatesOnly={standalone} compact={denseControls} items={visibleLibraryItems} groups={libraryGroups} filter={libraryFilter} query={query} favorites={onlyFavorites} onlyLesson={onlyLesson} lessonDate={lessonDate} disabled={editor.saving || editor.opening} onQuery={setQuery} onFilter={value => { setLibraryFilter(value); setLibraryMenuId(null); }} onFavorites={() => setOnlyFavorites(value => !value)} onLesson={() => setOnlyLesson(value => !value)} onClear={() => { setQuery(""); setOnlyFavorites(false); setOnlyLesson(false); }} onOpen={item => { if (item.location === "trash") toggleLibraryMenu(item.id); else if (!item.current) void openPayload(item.payload, item.document?.id, !standalone); else if (standalone) closeWorkspacePanel(); }} onMenu={toggleLibraryMenu} menuId={libraryMenuId} registerMenu={(id, node) => { if (node) libraryMenuTriggers.current.set(id, node); else libraryMenuTriggers.current.delete(id); }} />
         {!standalone ? <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Pressable accessibilityRole="button" accessibilityLabel={libraryFilter === "trash" ? "Voltar aos arquivos" : "Abrir lixeira"} onPress={() => { setLibraryFilter(value => value === "trash" ? "all" : "trash"); setQuery(""); setLibraryMenuId(null); }} style={{ minHeight: denseControls ? 34 : 40, borderRadius: denseControls ? 999 : 12, justifyContent: "center", backgroundColor: "transparent", borderWidth: 0 }}><Text style={{ color: colors.muted, fontSize: 12 }}>{libraryFilter === "trash" ? "‹ Voltar aos arquivos" : `Lixeira (${editor.documents.filter(d => editor.trashedIds.includes(d.id)).length}) ›`}</Text></Pressable></View> : null}
         </>}
@@ -1249,7 +1251,8 @@ export function CourtWorkspaceView({ classId, documentId, lessonDate, planId, on
       {exitOpen ? <View style={styles.exitOverlay}><View role="dialog" accessibilityLabel="Sair da quadra" style={{ ...overlayScale("center"), backgroundColor: surface, padding: denseControls ? 16 : 22, borderRadius: denseControls ? 24 : 16, gap: 12, width: denseControls ? 360 : undefined, maxWidth: denseControls ? 360 : 340 }}><Text style={{ color: ink, fontWeight: "700", fontSize: denseControls ? 14 : 17 }}>Sair da quadra?</Text><Text style={{ color: colors.muted, fontSize: denseControls ? 12 : 14 }}>Há alterações ainda não salvas na turma. O rascunho fica neste dispositivo.</Text>{action("Continuar editando", "pencil", () => setExitOpen(false), false, false, true)}{action("Salvar e sair", "save", () => { void editor.save().then(saved => { if (saved) onBack(); }); }, true, editor.saving, true)}{action("Sair com rascunho local", "chevronBack", () => { void editor.preserveDraft().then(saved => { if (saved) onBack(); else setExitOpen(false); }); }, false, false, true)}</View></View> : null}
     </>}
   </View>;
-  return !readOnly && Platform.OS === "web" && typeof document !== "undefined" ? createWebPortal(root, document.body) : root;
+  const themedRoot = <AppThemeContext.Provider value={courtTheme}>{root}</AppThemeContext.Provider>;
+  return !readOnly && Platform.OS === "web" && typeof document !== "undefined" ? createWebPortal(themedRoot, document.body) : themedRoot;
 }
 const styles = StyleSheet.create({
   root: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 6000, backgroundColor: "#1676ac" },
