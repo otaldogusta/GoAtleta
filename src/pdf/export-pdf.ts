@@ -39,16 +39,19 @@ export const exportPdf = async ({
   html,
   fileName,
   webDocument,
+  printSize,
 }: {
   html: string;
   fileName: string;
   webDocument?: ReactElement;
+  printSize?: { width: number; height: number };
 }) => {
   if (Platform.OS !== "web") {
     // Mobile: Use Print and Share APIs
     const printResult = await Print.printToFileAsync({
       html,
       base64: true,
+      ...printSize,
     });
 
     const targetUri = await writePdfWithName({ uri: printResult.uri, base64: printResult.base64 ?? null }, fileName);

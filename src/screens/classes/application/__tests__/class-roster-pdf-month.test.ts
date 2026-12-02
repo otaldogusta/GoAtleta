@@ -1,4 +1,4 @@
-import { rosterMonthBounds, rosterPdfAttendance, rosterPdfMonthEntries } from "../class-roster-pdf-month";
+import { resolveMonthlyAttendanceEntryDate, rosterMonthBounds, rosterPdfAttendance, rosterPdfMonthEntries } from "../class-roster-pdf-month";
 
 test("inclui os dias previstos sem chamada, a reposição e datas registradas fora da grade", () => {
   const calendar = {
@@ -19,4 +19,10 @@ test("um mês futuro inteiro sem chamadas mantém a grade e zero presenças", ()
     attendance: { 7: "-", 14: "-", 21: "-", 28: "-" }, total: 0,
   });
   expect(rosterMonthBounds("2099-12").next).toBe("2100-01-01");
+});
+
+test("o QR abre a primeira aula de um mês futuro e não escolhe datas fora do mês", () => {
+  const calendar = { paused: new Map([["2026-12-05", "Pausa"]]), makeupDates: [] };
+  expect(resolveMonthlyAttendanceEntryDate("2026-12", [6], calendar, [], "2026-11-20")).toBe("2026-12-12");
+  expect(resolveMonthlyAttendanceEntryDate("2026-12", [], calendar, ["2026-12-05", "2026-11-28"], "2026-12-31")).toBeNull();
 });

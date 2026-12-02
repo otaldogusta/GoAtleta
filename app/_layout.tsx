@@ -33,9 +33,11 @@ import {
   shouldRedirectPendingRole,
 } from "../src/auth/pending-invite";
 import {
+  buildLoginRedirectHref,
   buildProtectedRouteLoginHref,
   sanitizePostLoginRedirect,
 } from "../src/auth/post-login-redirect";
+import { isMonthlyAttendancePath, monthlyAttendanceRouteTarget } from "../src/screens/classes/application/monthly-attendance-route";
 import { RoleProvider, useRole } from "../src/auth/role";
 import { resolvePlatformRouteAccess } from "../src/auth/platform-route-access";
 import { usePlatformAdminAccessState } from "../src/auth/use-platform-admin-access";
@@ -241,12 +243,21 @@ function RootLayoutContent() {
   const { colors, mode } = useAppTheme();
   const router = useRouter();
   const pathname = usePathname();
-  const { inviteCode: entryInviteCode, next: entryNext, date: routeDate, section: routeSection } = useGlobalSearchParams<{
+  const {
+    inviteCode: entryInviteCode, next: entryNext, date: routeDate, section: routeSection,
+    month: routeMonth, organizationId: routeOrganizationId,
+  } = useGlobalSearchParams<{
     inviteCode?: string;
     next?: string;
     date?: string;
     section?: string;
+    month?: string;
+    organizationId?: string;
   }>();
+  const nativeAttendanceMonthTarget = Platform.OS === "web"
+    ? null
+    : monthlyAttendanceRouteTarget(pathname, routeMonth, routeOrganizationId);
+  const isMonthlyAttendanceEntry = isMonthlyAttendancePath(pathname);
   const [initialAttendanceTarget] = useState(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return null;
     const documentUrl = window.performance?.getEntriesByType?.("navigation")[0]?.name;
@@ -342,6 +353,9 @@ function RootLayoutContent() {
     activeOrganizationId, retryRole, organization?.fetchOrganizations,
   );
   const nativeLocked = Platform.OS === "android" && biometricsEnabled && !isUnlocked && !hasCredentialLoginBypass;
+  const waitForMonthlyAttendanceUnlock = Platform.OS !== "web" && !hasCredentialLoginBypass &&
+    (!preferenceLoaded || (biometricsEnabled && !isUnlocked)) &&
+    isMonthlyAttendancePath(sanitizePostLoginRedirect(entryNext)?.split("?")[0] ?? "");
   const resumeAfterRecovery = useRef<typeof nativeTarget>(null);
   useEffect(() => {
     if (nativeTarget && preferenceLoaded && !nativeLocked) resumeAfterRecovery.current = nativeTarget;
@@ -786,7 +800,7 @@ function RootLayoutContent() {
     if (normalizedPathname === phoneVideoSenderPath) return;
 
     if (session && ["/onboarding", "/welcome", "/login", "/signup"].includes(normalizedPathname)) {
-      if (roleLoading || platformAccessLoading) return;
+      if (roleLoading || platformAccessLoading || (normalizedPathname === "/login" && waitForMonthlyAttendanceUnlock)) return;
       let active = true;
       void resolvePostAuthEntryTarget({
         user: session.user,
@@ -828,10 +842,9 @@ function RootLayoutContent() {
         Platform.OS === "web" && typeof window !== "undefined"
           ? `${window.location.pathname}${window.location.search}${window.location.hash}`
           : normalizedPathname;
-      redirectTo = buildProtectedRouteLoginHref({
-        isWeb: Platform.OS === "web",
-        currentRoute,
-      });
+      redirectTo = nativeAttendanceMonthTarget
+        ? buildLoginRedirectHref(nativeAttendanceMonthTarget)
+        : buildProtectedRouteLoginHref({ isWeb: Platform.OS === "web", currentRoute });
     }
 
     if (redirectTo) {
@@ -881,7 +894,7 @@ function RootLayoutContent() {
       !isInviteRoute
     ) {
       if (normalizedPathname !== "/login") {
-        router.replace("/login");
+        router.replace(buildLoginRedirectHref(nativeAttendanceMonthTarget) as Parameters<typeof router.replace>[0]);
       }
       return;
     }
@@ -921,7 +934,8 @@ function RootLayoutContent() {
       router.replace("/prof/home");
       return;
     }
-    if (session && role === "trainer" && !hasOrgAdminAccess) {
+    // The QR entry checks the destination institution before opening attendance.
+    if (session && role === "trainer" && !hasOrgAdminAccess && !isMonthlyAttendanceEntry) {
       const permissionKey = getTrainerPermissionKey(normalizedPathname);
       if (permissionKey && memberPermissions[permissionKey] !== true) {
         router.replace(appHomeHref);
@@ -939,10 +953,13 @@ function RootLayoutContent() {
   }, [
     activeOrganizationId,
     membership,
+    nativeAttendanceMonthTarget,
     nativeLocked,
+    waitForMonthlyAttendanceUnlock,
     preferenceLoaded,
     biometricsEnabled,
     isInviteRoute,
+    isMonthlyAttendanceEntry,
     isPublicRoute,
     hasCredentialLoginBypass,
     isUnlocked,

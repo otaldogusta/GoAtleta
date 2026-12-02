@@ -5,7 +5,9 @@ import type { AuthSession } from "../session";
 import RootLayout from "../../../app/_layout";
 
 let mockSession: AuthSession | null = null;
-let mockRole = { role: null as "pending" | "family" | null, loading: false };
+let mockRole = { role: null as "pending" | "family" | "trainer" | null, loading: false };
+const unlockedBiometrics = { preferenceLoaded: true, isEnabled: false, isUnlocked: true, hasCredentialLoginBypass: false };
+let mockBiometrics = unlockedBiometrics;
 let mockPathname = "/login";
 let mockParams: Record<string, string> = {};
 let mockIdentity = { userId: "", generation: 0 };
@@ -46,7 +48,7 @@ jest.mock("../../bootstrap/BootstrapGate", () => ({ BootstrapGate: mockProvider 
 jest.mock("../../bootstrap/pedagogical-config-context", () => ({ PedagogicalConfigProvider: mockProvider }));
 jest.mock("../../providers/OrganizationProvider", () => ({ OrganizationProvider: mockProvider }));
 jest.mock("../../providers/organization-context", () => ({ useOptionalOrganization: () => null }));
-jest.mock("../../security/biometric-lock", () => ({ BiometricLockProvider: mockProvider, useBiometricLock: () => ({ isEnabled: false, isUnlocked: true, hasCredentialLoginBypass: false }) }));
+jest.mock("../../security/biometric-lock", () => ({ BiometricLockProvider: mockProvider, useBiometricLock: () => mockBiometrics }));
 jest.mock("../../ui/app-theme", () => ({ AppThemeProvider: mockProvider, useAppTheme: () => ({ colors: {}, mode: "dark" }) }));
 jest.mock("../../ui/RootWebShell", () => ({ RootWebShell: mockProvider }));
 jest.mock("../../ui/confirm-dialog", () => ({ ConfirmDialogProvider: mockProvider }));
@@ -66,7 +68,7 @@ jest.mock("../../observability/sentry", () => ({ setSentryBaseTags: jest.fn() })
 jest.mock("../../observability/VercelWebAnalytics", () => ({ VercelWebAnalytics: () => null }));
 jest.mock("../../push/notificationRuntime", () => ({ ensureAndroidNotificationChannel: jest.fn(), ensureNotificationHandlerConfigured: jest.fn() }));
 jest.mock("../../push/pushClient", () => ({ attachPushListeners: () => () => {}, ensurePushTokenRegistered: jest.fn() }));
-jest.mock("../../push/native-permission", () => ({ requestInitialNotificationPermission: jest.fn() }));
+jest.mock("../../push/native-permission", () => ({ requestInitialNotificationPermission: jest.fn(async () => {}) }));
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(Platform, "OS")!;
 const locationDescriptor = Object.getOwnPropertyDescriptor(window, "location");
@@ -92,6 +94,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSession = null;
   mockRole = { role: null, loading: false };
+  mockBiometrics = unlockedBiometrics;
   mockIdentity = { userId: "", generation: mockIdentity.generation + 1 };
   mockRpc.mockResolvedValue(false);
   Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
@@ -154,4 +157,39 @@ test("root denies a family account after the same login return without mounting 
   screen.rerender(React.createElement(RootLayout));
   expect(screen.queryByTestId("root-stack")).toBeNull();
   expect(mockReplace).toHaveBeenLastCalledWith("/family/home");
+});
+
+test("native login keeps a monthly attendance destination and waits for the account to unlock", async () => {
+  Object.defineProperty(Platform, "OS", { configurable: true, value: "android" });
+  const attendanceTarget = "/class/c_qa/attendance-month?month=2026-10&organizationId=qa-org";
+  const login = `/login?next=${encodeURIComponent(attendanceTarget)}`;
+  showRoute(attendanceTarget);
+  const rendered = render(React.createElement(RootLayout));
+  expect(mockReplace).toHaveBeenCalledWith(login);
+
+  mockReplace.mockClear();
+  await act(async () => {
+    mockSession = { ...sessionFor("trainer-account"), expires_at: Math.floor(Date.now() / 1000) + 3600 };
+    mockIdentity = { userId: mockSession.user.id, generation: mockIdentity.generation + 1 };
+    mockRole = { role: "trainer", loading: false };
+    mockBiometrics = { ...unlockedBiometrics, isEnabled: true, isUnlocked: false };
+    showRoute(login);
+    rendered.rerender(React.createElement(RootLayout));
+  });
+  expect(mockReplace).not.toHaveBeenCalled();
+
+  await act(async () => {
+    mockBiometrics = { ...mockBiometrics, hasCredentialLoginBypass: true, preferenceLoaded: false };
+    rendered.rerender(React.createElement(RootLayout));
+  });
+  expect(mockReplace).toHaveBeenLastCalledWith(attendanceTarget);
+
+  mockReplace.mockClear();
+  showRoute(attendanceTarget);
+  rendered.rerender(React.createElement(RootLayout));
+  expect(mockReplace).not.toHaveBeenCalled();
+
+  showRoute("/class/c_qa?section=attendance&date=2026-10-03");
+  rendered.rerender(React.createElement(RootLayout));
+  expect(mockReplace).toHaveBeenLastCalledWith("/prof/home");
 });

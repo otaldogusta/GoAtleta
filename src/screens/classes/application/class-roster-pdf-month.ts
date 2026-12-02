@@ -26,6 +26,19 @@ export function rosterPdfMonthEntries(
     });
 }
 
+export function resolveMonthlyAttendanceEntryDate(
+  month: string,
+  weekdays: readonly number[],
+  calendar: { paused: ReadonlyMap<string, string>; makeupDates: readonly string[] },
+  recordedDates: readonly string[],
+  today: string,
+) {
+  const dates = rosterPdfMonthEntries(month, weekdays, calendar, recordedDates)
+    .map(entry => entry.dateKey)
+    .filter(date => !calendar.paused.has(date));
+  return dates.findLast(date => date <= today) ?? dates[0] ?? null;
+}
+
 export function rosterPdfAttendance(days: readonly number[], marks?: Record<number, "P" | "F">) {
   const attendance: Record<number, "P" | "F" | "-"> = {};
   let total = 0;

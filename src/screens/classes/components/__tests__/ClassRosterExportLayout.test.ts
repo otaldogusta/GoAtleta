@@ -7,15 +7,16 @@ const classRoute = readFileSync(
 );
 
 describe("class roster export actions", () => {
-  it("keeps both download labels visible in a non-flexing mobile footer", () => {
+  it("stacks the standard downloads and the pilot's Promoon PDF in a non-flexing mobile footer", () => {
     expect(classRoute).toContain("const stackRosterExportActions = windowWidth < 620;");
     expect(classRoute).toContain(
       'flexDirection: stackRosterExportActions ? "column" : "row"'
     );
     expect(classRoute).toContain('accessibilityLabel="Baixar PDF"');
     expect(classRoute).toContain('accessibilityLabel="Baixar XLSX"');
-    expect(classRoute.match(/flex: stackRosterExportActions \? undefined : 1/g)).toHaveLength(2);
-    expect(classRoute.match(/minHeight: 48/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(classRoute.match(/flex: stackRosterExportActions \? undefined : 1/g)).toHaveLength(3);
+    expect(classRoute).toMatch(/promoonAttendanceAvailable \? \(\s*<Pressable[\s\S]*?PDF Promoon com QR/);
+    expect(classRoute.match(/minHeight: 48/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(classRoute).toContain("Baixar PDF");
     expect(classRoute).toContain("Baixar XLSX");
   });

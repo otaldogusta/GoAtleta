@@ -12,6 +12,28 @@ turma. O XLSX continua usando os dados cadastrados.
 
 O campo **Professor** da lista mensal e do consolidado usa o titular cadastrado na equipe da turma. Quando não há titular identificado, o PDF exibe **Professor não definido**.
 
+### Folha mensal da Promoon com QR code
+
+Na **Turma Sábado Angels 3**, das 11h às 12h no Capão da Imbuia, escolha o mês em
+**Exportar chamada** e use **PDF Promoon com QR**. A folha A4 em paisagem segue
+o original da Promoon, com marca, nomes, uma coluna por data, C e F, observações,
+linhas livres para experimentais e espaço para a assinatura do professor. As
+marcações registradas no mês saem impressas. Os campos sem registro ficam em branco.
+
+O QR da primeira página abre direto o editor de chamada da turma. Depois do
+login, quando necessário, o app carrega a Promoon para quem tem permissão e
+abre a aula mais recente do mês impresso. Se o mês só tiver aulas futuras,
+abre a primeira. A data considera a grade, as reposições confirmadas e as
+chamadas registradas. O professor pode mudar a data pelo calendário do editor
+e lançar presença ou falta pelos botões da chamada.
+
+O endereço HTTPS leva apenas os identificadores da turma, da instituição e do
+mês. O acesso à turma continua sujeito às permissões vigentes.
+
+Em 02/12/2026, o QA web abriu o editor pelo QR após login, mudou a data com a
+seta da chamada, salvou presença e falta fictícias e verificou o bloqueio para
+uma conta externa. Publicação e teste em aparelho físico estão pendentes.
+
 ## Composição do relatório consolidado
 
 Na lista de turmas, **Exportar chamadas** abre a aba **Filtros**, com o período
