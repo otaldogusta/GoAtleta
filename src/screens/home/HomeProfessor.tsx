@@ -1738,9 +1738,12 @@ export function HomeProfessorScreen({
 
         refreshControl={
           <AppRefreshControl
+              preferNativeAndroid
             refreshing={refreshing}
             onRefresh={onRefresh}
             enabled={!horizontalGestureActive}
+              colors={[colors.text]}
+              progressBackgroundColor={colors.card}
           />
         }
 

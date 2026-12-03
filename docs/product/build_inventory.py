@@ -386,7 +386,7 @@ code|Fluxo econômico de tarefas|Índice e guias locais orientam consulta por m�
 """)
 
 add('Início do professor · rotina e agenda', '/prof/home', 'src/screens/home/HomeProfessor.tsx', """
-code|Home do professor|Tela principal específica. Revisão atual em 14/11/2026: Ver aula conserva a data escolhida; sino e dias operam por teclado com estado acessível. Inbox mantém visual, alvos de 44 px e retorno de foco. Ver docs/ui/REVISAO_TELAS_ATUAIS_2026-11-14.md. A lupa usa os atalhos, turmas e registros permitidos ao professor na organização ativa.
+code|Home do professor|Na Home do Android, o puxão no topo usa o controle nativo. Teste focado aprovado. Tela principal específica. Revisão atual em 14/11/2026: Ver aula conserva a data escolhida; sino e dias operam por teclado com estado acessível. Inbox mantém visual, alvos de 44 px e retorno de foco. Ver docs/ui/REVISAO_TELAS_ATUAIS_2026-11-14.md. A lupa usa os atalhos, turmas e registros permitidos ao professor na organização ativa.
 code|Conteúdo abaixo da agenda|Componente separado. Atalhos da coordenação cobrem as áreas principais do menu e Perfil, incluindo Agenda e Atletas; menu e cards priorizam Turmas, Atletas, Planejamento e Agenda após o início. Gestão de eventos integrada à Agenda, sem atalho duplicado. Professor: menu e cards seguem Turmas, Alunos, Planejamento e Agenda antes das ferramentas complementares, preservando permissões. Ajuste local em 26/10/2026.|src/screens/home/HomeProfessorBelowFold.tsx
 code|Aula atual|Hero e carrossel próprios.|src/screens/home/components/CurrentLessonHero.tsx
 code|Agenda do dia|Rail de horários e seletor semanal.|src/screens/home/components/TodayScheduleRail.tsx

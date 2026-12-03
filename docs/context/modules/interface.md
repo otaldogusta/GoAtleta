@@ -70,6 +70,9 @@ primitives não devem conhecer banco, RLS ou integrações privilegiadas.
 
 ## Contratos a preservar
 
+- A Home do professor no Android usa o controle nativo para atualizar no topo
+  da lista. O controle é rearmado ao voltar ao topo por inércia. [Interface](../../ui/README.md).
+
 - `UnderlineTabs` reutiliza a seleção sublinhada do Scouting com teclado na web;
   `CompactSelect` concentra escolhas em lista ancorada; `ListEmptyState` segue o
   vazio sem card de Turmas. `ModalSheet.dialogLabel` ativa, por consumidor, diálogo

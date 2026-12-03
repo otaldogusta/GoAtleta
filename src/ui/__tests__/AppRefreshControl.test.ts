@@ -28,6 +28,29 @@ jest.mock("react-native", () => {
 });
 
 describe("AppRefreshControl", () => {
+  it("usa o gesto nativo na Home Android mesmo com o feedback global disponível", () => {
+    mockPlatformOS = "android";
+    mockFeedback = jest.fn();
+    const onRefresh = jest.fn();
+    const screen = render(createElement(AppRefreshControl, {
+      preferNativeAndroid: true, refreshing: false, onRefresh, testID: "refresh",
+    }, createElement(View, { testID: "scroll" })));
+    const scroll = screen.getByTestId("scroll");
+    fireEvent(scroll, "scroll", { nativeEvent: { contentOffset: { y: 180 } } });
+    fireEvent(scroll, "touchStart", { nativeEvent: { pageX: 0, pageY: 0 } });
+    fireEvent(scroll, "scroll", { nativeEvent: { contentOffset: { y: 0 } } });
+    fireEvent(screen.getByTestId("refresh"), "refresh");
+    expect(onRefresh).not.toHaveBeenCalled();
+    fireEvent(scroll, "touchEnd", { nativeEvent: {} });
+    fireEvent(scroll, "touchStart", { nativeEvent: { pageX: 0, pageY: 0 } });
+    fireEvent(screen.getByTestId("refresh"), "refresh");
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    fireEvent(scroll, "scroll", { nativeEvent: { contentOffset: { y: 180 } } });
+    fireEvent(scroll, "momentumScrollEnd", { nativeEvent: { contentOffset: { y: 0 } } });
+    expect(screen.getByTestId("refresh").props.enabled).toBe(true);
+    expect(mockFeedback).not.toHaveBeenCalled();
+  });
+
   it("captura o gesto vertical no topo quando o ScrollView assume o toque", () => {
     mockFeedback = jest.fn();
     const onRefresh = jest.fn();

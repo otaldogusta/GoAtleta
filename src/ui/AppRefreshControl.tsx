@@ -15,6 +15,7 @@ import {
 type AppRefreshControlProps = RefreshControlProps & {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  preferNativeAndroid?: boolean;
 };
 
 export function AppRefreshControl(props: AppRefreshControlProps) {
@@ -25,6 +26,7 @@ export function AppRefreshControl(props: AppRefreshControlProps) {
     refreshing,
     style,
     tintColor,
+    preferNativeAndroid = false,
     ...nativeProps
   } = props;
   const scrollOffset = useRef(0);
@@ -32,14 +34,14 @@ export function AppRefreshControl(props: AppRefreshControlProps) {
   // the same gesture to the root overlay duplicates it, and hiding the native
   // indicator makes the pull disappear when Android intercepts touch events.
   const globalFeedback = useRefreshFeedback();
-  const feedback = globalFeedback;
+  const feedback = Platform.OS === "android" && preferNativeAndroid ? undefined : globalFeedback;
   const feedbackId = useId();
   const touchOrigin = useRef({ x: 0, y: 0 });
   const pullDistance = useRef(0);
   useEffect(() => {
-    globalFeedback?.(feedbackId, refreshing ? { refreshing: true, pull: 0 } : null);
-    return () => globalFeedback?.(feedbackId, null);
-  }, [globalFeedback, feedbackId, refreshing]);
+    feedback?.(feedbackId, refreshing ? { refreshing: true, pull: 0 } : null);
+    return () => feedback?.(feedbackId, null);
+  }, [feedback, feedbackId, refreshing]);
   const eligibleGesture = useRef(true);
   const [gestureEnabled, setGestureEnabled] = useState(true);
   const updatePull = (event: GestureResponderEvent) => {
@@ -58,10 +60,19 @@ export function AppRefreshControl(props: AppRefreshControlProps) {
 
   // Android wraps the native scroll view inside this control. Keep a gesture
   // that started below the top from becoming a refresh when it reaches the top.
-  const guardedChildren = Platform.OS === "android" && isValidElement<ScrollViewProps>(children)
+  const guardedChildren = Platform.OS === "android" && isValidElement<ScrollViewProps & { sendMomentumEvents?: boolean }>(children)
     // eslint-disable-next-line react-hooks/refs -- cloneElement stores event handlers; ref reads below run only during native events, not rendering.
     ? cloneElement(children, {
         scrollEventThrottle: Math.min(children.props.scrollEventThrottle || 16, 16),
+        ...(preferNativeAndroid ? {
+          sendMomentumEvents: true,
+          onMomentumScrollEnd: (event: Parameters<NonNullable<ScrollViewProps["onMomentumScrollEnd"]>>[0]) => {
+            scrollOffset.current = event.nativeEvent.contentOffset.y;
+            eligibleGesture.current = scrollOffset.current <= 1;
+            setGestureEnabled(eligibleGesture.current);
+            children.props.onMomentumScrollEnd?.(event);
+          },
+        } : {}),
         onScroll: (event) => {
           scrollOffset.current = event.nativeEvent.contentOffset.y;
           if (scrollOffset.current > 1) {
@@ -89,7 +100,7 @@ export function AppRefreshControl(props: AppRefreshControlProps) {
           children.props.onTouchMove?.(event);
         },
         onTouchEnd: (event) => {
-          const shouldRefresh = Boolean(globalFeedback) && enabled && !refreshing && eligibleGesture.current && pullDistance.current >= 96;
+          const shouldRefresh = Boolean(feedback) && enabled && !refreshing && eligibleGesture.current && pullDistance.current >= 96;
           pullDistance.current = 0;
           setGestureEnabled(scrollOffset.current <= 1);
           if (!refreshing) feedback?.(feedbackId, null);
@@ -105,7 +116,7 @@ export function AppRefreshControl(props: AppRefreshControlProps) {
       })
     : children;
 
-  if (Platform.OS === "android" && globalFeedback) {
+  if (Platform.OS === "android" && feedback) {
     return (
       <View style={[style, { flex: 1 }]} testID={props.testID}
         onStartShouldSetResponderCapture={(event) => {

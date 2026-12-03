@@ -3,6 +3,9 @@
 Este diretório é a fonte canônica para decisões visuais e responsivas do web.
 A Home do professor é a referência de densidade, navegação e hierarquia.
 
+Na Home do professor no Android, o gesto de atualizar usa o controle nativo.
+O puxão começa no topo da lista e fica indisponível durante o gesto horizontal.
+
 Registre as telas e ações atuais no mesmo Inventário Visual (`inventario.html`).
 Para cada perfil afetado, inclua o caminho da tela no localhost de QA e capturas
 em claro e escuro com dados fictícios. Use variantes para tema, viewport e estado.
