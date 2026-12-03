@@ -2838,7 +2838,7 @@ export default function ClassDetails() {
                 {selectedDatePaused || lessonCalendar.status === "ready" ? "Sem aula nesta data." : lessonCalendar.status === "error" ? "Não foi possível consultar o calendário da turma." : "Consultando calendário…"}
               </Text>
               {!selectedDatePaused && lessonCalendar.status === "error" ? <Button label="Tentar novamente" onPress={lessonCalendar.retry} /> : null}
-              {openAttendancePhoto ? <Button variant="outline" label="Importar foto" onPress={openAttendancePhoto} /> : null}
+              {openAttendancePhoto ? <Button variant="outline" label="Importar chamada" onPress={openAttendancePhoto} /> : null}
               {makeupDetail}
             </View>
           ) : (

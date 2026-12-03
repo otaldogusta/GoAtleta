@@ -275,10 +275,10 @@ export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, 
           </View>
           {!localDraftOnly ? <View style={[styles.toolbarButtons, mobile ? styles.toolbarButtonsMobile : null, stacked ? styles.toolbarButtonsStacked : null]}>
             {onImportPhoto ? (
-              <Pressable onPress={onImportPhoto} accessibilityRole="button" accessibilityLabel="Importar foto"
+              <Pressable onPress={onImportPhoto} accessibilityRole="button" accessibilityLabel="Importar chamada"
                 style={({ pressed }) => [...toolbarButtonStyles, { borderColor: colors.border, opacity: pressed ? 0.72 : 1 }]}>
                 <GoAtletaIcon name="camera" size={16} color={colors.text} />
-                <Text style={toolbarButtonLabel}>Importar foto</Text>
+                <Text style={toolbarButtonLabel}>Importar chamada</Text>
               </Pressable>
             ) : null}
             <Pressable onPress={onOpenReport} hitSlop={mobile ? 2 : undefined} accessibilityRole="button" accessibilityLabel="Abrir relatório" style={({ pressed }) => [...toolbarButtonStyles, { borderColor: colors.border, opacity: pressed ? 0.72 : 1 }]}>

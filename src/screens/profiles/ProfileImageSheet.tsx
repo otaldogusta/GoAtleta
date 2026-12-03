@@ -24,17 +24,21 @@ export function ProfileImageAction({ label, icon, onPress, disabled, expanded, d
   </Pressable>;
 }
 
-export function ProfileImageSources({ onSelect, disabled }: {
+type PickerOption = { label: string; icon: GoAtletaIconName; onPress: () => void };
+
+export function ProfileImageSources({ onSelect, disabled, extraSource }: {
   onSelect: (source: "camera" | "library") => void; disabled?: boolean;
+  extraSource?: PickerOption;
 }) {
   const { colors } = useAppTheme();
-  const sources = [
-    { label: "Câmera", icon: "camera", value: "camera" },
-    { label: "Galeria", icon: "gallery", value: "library" },
-  ] as const;
+  const sources: PickerOption[] = [
+    { label: "Câmera", icon: "camera", onPress: () => onSelect("camera") },
+    { label: "Galeria", icon: "gallery", onPress: () => onSelect("library") },
+  ];
+  if (extraSource) sources.push(extraSource);
   return <View style={{ gap: 12 }}>
-    {sources.map(item => <Pressable key={item.value} accessibilityRole="button" accessibilityLabel={item.label}
-      disabled={disabled} onPress={() => onSelect(item.value)}
+    {sources.map(item => <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label}
+      disabled={disabled} onPress={item.onPress}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14,
         backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
       <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.secondaryBg,
