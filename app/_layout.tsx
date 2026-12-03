@@ -16,6 +16,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { AppState, LogBox, Platform, View } from "react-native";
 import { OperationalText as Text } from "../src/ui/OperationalText";
 import { Pressable } from "../src/ui/Pressable";
+import { AppUpdateModal } from "../src/ui/AppUpdateModal";
 
 import * as Sentry from "@sentry/react-native";
 import { AuthProvider, useAuth } from "../src/auth/auth";
@@ -1478,6 +1479,11 @@ body.dropdown-scrollbars *::-webkit-scrollbar-thumb:hover {
           />
         </Stack>
       </RootWebShell>
+      {Platform.OS !== "web" && Updates.isEnabled ? (
+        <AppUpdateModal canPrompt={Boolean(session) && bootStatus.phase === "ready" && !oauthResolving && !platformAccessLoading &&
+          preferenceLoaded && (!biometricsEnabled || isUnlocked || hasCredentialLoginBypass) &&
+          normalizedPathname === appHomeHref && appHomeHref !== "/platform"} />
+      ) : null}
       {shouldMaskBoot ? (
         <FullscreenLoadingState
           label={
