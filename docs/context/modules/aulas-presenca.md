@@ -111,10 +111,15 @@ sem chamada. [Contrato da Agenda](../../ui/AGENDA_EVENTOS_INTEGRADOS.md).
 - Vincular tag é ação administrativa; não reassociar tag ocupada silenciosamente.
 - O scanner QR atual não grava presença: exibe conteúdo e permite copiar/abrir URL.
   Não descrever QR como alternativa completa ao check-in NFC sem implementação.
-- A lista mensal da Turma Sábado Angels 3 tem o exportador **PDF Promoon com QR**.
-  O link abre direto o editor existente em uma aula do mês impresso, com as
-  permissões da instituição e da turma. A data pode ser alterada no editor.
-  [Folha Promoon](../../ui/EXPORTACAO_CHAMADAS.md#folha-mensal-da-promoon-com-qr-code).
+- **PDF com QR** exporta a folha mensal de cada turma. O QR identifica a
+  instituição, a turma e o mês/ano e se repete em todas as páginas. O link abre
+  direto o editor de chamada no mês impresso depois de validar o acesso à
+  instituição e à turma. A data pode ser alterada no editor.
+  **Importar foto** identifica a página pelas referências da grade e lê C/F no
+  dispositivo. A revisão usa o elenco validado e a data impressa.
+  A foto e as edições da prévia ficam fora da fila de sincronização até
+  **Salvar chamada**, que reaproveita a RPC condicional por aluno.
+  [Folha mensal com QR](../../ui/EXPORTACAO_CHAMADAS.md#folha-mensal-com-qr-code).
 - Na ficha da turma, Exportar chamada abre a lista mensal. Antes do download, a
   aba de configurações permite ajustar o nome da turma, a unidade e as colunas
   impressas nesta cópia. [Lista mensal da turma](../../ui/EXPORTACAO_CHAMADAS.md#lista-mensal-da-turma).

@@ -4,6 +4,7 @@ import {
   usePathname,
   useRootNavigationState,
   useRouter,
+  useSegments,
 } from "expo-router";
 import Head from "expo-router/head";
 import "../src/ui/web-font-timeout-fallback";
@@ -243,21 +244,22 @@ function RootLayoutContent() {
   const { colors, mode } = useAppTheme();
   const router = useRouter();
   const pathname = usePathname();
+  const isMonthlyAttendanceEntry = useSegments().join("/") === "class/[id]/attendance-month";
   const {
     inviteCode: entryInviteCode, next: entryNext, date: routeDate, section: routeSection,
-    month: routeMonth, organizationId: routeOrganizationId,
+    id: routeClassId, month: routeMonth, organizationId: routeOrganizationId,
   } = useGlobalSearchParams<{
     inviteCode?: string;
     next?: string;
     date?: string;
     section?: string;
+    id?: string;
     month?: string;
     organizationId?: string;
   }>();
-  const nativeAttendanceMonthTarget = Platform.OS === "web"
-    ? null
-    : monthlyAttendanceRouteTarget(pathname, routeMonth, routeOrganizationId);
-  const isMonthlyAttendanceEntry = isMonthlyAttendancePath(pathname);
+  const nativeAttendanceMonthTarget = Platform.OS !== "web" && isMonthlyAttendanceEntry
+    ? monthlyAttendanceRouteTarget(routeClassId, routeMonth, routeOrganizationId)
+    : null;
   const [initialAttendanceTarget] = useState(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return null;
     const documentUrl = window.performance?.getEntriesByType?.("navigation")[0]?.name;

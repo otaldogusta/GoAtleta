@@ -20,7 +20,7 @@ export type OrganizationContextValue = {
   attendanceRecoveryMembership?: "unavailable" | "authorized" | "denied";
   attendancePermissionDenied?: boolean;
   isLoading: boolean;
-  setActiveOrganizationId: (orgId: string | null) => Promise<void>;
+  setActiveOrganizationId: (orgId: string | null, isStillRequested?: () => boolean) => Promise<void>;
   fetchOrganizations: () => Promise<void>;
   createOrganization: (name: string) => Promise<string>;
   canRenameActiveOrganization: boolean;

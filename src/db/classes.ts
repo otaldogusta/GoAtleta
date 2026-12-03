@@ -318,6 +318,17 @@ export async function getClasses(options: { organizationId?: string | null; incl
   }
 }
 
+export async function hasReadableClassInOrganization(classId: string, organizationId: string): Promise<boolean> {
+  const identity = getSessionIdentity();
+  if (!identity.userId || !classId || !organizationId) return false;
+  const [row] = await supabaseGet<Pick<ClassRow, "id" | "organization_id">[]>(
+    `/classes?select=id,organization_id&id=eq.${encodeURIComponent(classId)}&organization_id=eq.${encodeURIComponent(organizationId)}&limit=1`,
+    identity,
+  );
+  assertSessionIdentity(identity);
+  return row?.id === classId && row.organization_id === organizationId;
+}
+
 export async function getClassById(id: string, options: { organizationId?: string | null } = {}): Promise<ClassGroup | null> {
   const activeOrganizationId = options.organizationId ?? (await getActiveOrganizationId());
   try {

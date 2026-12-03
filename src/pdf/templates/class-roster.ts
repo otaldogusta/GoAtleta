@@ -1,8 +1,9 @@
 import { normalizeDisplayText } from "../../utils/text-normalization";
 
-export type PromoonAttendancePdfOptions = {
-  logoSource: string;
+export type AttendanceSheetPdfOptions = {
   qrUrl: string;
+  photoCompatible?: boolean;
+  institutionLabel?: string;
 };
 
 export type ClassRosterRow = {
@@ -39,7 +40,7 @@ export type ClassRosterPdfData = {
   periodizationLabel: string;
   coachName: string;
   rows: ClassRosterRow[];
-  promoon?: PromoonAttendancePdfOptions;
+  attendanceSheet?: AttendanceSheetPdfOptions;
 };
 
 const asText = (value: unknown) => {

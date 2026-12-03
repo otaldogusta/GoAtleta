@@ -452,8 +452,8 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
     }
   }, [hasAuthorizedSession, session?.access_token, session?.user]);
 
-  const setActiveOrganizationId = useCallback(async (orgId: string | null) => {
-    if (orgId === activeOrganizationId) return;
+  const setActiveOrganizationId = useCallback(async (orgId: string | null, isStillRequested?: () => boolean) => {
+    if (orgId === activeOrganizationId || isStillRequested?.() === false) return;
     const identity = getSessionIdentity();
     if (!identity.userId) return;
     const preferenceKey = activeOrgKey(identity.userId);
@@ -461,6 +461,10 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
     clearAiCache();
     await clearLocalReadCaches();
     assertSessionIdentity(identity);
+    if (isStillRequested?.() === false) {
+      smartSync.resumeSync();
+      return;
+    }
     if (orgId) {
       await AsyncStorage.multiSet([[preferenceKey, orgId], [ACTIVE_ORG_STORAGE_KEY, orgId]]);
     } else {

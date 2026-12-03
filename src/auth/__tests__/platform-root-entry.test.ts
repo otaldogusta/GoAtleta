@@ -9,6 +9,7 @@ let mockRole = { role: null as "pending" | "family" | "trainer" | null, loading:
 const unlockedBiometrics = { preferenceLoaded: true, isEnabled: false, isUnlocked: true, hasCredentialLoginBypass: false };
 let mockBiometrics = unlockedBiometrics;
 let mockPathname = "/login";
+let mockSegments: string[] = [];
 let mockParams: Record<string, string> = {};
 let mockIdentity = { userId: "", generation: 0 };
 const mockReplace = jest.fn();
@@ -20,7 +21,7 @@ const mockRootState = { key: "root", routes: [{ name: "login" }] };
 function mockProvider({ children }: { children: React.ReactNode }) { return children; }
 jest.mock("expo-router", () => {
   const Stack = Object.assign(() => jest.requireActual("react").createElement(jest.requireActual("react-native").View, { testID: "root-stack" }), { Screen: () => null });
-  return { Stack, useRouter: () => mockRouter, usePathname: () => mockPathname, useGlobalSearchParams: () => mockParams, useRootNavigationState: () => mockRootState };
+  return { Stack, useRouter: () => mockRouter, usePathname: () => mockPathname, useSegments: () => mockSegments, useGlobalSearchParams: () => mockParams, useRootNavigationState: () => mockRootState };
 });
 jest.mock("expo-router/head", () => () => null);
 jest.mock("../../ui/web-font-timeout-fallback", () => ({}));
@@ -85,8 +86,11 @@ const sessionFor = (id: string): AuthSession => ({
 });
 const showRoute = (href: string) => {
   const url = new URL(href, "https://goatleta.local");
-  mockPathname = url.pathname;
+  const monthlyClass = /^\/class\/([^/]+)\/attendance-month$/.exec(url.pathname);
+  mockPathname = monthlyClass ? decodeURI(url.pathname) : url.pathname;
+  mockSegments = monthlyClass ? ["class", "[id]", "attendance-month"] : url.pathname.split("/").filter(Boolean);
   mockParams = Object.fromEntries(url.searchParams);
+  if (monthlyClass) mockParams.id = decodeURIComponent(monthlyClass[1]);
   Object.defineProperty(window, "location", { configurable: true, value: { pathname: url.pathname, search: url.search, hash: url.hash, href: url.href } });
 };
 
@@ -159,9 +163,9 @@ test("root denies a family account after the same login return without mounting 
   expect(mockReplace).toHaveBeenLastCalledWith("/family/home");
 });
 
-test("native login keeps a monthly attendance destination and waits for the account to unlock", async () => {
+test.each(["c_qa", "c_qa%25"])("native login keeps the monthly attendance for %s and waits for unlock", async (classId) => {
   Object.defineProperty(Platform, "OS", { configurable: true, value: "android" });
-  const attendanceTarget = "/class/c_qa/attendance-month?month=2026-10&organizationId=qa-org";
+  const attendanceTarget = `/class/${classId}/attendance-month?month=2026-10&organizationId=qa-org`;
   const login = `/login?next=${encodeURIComponent(attendanceTarget)}`;
   showRoute(attendanceTarget);
   const rendered = render(React.createElement(RootLayout));

@@ -9,14 +9,13 @@ import { useRole } from "../../../src/auth/role";
 import { hasOrganizationAdminAccess } from "../../../src/auth/route-permissions";
 import { getSessionIdentity, isSessionIdentityCurrent } from "../../../src/auth/session";
 import { FullscreenLoadingState } from "../../../src/components/ui/FullscreenLoadingState";
-import { getClassById } from "../../../src/db/classes";
+import { getClassById, hasReadableClassInOrganization } from "../../../src/db/classes";
 import { getAttendanceExportRecords } from "../../../src/db/students";
 import { markRender, measureAsync } from "../../../src/observability/perf";
 import { useOrganization } from "../../../src/providers/organization-context";
 import { resolveMonthlyAttendanceEntryDate, rosterMonthBounds } from "../../../src/screens/classes/application/class-roster-pdf-month";
 import { toLocalDateKey } from "../../../src/screens/classes/application/class-session-coverage";
-import { parseMonthlyAttendanceMonth } from "../../../src/screens/classes/application/monthly-attendance-route";
-import { isPromoonAttendanceClass } from "../../../src/screens/classes/application/promoon-attendance";
+import { parseMonthlyAttendanceClassId, parseMonthlyAttendanceMonth, parseMonthlyAttendanceOrganizationId } from "../../../src/screens/classes/application/monthly-attendance-route";
 import { buildClassAttendanceWorkspaceHref } from "../../../src/screens/classes/class-workspace-route";
 import { useClassLessonCalendar } from "../../../src/screens/classes/use-class-lesson-calendar";
 import { useBiometricLock } from "../../../src/security/biometric-lock";
@@ -34,10 +33,12 @@ function MonthlyAttendanceDestination({ classId, organizationId, month }: { clas
 
   useEffect(() => {
     let active = true;
+    const identity = getSessionIdentity();
+    const isCurrent = () => active && isSessionIdentityCurrent(identity);
     void measureAsync("screen.monthlyAttendance.load.classAndRecords", async () => {
       const cls = await getClassById(classId, { organizationId });
-      if (!active) return;
-      if (!cls || cls.organizationId !== organizationId) {
+      if (!isCurrent()) return;
+      if (!cls || cls.id !== classId || cls.organizationId !== organizationId) {
         setLoad("unavailable");
         return;
       }
@@ -45,12 +46,12 @@ function MonthlyAttendanceDestination({ classId, organizationId, month }: { clas
       setLoad(details);
       const { first, next } = rosterMonthBounds(month);
       const records = await getAttendanceExportRecords({ organizationId, classIds: [classId], startIso: first, endIso: next });
-      if (active) setLoad({
+      if (isCurrent()) setLoad({
         ...details,
         recordedDates: Array.from(new Set(records.map(record => record.date))),
       });
     }).catch(() => {
-      if (active) setLoad("error");
+      if (isCurrent()) setLoad("error");
     });
     return () => { active = false; };
   }, [attempt, classId, month, organizationId]);
@@ -73,29 +74,37 @@ function MonthlyAttendanceDestination({ classId, organizationId, month }: { clas
     : <ListEmptyState title="Sem aulas neste mês" />;
 }
 
-function OpenInPromoon({ organizationId, isAdmin }: { organizationId: string; isAdmin: boolean }) {
+function OpenAttendanceOrganization({ classId, organizationId, isAdmin }: { classId: string; organizationId: string; isAdmin: boolean }) {
   const { setActiveOrganizationId } = useOrganization();
-  const [failure, setFailure] = useState<"forbidden" | "error" | null>(null);
+  const [failure, setFailure] = useState<"forbidden" | "unavailable" | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     const identity = getSessionIdentity();
+    const isCurrent = () => active && isSessionIdentityCurrent(identity);
     async function openOrganization() {
       const allowed = isAdmin || (await getMyMemberPermissions(organizationId))
         .some(permission => permission.permissionKey === "classes" && permission.isAllowed);
-      if (!active || !isSessionIdentityCurrent(identity)) return;
+      if (!isCurrent()) return;
       if (!allowed) {
         setFailure("forbidden");
         return;
       }
-      await setActiveOrganizationId(organizationId);
+      const available = await hasReadableClassInOrganization(classId, organizationId);
+      if (!isCurrent()) return;
+      if (!available) {
+        setFailure("unavailable");
+        return;
+      }
+      await setActiveOrganizationId(organizationId, isCurrent);
     }
-    void openOrganization().catch(() => { if (active) setFailure("error"); });
+    void openOrganization().catch(() => { if (isCurrent()) setFailure("error"); });
     return () => { active = false; };
-  }, [attempt, isAdmin, organizationId, setActiveOrganizationId]);
+  }, [attempt, classId, isAdmin, organizationId, setActiveOrganizationId]);
 
   if (failure === "forbidden") return <ListEmptyState title="Chamada indisponível" description="Sua conta precisa de acesso às turmas desta instituição." />;
+  if (failure === "unavailable") return <ListEmptyState title="Turma indisponível" description="Confira se sua conta tem acesso a esta turma." />;
   if (failure === "error") return <ListEmptyState title="Não foi possível abrir a instituição" actionLabel="Tentar novamente" onAction={() => {
     setFailure(null);
     setAttempt(value => value + 1);
@@ -105,8 +114,10 @@ function OpenInPromoon({ organizationId, isAdmin }: { organizationId: string; is
 
 export default function MonthlyAttendanceRoute() {
   markRender("screen.monthlyAttendance.render.entry");
-  const { id, month: rawMonth, organizationId } = useLocalSearchParams<{ id: string; month?: string; organizationId?: string }>();
+  const { id: rawId, month: rawMonth, organizationId: rawOrganizationId } = useLocalSearchParams<{ id: string; month?: string; organizationId?: string }>();
+  const id = parseMonthlyAttendanceClassId(rawId);
   const month = parseMonthlyAttendanceMonth(rawMonth);
+  const organizationId = parseMonthlyAttendanceOrganizationId(rawOrganizationId);
   const focused = useIsFocused();
   const { session, loading } = useAuth();
   const { role, loading: roleLoading } = useRole();
@@ -121,13 +132,13 @@ export default function MonthlyAttendanceRoute() {
   if (loading || roleLoading || organization.isLoading || organization.permissionsLoading || (session && biometricBlocked)) {
     return <FullscreenLoadingState label="Abrindo chamada…" />;
   }
-  if (!session || !hasVerifiedEmailAccess(session.user) || role !== "trainer" || !id || !month ||
-      !requestedOrganization || !isPromoonAttendanceClass(id, requestedOrganization.id)) {
+  if (!session || !hasVerifiedEmailAccess(session.user) || role !== "trainer" || !id || !month || !requestedOrganization) {
     return <ListEmptyState title="Chamada indisponível" description="Confira o código da folha e o acesso da sua conta." />;
   }
-  const scope = `${session.user.id}:${requestedOrganization.id}:${id}:${month}`;
+  const scope = JSON.stringify([session.user.id, getSessionIdentity().generation, requestedOrganization.id, id, month]);
   if (organization.activeOrganization?.id !== requestedOrganization.id) {
-    return <OpenInPromoon key={scope} organizationId={requestedOrganization.id} isAdmin={requestedOrganization.role_level >= 50} />;
+    return <OpenAttendanceOrganization key={scope} classId={id} organizationId={requestedOrganization.id}
+      isAdmin={hasOrganizationAdminAccess(requestedOrganization.id, organization.organizations)} />;
   }
   if (!canOpenClasses) {
     return <ListEmptyState title="Chamada indisponível" description="Sua conta precisa de acesso às turmas desta instituição." />;

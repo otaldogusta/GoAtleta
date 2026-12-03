@@ -16,13 +16,14 @@ function evaluate(node: ts.Node, scope: Record<string, unknown>) {
   return new Function(...Object.keys(scope), code)(...Object.values(scope));
 }
 
-test("keeps the navigation FAB outside WhatsApp and the previously guarded sheets", () => {
+test("hides the navigation FAB while WhatsApp, photo import, or another sheet is open", () => {
   const condition = (find(node => ts.isConditionalExpression(node) && node.whenTrue.getText(source).includes("<ClassNavigationFab")) as ts.ConditionalExpression).condition;
-  const scope = { compactClassWorkspace: true, classNavigationOpen: false, showReportModal: false, showReportHistory: false, showEditModal: false, showRosterExportModal: false, showWhatsAppSettingsModal: false };
+  const scope = { compactClassWorkspace: true, classNavigationOpen: false, showReportModal: false, showReportHistory: false, showEditModal: false, showRosterExportModal: false, showWhatsAppSettingsModal: false, attendancePhotoScope: null };
   expect(evaluate(condition, scope)).toBe(true);
   for (const key of ["showWhatsAppSettingsModal", "showRosterExportModal", "showReportModal", "classNavigationOpen"]) {
     expect(evaluate(condition, { ...scope, [key]: true })).toBe(false);
   }
+  expect(evaluate(condition, { ...scope, attendancePhotoScope: "qa-class" })).toBe(false);
 });
 
 test("returns focus after closing WhatsApp only on the focused compact web route", () => {

@@ -49,10 +49,11 @@ import { getClassEditChangeSet } from "../../src/screens/classes/application/cla
 import { planClassStaffRoleTransition } from "../../src/screens/classes/application/class-staff-role-transition";
 import { getClassScheduleOverlapDays } from "../../src/screens/classes/application/class-schedule-conflicts";
 import { toLocalDateKey } from "../../src/screens/classes/application/class-session-coverage";
+import { buildAttendanceSheetMetadata } from "../../src/core/attendance-sheet";
 import { getAttendanceExportRecords } from "../../src/db/students";
 import { rosterMonthBounds, rosterPdfAttendance, rosterPdfMonthEntries } from "../../src/screens/classes/application/class-roster-pdf-month";
 import { buildMonthlyAttendanceUrl } from "../../src/screens/classes/application/monthly-attendance-route";
-import { isPromoonAttendanceClass } from "../../src/screens/classes/application/promoon-attendance";
+import { matchesAttendancePhotoRoster, orderAttendancePhotoRoster, AttendancePhotoError, type AttendancePhotoCode } from "../../src/screens/classes/application/attendance-photo";
 import { adjacentClassLesson, resolveAttendanceEntryDate } from "../../src/screens/classes/application/class-lesson-calendar";
 import { useClassLessonCalendar } from "../../src/screens/classes/use-class-lesson-calendar";
 import { ClassLessonDateNavigator } from "../../src/screens/classes/components/ClassLessonDateNavigator";
@@ -63,7 +64,7 @@ import { ClassContextStrip, ClassOperationsWorkspace, type ClassOperationalStatu
 import { useCopilotLesson } from "../../src/copilot/lesson-context";
 import { ClassAttendanceWorkspacePanel } from "../../src/screens/classes/components/ClassAttendanceWorkspacePanel";
 import { FloatingSaveBar } from "../../src/ui/FloatingSaveBar";
-import { useEmbeddedClassAttendance } from "../../src/screens/attendance/use-embedded-class-attendance";
+import { useEmbeddedClassAttendance, type AttendancePhotoStatus } from "../../src/screens/attendance/use-embedded-class-attendance";
 import { resolveAttendanceStudentsForDate } from "../../src/screens/attendance/attendance-roster";
 import { loadOfflineAttendanceEditor } from "../../src/bootstrap/offline-attendance-target";
 import { useStudentNfcBinding } from "../../src/screens/attendance/use-student-nfc-binding";
@@ -127,6 +128,7 @@ function preloadClassPlanPreviewModal() {
 }
 
 const ClassPlanPreviewModal = lazy(preloadClassPlanPreviewModal);
+const AttendancePhotoModal = lazy(() => import("../../src/screens/classes/components/AttendancePhotoModal"));
 
 type AvailableContact = {
   studentName: string;
@@ -142,7 +144,7 @@ type RosterExportOptions = {
   includeFundamentals: boolean;
 };
 
-type RosterPdfFormat = "default" | "promoon";
+type RosterPdfFormat = "default" | "qr";
 
 type RosterFundamentalOverrides = Record<number, Partial<Record<RosterFundamental, boolean>>>;
 
@@ -394,6 +396,7 @@ export default function ClassDetails() {
   const [workspaceSection, setWorkspaceSection] = useState<ClassWorkspaceSection>(() => requestedWorkspaceSection);
   const [classNavigationOpen, setClassNavigationOpen] = useState(false);
   const [showAttendanceCloseConfirm, setShowAttendanceCloseConfirm] = useState(false);
+  const [attendancePhotoScope, setAttendancePhotoScope] = useState<string | null>(null);
   const pendingAttendanceAction = useRef<(() => void) | null>(null);
   const allowAttendanceNavigation = useRef(false);
   const lessonOperationalLoadRequestId = useRef(0);
@@ -808,7 +811,16 @@ export default function ClassDetails() {
   const classGender = cls?.gender || gender;
   const classDays = useMemo(() => cls?.daysOfWeek ?? [], [cls]);
   const classStartTime = cls?.startTime || "-";
-  const promoonAttendanceAvailable = Boolean(cls && isPromoonAttendanceClass(cls.id, cls.organizationId));
+  const activeAttendancePhotoScope = cls && session?.user?.id && classRouteFocused && workspaceSection === "attendance" &&
+    cls.organizationId === activeOrganization?.id ? detailDataScope : null;
+  const currentAttendancePhotoScope = useRef(activeAttendancePhotoScope);
+  useLayoutEffect(() => {
+    currentAttendancePhotoScope.current = activeAttendancePhotoScope;
+    return () => { currentAttendancePhotoScope.current = null; };
+  }, [activeAttendancePhotoScope]);
+  if (attendancePhotoScope && attendancePhotoScope !== activeAttendancePhotoScope) {
+    setAttendancePhotoScope(null);
+  }
   const classDuration = cls?.durationMinutes ?? 60;
 
   const classResponsiveLayout = resolveResponsiveLayout(windowWidth, "dashboard");
@@ -2301,8 +2313,8 @@ export default function ClassDetails() {
   };
 
   const exportRosterPdf = async (format: RosterPdfFormat) => {
-    const usePromoon = format === "promoon";
-    if (!cls || !isRosterExportCurrent() || (usePromoon && !promoonAttendanceAvailable)) return;
+    const useQr = format === "qr";
+    if (!cls || !isRosterExportCurrent()) return;
     if (lessonCalendar.status !== "ready") {
       if (lessonCalendar.status === "error") lessonCalendar.retry();
       showSaveToast({ message: "Consultando o calendário da turma. Tente novamente em instantes." });
@@ -2310,20 +2322,21 @@ export default function ClassDetails() {
     }
     try {
       const options = rosterExportOptions;
-      const includeAttendance = usePromoon || options.includeAttendance;
+      const includeAttendance = options.includeAttendance;
       const monthKey = formatMonthKey(rosterMonthValue);
       const { first, next } = rosterMonthBounds(monthKey);
       const staffScope = { organizationId: cls.organizationId, classIds: [cls.id] };
       const [allStudents, records, heads, staff] = await Promise.all([
         getStudentsByClass(cls.id, { organizationId: cls.organizationId, includeInactive: true }),
-        includeAttendance
+        (useQr || includeAttendance)
           ? getAttendanceExportRecords({ organizationId: cls.organizationId, classIds: [cls.id], startIso: first, endIso: next })
           : [],
         listClassHeadsByClassIds(staffScope),
         listClassStaffIdentitiesByClassIds(staffScope),
       ]);
       if (!isRosterExportCurrent()) return;
-      const list = resolveClassRosterExportStudents(allStudents);
+      const eligibleStudents = resolveClassRosterExportStudents(allStudents);
+      const list = useQr ? orderAttendancePhotoRoster(eligibleStudents) : eligibleStudents;
       const exportDate = new Date().toLocaleDateString("pt-BR");
       const timeParts = parseTime(classStartTime);
       const timeLabel = timeParts ? formatTimeRange(timeParts.hour, timeParts.minute, classDuration) : classStartTime;
@@ -2337,9 +2350,9 @@ export default function ClassDetails() {
         attendanceByStudent.set(record.studentId, marks);
       }
       const periodizationLabel = getBlockForToday(cls);
-      const plans = usePromoon || rosterPlans.length ? rosterPlans : await getTrainingPlans({ classId: cls.id, organizationId: cls.organizationId });
+      const plans = useQr || rosterPlans.length ? rosterPlans : await getTrainingPlans({ classId: cls.id, organizationId: cls.organizationId });
       if (!isRosterExportCurrent()) return;
-      if (!usePromoon && !rosterPlans.length) {
+      if (!useQr && !rosterPlans.length) {
         setRosterPlans(plans);
       }
       const fundamentals = [...rosterFundamentalLabels];
@@ -2370,7 +2383,7 @@ export default function ClassDetails() {
         return {
           index: index + 1,
           studentName: student.name,
-          birthDate: usePromoon ? "" : formatBirthDate(student.birthDate),
+          birthDate: useQr ? "" : formatBirthDate(student.birthDate),
           collegeCourse: options.includeCourse ? (student.collegeCourse ?? "") : "",
           contactLabel: options.includeContact ? contactLabel : "",
           contactPhone: options.includeContact ? contactPhone : "",
@@ -2378,14 +2391,16 @@ export default function ClassDetails() {
         };
       });
 
-      const promoon = usePromoon ? {
-        qrUrl: buildMonthlyAttendanceUrl(cls.id, cls.organizationId, monthKey),
-        logoSource: await import("../../src/pdf/promoon-attendance-logo").then(({ loadPromoonAttendanceLogo }) => loadPromoonAttendanceLogo()),
+      const photoMetadata = useQr ? buildAttendanceSheetMetadata(cls.id, cls.organizationId, monthKey, monthDays, list.map(student => student.id)) : null;
+      const attendanceSheet = useQr ? {
+        qrUrl: buildMonthlyAttendanceUrl(cls.id, cls.organizationId, monthKey, photoMetadata),
+        photoCompatible: Boolean(photoMetadata),
+        institutionLabel: activeOrganization?.name,
       } : undefined;
       if (!isRosterExportCurrent()) return;
       const data = {
         title: "Lista de chamada",
-        className: usePromoon ? className : rosterPdfClassName.trim() || className,
+        className: rosterPdfClassName.trim() || className,
         ageBand: classAgeBand,
         unitLabel: rosterPdfUnitLabel.trim() || unitLabel,
         daysLabel: formatDays(classDays),
@@ -2406,10 +2421,10 @@ export default function ClassDetails() {
         periodizationLabel,
         coachName: resolveRosterProfessorNames(cls, heads, staff),
         rows,
-        promoon,
+        attendanceSheet,
       };
 
-      const fileName = (usePromoon ? "Promoon - " : "") + buildClassRosterPdfFileName({
+      const fileName = (useQr ? "QR - " : "") + buildClassRosterPdfFileName({
         className,
         monthLabel,
         includeAttendance,
@@ -2420,13 +2435,13 @@ export default function ClassDetails() {
       const webDocument = Platform.OS === "web"
         ? await import("../../src/pdf/pdf-runtime").then(({ ClassRosterDocument }) => <ClassRosterDocument data={data} />)
         : undefined;
-      const printTemplate = promoon && !webDocument ? await import("../../src/pdf/templates/promoon-attendance-sheet") : null;
+      const printTemplate = attendanceSheet && !webDocument ? await import("../../src/pdf/templates/attendance-sheet") : null;
       if (!isRosterExportCurrent()) return;
       await exportPdf({
-        html: webDocument ? "" : promoon && printTemplate ? printTemplate.promoonAttendanceSheetHtml(data, promoon) : classRosterHtml(data),
+        html: webDocument ? "" : attendanceSheet && printTemplate ? printTemplate.attendanceSheetHtml(data, attendanceSheet) : classRosterHtml(data),
         fileName,
         webDocument,
-        printSize: printTemplate?.promoonPageSize,
+        printSize: printTemplate?.attendanceSheetPageSize,
       });
       if (!isRosterExportCurrent()) return;
       logAction("Exportar lista da turma", {
@@ -2673,6 +2688,40 @@ export default function ClassDetails() {
     }
   };
 
+  const openAttendancePhoto = activeAttendancePhotoScope ? () => setAttendancePhotoScope(activeAttendancePhotoScope) : undefined;
+  const readAttendancePhotoRoster = async (code: AttendancePhotoCode) => {
+    if (code.classId !== cls.id || code.organizationId !== cls.organizationId) {
+      throw new AttendancePhotoError("A folha é de outra turma.");
+    }
+    const identity = getSessionIdentity();
+    const isCurrent = () => isSessionIdentityCurrent(identity) && currentAttendancePhotoScope.current === activeAttendancePhotoScope;
+    if (!identity.userId || !activeAttendancePhotoScope || !isCurrent()) throw new AttendancePhotoError("Abra a chamada da turma novamente.");
+    const students = await getStudentsByClass(code.classId, { organizationId: code.organizationId, includeInactive: true });
+    if (!isCurrent()) throw new AttendancePhotoError("Abra a chamada da turma novamente.");
+    const roster = orderAttendancePhotoRoster(resolveClassRosterExportStudents(students));
+    if (!matchesAttendancePhotoRoster(code, roster.map(student => student.id))) {
+      throw new AttendancePhotoError("A lista da turma mudou desde a impressão. Gere um novo PDF para identificar as linhas com segurança.");
+    }
+    return roster.map(({ id, name }) => ({ id, name }));
+  };
+
+  const openAttendancePhotoDate = (dateKey: string) => {
+    if (dateKey === selectedLessonDateKey) return true;
+    const nextDate = parseClassWorkspaceRouteDate(dateKey);
+    if (!nextDate || attendanceHasUnstoredChanges || embeddedAttendance.isSaving) return false;
+    selectLessonDate(nextDate);
+    return true;
+  };
+
+  const applyAttendancePhoto = async (dateKey: string, marks: readonly AttendancePhotoStatus[], isReviewCurrent: () => boolean) => {
+    if (!session?.user?.id || !activeAttendancePhotoScope || lessonCalendar.paused.has(dateKey) || dateKey > todayLessonDateKey) return null;
+    const applied = await embeddedAttendance.stagePhotoStatuses({
+      classId: cls.id, organizationId: cls.organizationId, userId: session.user.id, date: dateKey,
+    }, marks, () => currentAttendancePhotoScope.current === activeAttendancePhotoScope && isReviewCurrent());
+    if (applied) showSaveToast({ message: "Marcações preenchidas. Confira e salve a chamada." });
+    return applied;
+  };
+
   const handleOpenVisualTech = () => {
     if (!cls) return;
     router.push({
@@ -2789,6 +2838,7 @@ export default function ClassDetails() {
                 {selectedDatePaused || lessonCalendar.status === "ready" ? "Sem aula nesta data." : lessonCalendar.status === "error" ? "Não foi possível consultar o calendário da turma." : "Consultando calendário…"}
               </Text>
               {!selectedDatePaused && lessonCalendar.status === "error" ? <Button label="Tentar novamente" onPress={lessonCalendar.retry} /> : null}
+              {openAttendancePhoto ? <Button variant="outline" label="Importar foto" onPress={openAttendancePhoto} /> : null}
               {makeupDetail}
             </View>
           ) : (
@@ -2816,6 +2866,7 @@ export default function ClassDetails() {
               onNext={() => handleShiftLessonDate(1)}
               onOpenCalendar={() => setShowLessonDatePicker(true)}
               onOpenReport={handleOpenReport}
+              onImportPhoto={openAttendancePhoto}
               onSetStatus={embeddedAttendance.setStudentStatus}
               onSetDetails={embeddedAttendance.setStudentDetails}
               onSave={() => void handleSaveEmbeddedAttendance()}
@@ -2865,7 +2916,7 @@ export default function ClassDetails() {
           bottom={insets.bottom + 18}
         />
 
-        {compactClassWorkspace && !classNavigationOpen && !showReportModal && !showReportHistory && !showEditModal && !showRosterExportModal && !showWhatsAppSettingsModal ? (
+        {compactClassWorkspace && !classNavigationOpen && !showReportModal && !showReportHistory && !showEditModal && !showRosterExportModal && !showWhatsAppSettingsModal && !attendancePhotoScope ? (
           <ClassNavigationFab
             colors={colors}
             bottom={resolveCopilotCompanionFabBottom(insets.bottom)}
@@ -2874,6 +2925,17 @@ export default function ClassDetails() {
         ) : null}
 
         <ConfirmCloseOverlay visible={showAttendanceCloseConfirm} title="Chamada não salva" message="Descarte as alterações ou continue editando." cancelLabel="Continuar editando" discardLabel="Descartar" showConfirmAction={false} onConfirm={discardAttendanceAndContinue} onDiscard={discardAttendanceAndContinue} onCancel={keepEditingAttendance} />
+
+        {activeAttendancePhotoScope && attendancePhotoScope === activeAttendancePhotoScope ? (
+          <Suspense fallback={null}>
+            <AttendancePhotoModal key={attendancePhotoScope} className={cls.name} currentDate={selectedLessonDateKey}
+              today={todayLessonDateKey} paused={lessonCalendar.paused}
+              attendanceLoading={embeddedAttendance.isLoading || lessonCalendar.status === "loading"}
+              photoReady={embeddedAttendance.photoReady && !attendanceDateBlocked && lessonCalendar.status === "ready"}
+              statusById={embeddedAttendance.statusById} onReadRoster={readAttendancePhotoRoster} onOpenDate={openAttendancePhotoDate}
+              onApply={applyAttendancePhoto} onClose={() => setAttendancePhotoScope(null)} />
+          </Suspense>
+        ) : null}
 
       <ModalSheet
         visible={showReportModal}
@@ -3818,32 +3880,31 @@ export default function ClassDetails() {
             gap: 10,
           }}
         >
-          {promoonAttendanceAvailable ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ busy: rosterPdfBusy === "promoon", disabled: Boolean(rosterPdfBusy) }}
-              disabled={Boolean(rosterPdfBusy)}
-              onPress={() => void downloadRosterPdf("promoon")}
-              style={{
-                opacity: rosterPdfBusy ? 0.55 : 1,
-                flex: stackRosterExportActions ? undefined : 1,
-                minHeight: 48,
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-                borderRadius: 12,
-                backgroundColor: colors.primaryBg,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-              }}
-            >
-              <GoAtletaIcon name="download" size={17} color={colors.primaryText} />
-              <Text style={{ color: colors.primaryText, fontWeight: "700", fontSize: 14 }}>
-                {rosterPdfBusy === "promoon" ? "Gerando PDF…" : "PDF Promoon com QR"}
-              </Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="PDF com QR"
+            accessibilityState={{ busy: rosterPdfBusy === "qr", disabled: Boolean(rosterPdfBusy) }}
+            disabled={Boolean(rosterPdfBusy)}
+            onPress={() => void downloadRosterPdf("qr")}
+            style={{
+              opacity: rosterPdfBusy ? 0.55 : 1,
+              flex: stackRosterExportActions ? undefined : 1,
+              minHeight: 48,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderRadius: 12,
+              backgroundColor: colors.primaryBg,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <GoAtletaIcon name="download" size={17} color={colors.primaryText} />
+            <Text style={{ color: colors.primaryText, fontWeight: "700", fontSize: 14 }}>
+              {rosterPdfBusy === "qr" ? "Gerando PDF…" : "PDF com QR"}
+            </Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Baixar PDF"
@@ -3857,8 +3918,8 @@ export default function ClassDetails() {
               paddingHorizontal: 16,
               paddingVertical: 12,
               borderRadius: 12,
-              backgroundColor: promoonAttendanceAvailable ? colors.card : colors.primaryBg,
-              borderWidth: promoonAttendanceAvailable ? 1 : 0,
+              backgroundColor: colors.card,
+              borderWidth: 1,
               borderColor: colors.primaryBg,
               flexDirection: "row",
               alignItems: "center",
@@ -3866,10 +3927,10 @@ export default function ClassDetails() {
               gap: 8,
             }}
           >
-            <GoAtletaIcon name="download" size={17} color={promoonAttendanceAvailable ? colors.text : colors.primaryText} />
+            <GoAtletaIcon name="download" size={17} color={colors.text} />
               <Text
                 style={{
-                  color: promoonAttendanceAvailable ? colors.text : colors.primaryText,
+                  color: colors.text,
                   fontWeight: "700",
                   fontSize: 14,
                 }}

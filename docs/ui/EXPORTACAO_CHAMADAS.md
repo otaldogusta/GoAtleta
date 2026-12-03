@@ -12,27 +12,49 @@ turma. O XLSX continua usando os dados cadastrados.
 
 O campo **Professor** da lista mensal e do consolidado usa o titular cadastrado na equipe da turma. Quando não há titular identificado, o PDF exibe **Professor não definido**.
 
-### Folha mensal da Promoon com QR code
+### Folha mensal com QR code
 
-Na **Turma Sábado Angels 3**, das 11h às 12h no Capão da Imbuia, escolha o mês em
-**Exportar chamada** e use **PDF Promoon com QR**. A folha A4 em paisagem segue
-o original da Promoon, com marca, nomes, uma coluna por data, C e F, observações,
-linhas livres para experimentais e espaço para a assinatura do professor. As
-marcações registradas no mês saem impressas. Os campos sem registro ficam em branco.
+Na ficha da turma, escolha o mês em **Exportar chamada** e use **PDF com QR**.
+A folha A4 em paisagem traz o nome da instituição, os atletas, uma coluna por
+data, C e F, observações, linhas livres para experimentais e espaço para a
+assinatura do professor. Em **Configurações**, desative **Presenças** para
+imprimir a grade vazia.
 
-O QR da primeira página abre direto o editor de chamada da turma. Depois do
-login, quando necessário, o app carrega a Promoon para quem tem permissão e
-abre a aula mais recente do mês impresso. Se o mês só tiver aulas futuras,
-abre a primeira. A data considera a grade, as reposições confirmadas e as
-chamadas registradas. O professor pode mudar a data pelo calendário do editor
-e lançar presença ou falta pelos botões da chamada.
+O mesmo QR identifica a instituição, a turma, o mês e o ano e aparece em todas
+as páginas da folha mensal. Depois do login, quando necessário, a abertura
+confere o acesso à instituição e à turma e segue direto para o editor de
+chamada. O app seleciona a aula mais recente do mês impresso. Se o mês só tiver
+aulas futuras, abre a primeira. A data considera a grade, as reposições
+confirmadas e as chamadas registradas. O professor pode mudar a data pelo
+calendário do editor e lançar presença ou falta pelos botões da chamada.
 
-O endereço HTTPS leva apenas os identificadores da turma, da instituição e do
-mês. O acesso à turma continua sujeito às permissões vigentes.
+Na aba **Chamada**, use **Importar foto** para abrir a câmera ou a galeria.
+Fotografe uma página inteira por vez e selecione a data impressa. O Go Atleta
+identifica a página, lê as letras C e F no aparelho e apresenta as marcações e as
+pendências para conferência. **Preencher chamada** leva as marcações novas ao
+editor da data. **Salvar chamada** confirma o lançamento.
 
-Em 02/12/2026, o QA web abriu o editor pelo QR após login, mudou a data com a
-seta da chamada, salvou presença e falta fictícias e verificou o bloqueio para
-uma conta externa. Publicação e teste em aparelho físico estão pendentes.
+Células vazias ficam em branco. Letras duvidosas e linhas livres preenchidas
+aparecem para conferência. O preenchimento preserva as marcações já lançadas.
+O salvamento usa a atualização condicional de presença para as linhas editadas,
+rejeitando conflitos quando a chamada muda entre a revisão e a confirmação.
+
+Para a leitura, use uma página exportada para o mês da chamada com os quatro
+pontos das margens visíveis. O QR inclui as datas e identifica a ordem da lista
+da folha. A leitura pede uma nova exportação se essa lista mudar. Folhas
+anteriores ao formato para leitura continuam abrindo a chamada pelo QR. A foto
+é processada localmente. A chamada permanece sujeita ao acesso à instituição e à
+turma.
+
+No piloto, o QA web leu imagens sintéticas retas e inclinadas, sinalizou uma
+linha experimental e rejeitou imagens sem QR ou com a grade recortada.
+
+Na generalização de 02/12/2026, o QA web autenticado usou duas instituições
+fictícias. O QR das duas páginas de uma turma com 34 atletas abriu o editor
+no mês impresso. A conta sem acesso ficou bloqueada. As imagens das duas
+páginas foram lidas na data selecionada, e as quatro marcações reapareceram
+após salvar e recarregar. Os rótulos de exportação e importação foram
+conferidos em `localhost:8081`. A câmera em aparelho físico segue pendente de validação.
 
 ## Composição do relatório consolidado
 

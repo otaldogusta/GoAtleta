@@ -11,6 +11,7 @@ import {
   getAttendanceDraft, onAttendanceDraftAcknowledged, sameAttendanceDraftValue, setAttendanceDraftEdit,
   type AttendanceDraft, type AttendanceDraftScope, type OwnedAttendanceDraft,
 } from "../../db/attendance-draft";
+import { saveReviewedAttendanceEdits } from "../../db/attendance-draft-sync";
 import { useIsOnline } from "../../hooks/use-is-online";
 import { useAttendanceDateGuard } from "./use-attendance-date-guard";
 import { loadEmbeddedAttendance, saveAttendanceRecords, type AttendanceEditorStudent } from "../../db/seed";
@@ -24,6 +25,8 @@ import {
 export type EmbeddedAttendanceStatus = "presente" | "faltou" | undefined;
 export type EmbeddedAttendanceDetails = { note: string; painScore: number };
 export type EmbeddedAttendanceStudent = AttendanceEditorStudent;
+export type AttendancePhotoTarget = { classId: string; organizationId: string; userId: string; date: string };
+export type AttendancePhotoStatus = { studentId: string; status: NonNullable<EmbeddedAttendanceStatus> };
 
 type UseEmbeddedClassAttendanceParams = {
   classId: string;
@@ -99,6 +102,8 @@ type AttendanceEditorScope = AttendanceDraftScope & {
   latestWrite: Promise<AttendanceDraft | null> | null;
   discardInFlight?: Promise<AttendanceDraft | null>;
   unstoredWrites: Map<string, AttendanceDraftWrite>;
+  hasPhotoReview: boolean;
+  photoSaveConflict: boolean;
 };
 
 function hasAttendanceDraftConflict(draft: AttendanceDraft | null, records: Record<string, AttendanceRecord>) {
@@ -140,6 +145,9 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
   const [isSaving, setIsSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [isDraftDurable, setIsDraftDurable] = useState(true);
+  const photoDateKey = `${classId}/${date}`;
+  const [loadedPhotoDateKey, setLoadedPhotoDateKey] = useState<string | null>(null);
+  const [photoStaged, setPhotoStaged] = useState(false);
   const [draftConflict, setDraftConflict] = useState(false);
   const [draftPendingSync, setDraftPendingSync] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +173,8 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     setIsLoading(true);
     setLoadFailed(false);
     setError(null);
+    setLoadedPhotoDateKey(null);
+    setPhotoStaged(false);
 
     try {
       if (localSnapshot && localSnapshot.date !== date) throw new Error("Data da cópia local inválida.");
@@ -199,6 +209,8 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
         draft: activeDraft ? draft : null,
         latestWrite: null,
         unstoredWrites: new Map(),
+        hasPhotoReview: false,
+        photoSaveConflict: false,
       };
       loadedScope.current = scope;
       if (!localSnapshot) {
@@ -206,7 +218,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
           const write = scope.latestWrite;
           const refresh = () => {
             if (loadedScope.current === scope && scope.latestWrite === write &&
-              !scope.unstoredWrites.size && !scope.discardInFlight && !saving.current) void loadAttendance();
+              !scope.unstoredWrites.size && !scope.hasPhotoReview && !scope.discardInFlight && !saving.current) void loadAttendance();
           };
           if (write) void write.then(refresh, () => undefined);
           else refresh();
@@ -214,6 +226,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       }
       editorValues.current = effective;
       setIsDraftDurable(available);
+      if (!snapshot.offline) setLoadedPhotoDateKey(photoDateKey);
       // Private storage references must never reach Image before authorization.
       setStudents(roster.map(({ id, name }) => ({ id, name })));
       if (!localSnapshot && roster.some(student => student.photoUrl?.trim())) {
@@ -251,7 +264,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     } finally {
       if (loadRequestId.current === requestId) setIsLoading(false);
     }
-  }, [classId, date, enabled, localSnapshot]);
+  }, [classId, date, enabled, localSnapshot, photoDateKey]);
 
   useEffect(() => {
     const cancelStart = scheduleEffectTask(() => { void load(); });
@@ -299,6 +312,8 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     editorValues.current = next;
     setStatusById(next.status);
     setDetailsById(next.details);
+    // Keep all edits made during photo review together until Salvar chamada.
+    if (scope.hasPhotoReview) return;
     const offline = scope.offline || !isOnline || globalThis.navigator?.onLine === false ||
       scope.unstoredWrites.get(studentId)?.offline === true;
     setIsDraftDurable(false);
@@ -318,7 +333,7 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       scope.unstoredWrites.delete(studentId);
       const durable = scope.unstoredWrites.size === 0;
       const hasOfflineEdits = Boolean(draft?.edits.some((edit) => edit.offline));
-      const hasConflict = hasAttendanceDraftConflict(draft, recordByStudentId);
+      const hasConflict = scope.photoSaveConflict || hasAttendanceDraftConflict(draft, recordByStudentId);
       if (durable && hasOfflineEdits && !hasConflict && latestOnline.current &&
         globalThis.navigator?.onLine !== false) smartSync.scheduleSyncAfterWrite();
       if (loadedScope.current === scope) {
@@ -348,10 +363,47 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     if (status) editStudent(studentId, status, details);
   }, [editStudent]);
 
+  const photoReady = enabled && loadedPhotoDateKey === photoDateKey && isOnline && isDraftDurable &&
+    !isLoading && !isSaving && !loadFailed && !draftConflict && !draftPendingSync;
+  const stagePhotoStatuses = useCallback(async (
+    target: AttendancePhotoTarget,
+    marks: readonly AttendancePhotoStatus[],
+    isReviewCurrent: () => boolean,
+  ) => {
+    const scope = loadedScope.current;
+    if (!photoReady || !scope || target.classId !== scope.classId || target.date !== scope.date ||
+        target.organizationId !== scope.origin.organizationId || target.userId !== scope.origin.userId) return null;
+    let applied: number | null = null;
+    await guardDate(async () => {
+      await scope.assertCurrent();
+      if (scope !== loadedScope.current || saving.current || scope.discardInFlight || scope.unstoredWrites.size ||
+          scope.draft?.edits.some(edit => edit.offline) ||
+          !latestOnline.current || globalThis.navigator?.onLine === false || !isReviewCurrent()) return;
+      if (marks.some(({ studentId }) => !scope.visibleStudentIds.has(studentId))) return;
+      const next = { ...editorValues.current.status };
+      applied = 0;
+      for (const { studentId, status } of marks) {
+        if (next[studentId]) continue;
+        next[studentId] = status;
+        applied++;
+      }
+      if (!applied) return;
+      scope.hasPhotoReview = true;
+      editorValues.current = { ...editorValues.current, status: next };
+      setStatusById(next);
+      setPhotoStaged(true);
+    });
+    return applied;
+  }, [guardDate, photoReady]);
+
   const discardChanges = useCallback(() => {
     const scope = loadedScope.current;
     if (!scope || scope.discardInFlight) return;
     const previousWrite = scope.latestWrite;
+    const refreshAfterDiscard = scope.photoSaveConflict;
+    scope.hasPhotoReview = false;
+    scope.photoSaveConflict = false;
+    setPhotoStaged(false);
     scope.unstoredWrites.clear();
     const next = { status: { ...baselineStatusById }, details: { ...baselineDetailsById } };
     editorValues.current = next;
@@ -382,13 +434,14 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       setDraftConflict(hasConflict);
       setDraftPendingSync(!hasConflict && Boolean(activeDraft?.edits.some((edit) => edit.offline)));
       setError(remaining ? "O rascunho mudou enquanto você descartava. Confira as marcações." : null);
+      if (refreshAfterDiscard) void load();
     }, () => {
       scope.discardInFlight = undefined;
       if (loadedScope.current === scope && scope.latestWrite === previousWrite) {
         setError("Não foi possível descartar o rascunho no dispositivo.");
       }
     });
-  }, [baselineDetailsById, baselineStatusById, recordByStudentId, students]);
+  }, [baselineDetailsById, baselineStatusById, load, recordByStudentId, students]);
 
   const save = useCallback(async () => {
     const scope = loadedScope.current;
@@ -448,7 +501,17 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
         visibleRecords,
         Object.values(recordByStudentId),
       );
-      const result = await saveAttendanceRecords(classId, date, records, { origin: scope.origin });
+      const savePhotoReview = scope.hasPhotoReview;
+      const result = savePhotoReview
+        ? await saveReviewedAttendanceEdits(scope, students.flatMap(({ id: studentId }) => {
+            const before = attendanceDraftValue(recordByStudentId[studentId]);
+            const status = saveStatus[studentId];
+            const current = status ? { status, ...(saveDetails[studentId] ?? { note: "", painScore: 0 }) } : null;
+            if (sameAttendanceDraftValue(before, current)) return [];
+            const after = current && { ...current, note: current.note.trim() };
+            return sameAttendanceDraftValue(before, after) ? [] : [{ studentId, before, after }];
+          }))
+        : await saveAttendanceRecords(classId, date, records, { origin: scope.origin });
       if (scope !== loadedScope.current) return result;
       if (result.status === "synced") recordAttendanceTiming("attendance.save.confirmed", saveStarted);
       if (draft && draft.origin.userId === scope.origin.userId && draft.origin.organizationId === scope.origin.organizationId) {
@@ -462,6 +525,10 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
         });
       }
       if (scope !== loadedScope.current) return result;
+      if (savePhotoReview) {
+        await load();
+        return result;
+      }
       scope.unstoredWrites.clear();
       scope.draft = null;
       editorValues.current = { status: saveStatus, details: nextDetails };
@@ -474,13 +541,22 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
       setRecordByStudentId(Object.fromEntries(records.map((record) => [record.studentId, record])));
       return result;
     } catch (saveError) {
+      if (scope.hasPhotoReview && saveError instanceof Error && /^Supabase POST error: 409\b/.test(saveError.message)) {
+        const message = "A chamada mudou. Descarte a prévia para carregar os dados atualizados.";
+        if (scope === loadedScope.current) {
+          scope.photoSaveConflict = true;
+          setDraftConflict(true);
+          setError(message);
+        }
+        throw new Error(message);
+      }
       setError("Não foi possível salvar a chamada.");
       throw saveError;
     } finally {
       saving.current = false;
       setIsSaving(false);
     }
-  }, [classId, date, draftConflict, draftPendingSync, enabled, isLoading, loadFailed, localSnapshot, recordByStudentId, students]);
+  }, [classId, date, draftConflict, draftPendingSync, enabled, isLoading, load, loadFailed, localSnapshot, recordByStudentId, students]);
 
   return {
     students,
@@ -489,13 +565,15 @@ export function useEmbeddedClassAttendance({ classId, date, enabled, onGoToday, 
     markedCount,
     hasPersistedAttendance,
     hasChanges,
-    isDraftDurable,
+    isDraftDurable: isDraftDurable && !photoStaged,
     draftConflict,
     draftPendingSync,
     isLoading,
     isSaving,
     loadFailed,
     error,
+    photoReady,
+    stagePhotoStatuses,
     setStudentStatus: (studentId: string, status: Exclude<EmbeddedAttendanceStatus, undefined>) => { void guardDate(() => setStudentStatus(studentId, status)); },
     setStudentDetails: (studentId: string, details: EmbeddedAttendanceDetails) => { void guardDate(() => setStudentDetails(studentId, details)); },
     discardChanges,

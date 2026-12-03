@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import { smartSync } from "../../core/smart-sync";
 import { getActiveOrganizationId } from "../../db/client";
 import { OrganizationProvider } from "../OrganizationProvider";
 import { useOrganization } from "../organization-context";
@@ -30,6 +31,7 @@ const mockPermissions = jest.fn(async (): Promise<{ permissionKey: string; isAll
 const mockForgetResumeTarget = jest.fn();
 const mockOrganizationPatch = jest.fn();
 const mockProfileSave = jest.fn();
+const mockClearLocalReadCaches = jest.fn(async () => {});
 jest.mock("../../db/organization-profile", () => ({
   saveOrganizationProfile: (...args: unknown[]) => mockProfileSave(...args),
 }));
@@ -43,7 +45,7 @@ jest.mock("../../db/client", () => ({
   getActiveOrganizationId: jest.requireActual("../../db/client").getActiveOrganizationId,
   getReadCacheGeneration: () => mockGeneration,
   supabasePatch: (...args: unknown[]) => mockOrganizationPatch(...args),
-  clearLocalReadCaches: async () => undefined,
+  clearLocalReadCaches: () => mockClearLocalReadCaches(),
 }));
 jest.mock("../../core/smart-sync", () => ({
   smartSync: { handleOrganizationSwitch: jest.fn(), resumeSync: jest.fn() },
@@ -181,6 +183,32 @@ it("restores the selected workspace after sign-out for the same account only whi
     organizations = [{ id: "default" }];
     switchAccount("a");
     await expectWorkspace("default");
+    view.unmount();
+  } finally {
+    fetchMock.mockRestore();
+    mockUserId = "";
+  }
+});
+
+it("leaves the active workspace intact if a QR is closed while clearing the read cache", async () => {
+  await AsyncStorage.clear();
+  mockUserId = "a";
+  const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue({
+    ok: true, json: async () => [{ id: "current" }, { id: "requested" }],
+  } as Response);
+  try {
+    const view = renderHook(() => useOrganization(), { wrapper: OrganizationProvider });
+    await waitFor(() => expect(view.result.current.activeOrganizationId).toBe("current"));
+    let finish!: () => void;
+    mockClearLocalReadCaches.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    jest.mocked(smartSync.resumeSync).mockClear();
+    const isStillRequested = jest.fn(() => true);
+    const pending = view.result.current.setActiveOrganizationId("requested", isStillRequested);
+    isStillRequested.mockReturnValue(false);
+    await act(async () => { finish(); await pending; });
+    expect(view.result.current.activeOrganizationId).toBe("current");
+    expect(await getActiveOrganizationId()).toBe("current");
+    expect(smartSync.resumeSync).toHaveBeenCalledTimes(1);
     view.unmount();
   } finally {
     fetchMock.mockRestore();

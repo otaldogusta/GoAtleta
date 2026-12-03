@@ -85,6 +85,7 @@ type ClassAttendanceWorkspacePanelProps = {
   onNext: () => void;
   onOpenCalendar: () => void;
   onOpenReport: () => void;
+  onImportPhoto?: () => void;
   onSetStatus: (studentId: string, status: "presente" | "faltou") => void;
   onSetDetails: (studentId: string, details: EmbeddedAttendanceDetails) => void;
   onSave: () => void;
@@ -140,7 +141,7 @@ function StudentAvatar({ student, colors, dense = false, onOpenPhoto }: { studen
   );
 }
 
-export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, dateLabel, students, statusById, detailsById, markedCount, hasPersistedAttendance = false, hasChanges, isLoading, isSaving, loadFailed = false, error, onRetry, onDiscardDraft, onPrevious, onNext, onOpenCalendar, onOpenReport, onSetStatus, onSetDetails, onSave, floatingSave = true, localDraftOnly = false, allowLocalDetails = false, draftStatus, draftStatusVisible = true, onBindStudentNfc, nfcBindingStudentId = null }: ClassAttendanceWorkspacePanelProps) {
+export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, dateLabel, students, statusById, detailsById, markedCount, hasPersistedAttendance = false, hasChanges, isLoading, isSaving, loadFailed = false, error, onRetry, onDiscardDraft, onPrevious, onNext, onOpenCalendar, onOpenReport, onImportPhoto, onSetStatus, onSetDetails, onSave, floatingSave = true, localDraftOnly = false, allowLocalDetails = false, draftStatus, draftStatusVisible = true, onBindStudentNfc, nfcBindingStudentId = null }: ClassAttendanceWorkspacePanelProps) {
   const { confirm } = useConfirmDialog();
   const { containerRef, onLayout, width } = useContainerResponsiveLayout("content");
   const [selectedStudent, setSelectedStudent] = useState<EmbeddedAttendanceStudent | null>(null);
@@ -150,10 +151,13 @@ export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, 
   const [draftNote, setDraftNote] = useState("");
   const [draftPainScore, setDraftPainScore] = useState(0);
   const [unlockedAttendanceDate, setUnlockedAttendanceDate] = useState<string | null>(null);
-  const stacked = resolveStackedAttendancePanel(width, mobile);
+  const stacked = resolveStackedAttendancePanel(width, mobile) || Boolean(onImportPhoto && mobile && width > 0 && width < 370);
   const compactPanel = compact || mobile;
   const compactDesktop = compactPanel && !mobile;
   const densePanel = dense || compactDesktop;
+  const toolbarButtonStyles = [styles.reportButton, mobile ? styles.reportButtonMobile : compactDesktop ? styles.reportButtonCompact : null,
+    stacked ? styles.toolbarButtonStacked : null, densePanel && !mobile ? styles.reportButtonDense : null];
+  const toolbarButtonLabel = [styles.reportButtonLabel, mobile || densePanel ? styles.reportButtonLabelDense : null, { color: colors.text }];
   const attendanceLocked = isLoading || isSaving || loadFailed;
   const savedEditingUnlocked = unlockedAttendanceDate === dateLabel;
   const savedAttendanceProtected = hasPersistedAttendance && !hasChanges && !savedEditingUnlocked;
@@ -270,9 +274,16 @@ export function ClassAttendanceWorkspacePanel({ colors, compact, mobile, dense, 
             ) : null}
           </View>
           {!localDraftOnly ? <View style={[styles.toolbarButtons, mobile ? styles.toolbarButtonsMobile : null, stacked ? styles.toolbarButtonsStacked : null]}>
-            <Pressable onPress={onOpenReport} hitSlop={mobile ? 2 : undefined} accessibilityRole="button" accessibilityLabel="Abrir relatório" style={({ pressed }) => [styles.reportButton, mobile ? styles.reportButtonMobile : compactDesktop ? styles.reportButtonCompact : null, stacked ? styles.toolbarButtonStacked : null, densePanel && !mobile ? styles.reportButtonDense : null, { borderColor: colors.border, opacity: pressed ? 0.72 : 1 }]}>
+            {onImportPhoto ? (
+              <Pressable onPress={onImportPhoto} accessibilityRole="button" accessibilityLabel="Importar foto"
+                style={({ pressed }) => [...toolbarButtonStyles, { borderColor: colors.border, opacity: pressed ? 0.72 : 1 }]}>
+                <GoAtletaIcon name="camera" size={16} color={colors.text} />
+                <Text style={toolbarButtonLabel}>Importar foto</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={onOpenReport} hitSlop={mobile ? 2 : undefined} accessibilityRole="button" accessibilityLabel="Abrir relatório" style={({ pressed }) => [...toolbarButtonStyles, { borderColor: colors.border, opacity: pressed ? 0.72 : 1 }]}>
               <GoAtletaIcon name="document" size={16} color={colors.text} />
-              <Text style={[styles.reportButtonLabel, mobile || densePanel ? styles.reportButtonLabelDense : null, { color: colors.text }]}>Abrir relatório</Text>
+              <Text style={toolbarButtonLabel}>Abrir relatório</Text>
             </Pressable>
             {!floatingSave ? <Pressable
               onPress={onSave}

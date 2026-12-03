@@ -20,11 +20,11 @@ export function useAttendanceDateGuard(classId: string, date: string, enabled: b
     return () => { generation.current += 1; };
   }, [classId, date, enabled]);
 
-  return useCallback(async (action: () => void) => {
+  return useCallback(async (action: () => void | Promise<void>) => {
     if (!enabled || !classId || !date || pending.current) return;
     const today = todayKey();
     const key = `${classId}:${date}:${today}`;
-    if (date === today || approved.current === key) { action(); return; }
+    if (date === today || approved.current === key) return action();
     const requestGeneration = generation.current;
     pending.current = true;
     try {
@@ -39,7 +39,7 @@ export function useAttendanceDateGuard(classId: string, date: string, enabled: b
         onConfirm: () => {
           if (generation.current !== requestGeneration || todayKey() !== today) return;
           approved.current = key;
-          action();
+          return action();
         },
       });
     } finally {

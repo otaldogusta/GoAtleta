@@ -3,7 +3,7 @@ import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer/lib/react-pdf.browser";
 import type { ClassRosterPdfData, ClassRosterRow } from "./templates/class-roster";
 import { attendanceFontFamily } from "./attendance-font.web";
-import { PromoonAttendanceDocument } from "./promoon-attendance-document.web";
+import { AttendanceSheetDocument } from "./attendance-sheet-document.web";
 
 const styles = StyleSheet.create({
   page: {
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
 });
 
 export function ClassRosterDocument({ data }: { data: ClassRosterPdfData }) {
-  if (data.promoon) return <PromoonAttendanceDocument data={data} options={data.promoon} />;
+  if (data.attendanceSheet) return <AttendanceSheetDocument data={data} options={data.attendanceSheet} />;
 
   const showAttendance = data.includeAttendance !== false;
   const showBirthDate = data.includeBirthDate !== false;

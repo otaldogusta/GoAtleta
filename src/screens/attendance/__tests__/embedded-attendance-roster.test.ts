@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEmbeddedClassAttendance } from "../use-embedded-class-attendance";
 import { loadEmbeddedAttendance, saveAttendanceRecords } from "../../../db/seed";
+import { saveReviewedAttendanceEdits } from "../../../db/attendance-draft-sync";
 import { getStudentPhotoAccessUrl } from "../../../api/student-photo-storage";
 import type { AttendanceRecord, Student } from "../../../core/models";
 import {
@@ -12,6 +13,7 @@ import {
 jest.mock("../../../db/seed", () => ({
   loadEmbeddedAttendance: jest.fn(), saveAttendanceRecords: jest.fn(),
 }));
+jest.mock("../../../db/attendance-draft-sync", () => ({ saveReviewedAttendanceEdits: jest.fn() }));
 jest.mock("../../../api/student-photo-storage", () => ({ getStudentPhotoAccessUrl: jest.fn() }));
 jest.mock("../use-attendance-date-guard", () => ({useAttendanceDateGuard: () => (run: () => void) => run()}));
 jest.mock("../../../hooks/schedule-effect-task", () => ({scheduleEffectTask: (run: () => void) => {run(); return () => undefined;}}));
@@ -67,6 +69,40 @@ test.each(["synced", "queued"] as const)("records local commit timings and disti
   } finally {
     measure.mockRestore();
   }
+});
+
+test("keeps a photo and later edits out of the queue until saving only changed rows", async () => {
+  const original = { ...existingRecord, studentId: "saved", date, note: " nota preservada " };
+  dayRecords = [original];
+  jest.mocked(loadEmbeddedAttendance).mockImplementation(async () => ({
+    students: [{ id: "active", name: "Ana" }, { id: "saved", name: "Bia" }, { id: "other", name: "Clara" }],
+    records: dayRecords, origin, assertCurrent, offline: false,
+  }));
+  jest.mocked(saveReviewedAttendanceEdits).mockResolvedValueOnce({ status: "synced" });
+  const { result, rerender } = renderHook(() => useEmbeddedClassAttendance({ classId: "class", date, enabled: true }));
+  await waitFor(() => expect(result.current.photoReady).toBe(true));
+  const target = { ...origin, classId: "class", date };
+  const photo = [{ studentId: "active", status: "presente" }, { studentId: "saved", status: "presente" }] as const;
+  await act(async () => {
+    expect(await result.current.stagePhotoStatuses({ ...target, organizationId: "foreign" }, photo, () => true)).toBeNull();
+    expect(await result.current.stagePhotoStatuses(target, photo, () => false)).toBeNull();
+    expect(await result.current.stagePhotoStatuses(target, photo, () => true)).toBe(1);
+  });
+  expect(result.current.statusById).toMatchObject({ active: "presente", saved: "faltou" });
+  expect(result.current.isDraftDurable).toBe(false);
+  expect(saveReviewedAttendanceEdits).not.toHaveBeenCalled();
+  mockOnline = false;
+  rerender({});
+  act(() => result.current.setStudentStatus("other", "faltou"));
+  expect(await getAttendanceDraft("class", date)).toBeNull();
+  mockOnline = true;
+  rerender({});
+  await act(async () => { await result.current.save(); });
+  expect(saveAttendanceRecords).not.toHaveBeenCalled();
+  expect(saveReviewedAttendanceEdits).toHaveBeenCalledWith(expect.objectContaining({ classId: "class", date, origin }), [
+    { studentId: "active", before: null, after: { status: "presente", note: "", painScore: 0 } },
+    { studentId: "other", before: null, after: { status: "faltou", note: "", painScore: 0 } },
+  ]);
 });
 
 test("marks attendance before a slow photo is signed and ignores photos from the previous day", async () => {
