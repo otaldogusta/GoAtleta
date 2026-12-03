@@ -54,10 +54,10 @@ atestação de segurança transferível nem um substituto do smoke autenticado.
 
 ## CI e publicação
 
-No GitHub Actions, **Tests and validation** e **Web build** podem começar juntos
-em runners separados. O primeiro executa a validação completa e o teste de
-concorrência em PostgreSQL. O segundo exporta o app web. **Core checks** reúne
-os resultados e só passa quando ambos terminam com sucesso. O workflow do Expo
+No GitHub Actions, **Tests and validation**, **Web build** e **PostgreSQL concurrency**
+podem começar juntos em três runners. O teste de concorrência usa Node e um
+PostgreSQL isolado em Docker e dispensa a instalação das dependências do app.
+**Core checks** só passa quando os três terminam com sucesso. O workflow do Expo
 aguarda esse resultado antes de publicar. O CI sempre executa os checks,
 independentemente de recibos. Só caches internos de ESLint e Jest são restaurados pelo GitHub
 Actions; dependências, configuração e patches fazem parte da chave. Execuções

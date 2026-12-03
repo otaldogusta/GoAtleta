@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const migration = (name) => readFile(resolve(root, "supabase/migrations", name), "utf8");
@@ -57,6 +56,7 @@ export async function initializeFinanceAuditDatabase(db) {
 }
 
 export async function runFinanceAuditSql() {
+  const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   const checks = [];
   const query = (sql, params = []) => db.query(sql, params);
