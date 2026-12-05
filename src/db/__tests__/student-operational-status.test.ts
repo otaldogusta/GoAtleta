@@ -322,6 +322,30 @@ describe("reactivateStudents", () => {
 });
 
 describe("student financial hydration", () => {
+  const baseline = {
+    id: "student-1",
+    name: "Aluno Teste",
+    organizationId: "org-1",
+    classId: "class-1",
+    age: 12,
+    phone: "",
+    loginEmail: "",
+    guardianName: "",
+    guardianPhone: "",
+    guardianRelation: "",
+    birthDate: "",
+    healthIssue: false,
+    healthIssueNotes: "",
+    medicationUse: true,
+    medicationNotes: "Observação fictícia",
+    healthObservations: "",
+    positionPrimary: "indefinido",
+    positionSecondary: "indefinido",
+    athleteObjective: "base",
+    learningStyle: "misto",
+    createdAt: "2026-01-01T12:00:00.000Z",
+  } as const;
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockReadCache.mockResolvedValue(null);
@@ -330,30 +354,6 @@ describe("student financial hydration", () => {
   });
 
   it("sends only the health groups that changed in a scoped profile edit", async () => {
-    const baseline = {
-      id: "student-1",
-      name: "Aluno Teste",
-      organizationId: "org-1",
-      classId: "class-1",
-      age: 12,
-      phone: "",
-      loginEmail: "",
-      guardianName: "",
-      guardianPhone: "",
-      guardianRelation: "",
-      birthDate: "",
-      healthIssue: false,
-      healthIssueNotes: "",
-      medicationUse: true,
-      medicationNotes: "Observação fictícia",
-      healthObservations: "",
-      positionPrimary: "indefinido",
-      positionSecondary: "indefinido",
-      athleteObjective: "base",
-      learningStyle: "misto",
-      createdAt: "2026-01-01T12:00:00.000Z",
-    } as const;
-
     await updateStudent({ ...baseline, name: "Nome atualizado" }, baseline);
     const [path, namePatch] = mockSupabasePatch.mock.calls[0];
     expect(path).toBe("/students?id=eq.student-1&organization_id=eq.org-1");
@@ -364,6 +364,50 @@ describe("student financial hydration", () => {
     const [, healthPatch] = mockSupabasePatch.mock.calls[1];
     expect(healthPatch).toMatchObject({ medication_use: false, medication_notes: null });
     expect(healthPatch).not.toHaveProperty("health_issue");
+  });
+
+  it.each([
+    { label: "returns no row", rows: [], confirmed: false, fallback: false },
+    { label: "returns the edited student ID", rows: [{ id: baseline.id }], confirmed: true, fallback: false },
+    { label: "returns no row after the schema fallback", rows: [], confirmed: false, fallback: true },
+  ])("requires a row from the scoped profile edit when it $label", async ({ rows, confirmed, fallback }) => {
+    if (fallback) {
+      const client = jest.requireMock<typeof import("../client")>("../client");
+      jest.mocked(client.isMissingColumnInSchemaCache).mockReturnValueOnce(true);
+      mockSupabasePatch.mockRejectedValueOnce(new Error("college_course missing"));
+    }
+    mockSupabasePatch.mockResolvedValueOnce(rows);
+
+    const save = updateStudent({ ...baseline, genderIdentity: "Mulher" }, baseline, { requireWriteConfirmation: true });
+    if (confirmed) {
+      await expect(save).resolves.toBeUndefined();
+    } else {
+      await expect(save).rejects.toThrow("A coordenação pode atualizar esses dados.");
+      expect(mockWriteCache).not.toHaveBeenCalled();
+    }
+
+    expect(mockSupabasePatch).toHaveBeenLastCalledWith(
+      "/students?id=eq.student-1&organization_id=eq.org-1&select=id",
+      expect.objectContaining({ gender_identity: "Mulher" }),
+      { Prefer: "return=representation" },
+      expect.objectContaining({ userId: "user-1" }),
+    );
+    if (fallback) expect(mockSupabasePatch.mock.calls[1][1]).not.toHaveProperty("college_course");
+  });
+
+  it("omits CPF and gender already confirmed by the personal profile write", async () => {
+    mockSupabasePatch.mockResolvedValueOnce([{ id: baseline.id }]);
+
+    await updateStudent(
+      { ...baseline, cpfMasked: null, genderIdentity: "Mulher", rg: "123456" },
+      baseline,
+      { requireWriteConfirmation: true, preserveCpfAndGender: true },
+    );
+
+    const payload = mockSupabasePatch.mock.calls[0][1];
+    expect(payload).toHaveProperty("rg", "123456");
+    expect(payload).not.toHaveProperty("cpf_input");
+    expect(payload).not.toHaveProperty("gender_identity");
   });
 
   it("creates every athlete with a protected initial status of unknown", async () => {

@@ -82,6 +82,7 @@ import {
 import { getClasses } from "../src/db/seed";
 import { updateStudent } from "../src/db/students";
 import { setMyStudentPhoto } from "../src/api/student-self-photo";
+import { saveMyStudentPersonalProfile } from "../src/api/student-self-personal-profile";
 import { useStudentProfilePhoto } from "../src/hooks/use-student-profile-photo";
 import {
   canManageGlobalAcademicKnowledge,
@@ -108,7 +109,7 @@ import { useAppTheme } from "../src/ui/app-theme";
 import { FloatingSaveBar } from "../src/ui/FloatingSaveBar";
 import { AnimatedFieldDetails } from "../src/ui/AnimatedFieldDetails";
 import { PostalAddressField } from "../src/ui/PostalAddressField";
-import { maskCpf, validateCpf } from "../src/utils/cpf";
+import { maskCpf, maskCpfSafe, normalizeCpfDigits, validateCpf } from "../src/utils/cpf";
 import { PositionPicker } from "../src/ui/PositionPicker";
 import { CLASS_MODALITY_OPTIONS } from "../src/core/class-modality";
 import { useAthleteModalities } from "../src/screens/student/useAthleteModalities";
@@ -220,6 +221,23 @@ const resolvePhoneDraft = (value?: string | null) => {
       ? (country.code === "BR" ? formatStudentPhone(localDigits) : localDigits)
       : "",
   };
+};
+
+const EMPTY_MOBILE_PROFILE = {
+  name: "",
+  birth: "",
+  phone: "",
+  cpf: "",
+  rg: "",
+  address: "",
+  genderIdentity: "",
+  guardianName: "",
+  guardianPhone: "",
+  guardianRelation: "",
+  countryCode: "+55",
+  countryIso: "BR",
+  guardianCountryCode: "+55",
+  guardianCountryIso: "BR",
 };
 
 const parseStudentBirthDate = (value: string) => {
@@ -639,6 +657,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     role: userRole,
     availableRoles,
     student,
+    loading: profileRoleLoading,
     familyContexts,
     refresh: refreshRole,
     setActiveRole,
@@ -745,20 +764,11 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   const [mobileGuardianCountryCode, setMobileGuardianCountryCode] = useState("+55");
   const [mobileGuardianCountryIso, setMobileGuardianCountryIso] = useState("BR");
   const [mobileGuardianCountrySearch, setMobileGuardianCountrySearch] = useState("");
-  const [mobileProfileBaseline, setMobileProfileBaseline] = useState({
-    name: "",
-    birth: "",
-    phone: "",
-    cpf: "",
-    rg: "",
-    address: "",
-    genderIdentity: "",
-    guardianName: "",
-    guardianPhone: "",
-    guardianRelation: "",
-    countryCode: "+55",
-    guardianCountryCode: "+55",
-  });
+  const [mobileProfileBaseline, setMobileProfileBaseline] = useState(EMPTY_MOBILE_PROFILE);
+  const mobileProfileBaselineRef = useRef(EMPTY_MOBILE_PROFILE);
+  const mobileProfileOwnerRef = useRef("");
+  const professionalProfileReadState = useRef<"loading" | "ready" | "failed">("loading");
+  const [professionalProfileReadAttempt, setProfessionalProfileReadAttempt] = useState(0);
   const [mobileCountryMenuOpen, setMobileCountryMenuOpen] = useState(false);
   const [mobileGuardianCountryMenuOpen, setMobileGuardianCountryMenuOpen] = useState(false);
   const [mobileCountryMenuLayout, setMobileCountryMenuLayout] = useState<{
@@ -774,12 +784,13 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     height: number;
   } | null>(null);
   const [savingMobileProfile, setSavingMobileProfile] = useState(false);
+  const mobileProfileSaveInFlight = useRef(false);
   const [mobileRequiredValidationAttempted, setMobileRequiredValidationAttempted] = useState(false);
   const [pendingPhoneVerification, setPendingPhoneVerification] = useState("");
-  const phoneCodeInputRef = useRef<TextInput | null>(null);
-  const phoneConfirmationInFlight = useRef(false);
+  const phoneVerificationInFlight = useRef(false);
   const [showPhoneVerificationModal, setShowPhoneVerificationModal] = useState(false);
   const [phoneVerificationCode, setPhoneVerificationCode] = useState("");
+  const [phoneCodeFocused, setPhoneCodeFocused] = useState(false);
   const [phoneVerificationError, setPhoneVerificationError] = useState<string | null>(null);
   const [requestingPhoneVerification, setRequestingPhoneVerification] = useState(false);
   const [phoneVerificationRetryUntil, setPhoneVerificationRetryUntil] = useState(0);
@@ -804,6 +815,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     medicationNotes: "",
     healthObservations: "",
   });
+  const mobileSportsSource = useRef("");
   const [savingMobileSports, setSavingMobileSports] = useState(false);
   const [profileMenuAnchor, setProfileMenuAnchor] = useState<{
     top: number;
@@ -1428,84 +1440,90 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     return { first, last };
   }, [currentAccountName, selectedProfilePreview, student?.name]);
   const displayName = [nameParts.first, nameParts.last].filter(Boolean).join(" ");
+  const authenticatedPhone = getConfirmedPhone(session?.user);
+  const profileUserId = session?.user?.id;
+  const mobileProfileOwner = profileUserId ? `${profileUserId}:${student?.id ?? ""}` : "";
+  const professionalProfileOwner = student || (isStudentMobileProfile && profileRoleLoading) ? "" : mobileProfileOwner;
+
+  const commitMobileProfileBaseline = useCallback((updates: Partial<typeof EMPTY_MOBILE_PROFILE>) => {
+    const baseline = { ...mobileProfileBaselineRef.current, ...updates };
+    mobileProfileBaselineRef.current = baseline;
+    setMobileProfileBaseline(baseline);
+  }, []);
+
+  const reconcileMobileProfile = useCallback((updates: Partial<typeof EMPTY_MOBILE_PROFILE>, reset = false) => {
+    const previous = mobileProfileBaselineRef.current;
+    const next = { ...(reset ? EMPTY_MOBILE_PROFILE : previous), ...updates };
+    const keepEditedValue = (field: keyof typeof next) => (draft: string) =>
+      reset || draft === previous[field] ? next[field] : draft;
+
+    setMobileNameDraft(keepEditedValue("name"));
+    setMobileBirthDraft(keepEditedValue("birth"));
+    setMobilePhoneDraft(keepEditedValue("phone"));
+    setMobileCpfDraft(keepEditedValue("cpf"));
+    setMobileRgDraft(keepEditedValue("rg"));
+    setMobileAddressDraft(keepEditedValue("address"));
+    setMobileGenderIdentityDraft(keepEditedValue("genderIdentity"));
+    setMobileGuardianNameDraft(keepEditedValue("guardianName"));
+    setMobileGuardianPhoneDraft(keepEditedValue("guardianPhone"));
+    setMobileGuardianRelationDraft(keepEditedValue("guardianRelation"));
+    setMobileCountryCode(keepEditedValue("countryCode"));
+    setMobileCountryIso(keepEditedValue("countryIso"));
+    setMobileGuardianCountryCode(keepEditedValue("guardianCountryCode"));
+    setMobileGuardianCountryIso(keepEditedValue("guardianCountryIso"));
+    commitMobileProfileBaseline(next);
+  }, [commitMobileProfileBaseline]);
 
   useEffect(() => {
+    if (profileRoleLoading && !student && mobileProfileOwnerRef.current.startsWith(`${profileUserId}:`)) return;
+    const ownerChanged = mobileProfileOwnerRef.current !== mobileProfileOwner;
+    mobileProfileOwnerRef.current = mobileProfileOwner;
     const resolvedName = student?.name || currentAccountName;
-    const authenticatedPhone = getConfirmedPhone(session?.user);
-    const primaryPhoneDraft = resolvePhoneDraft(student?.phone || authenticatedPhone);
-    const guardianPhoneDraft = resolvePhoneDraft(student?.guardianPhone);
-    const nextValues = {
+    const primaryPhoneDraft = resolvePhoneDraft(authenticatedPhone || student?.phone);
+    const accountValues = {
+      ...primaryPhoneDraft,
       name: resolvedName === PROFILE_NAME_FALLBACK ? "" : resolvedName,
-      birth: student?.birthDate && formatStudentBirthDate(student.birthDate) !== "Não informada" ? formatStudentBirthDate(student.birthDate) : "",
-      phone: primaryPhoneDraft.phone,
-      cpf: student?.cpfMasked ?? "",
-      rg: student?.rg ?? "",
-      address: student?.address ?? "",
-      genderIdentity: student?.genderIdentity ?? "",
-      guardianName: student?.guardianName ?? "",
-      guardianPhone: guardianPhoneDraft.phone,
-      guardianRelation: student?.guardianRelation ?? "",
-      countryCode: primaryPhoneDraft.countryCode,
-      guardianCountryCode: guardianPhoneDraft.countryCode,
     };
-    // Reconcile the editable draft when the authenticated profile changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMobileNameDraft(nextValues.name);
-    setMobileBirthDraft(nextValues.birth);
-    setMobilePhoneDraft(nextValues.phone);
-    setMobileCpfDraft(nextValues.cpf);
-    setMobileRgDraft(nextValues.rg);
-    setMobileAddressDraft(nextValues.address);
-    setMobileGenderIdentityDraft(nextValues.genderIdentity);
-    setMobileGuardianNameDraft(nextValues.guardianName);
-    setMobileGuardianPhoneDraft(nextValues.guardianPhone);
-    setMobileGuardianRelationDraft(nextValues.guardianRelation);
-    setMobileCountryCode(nextValues.countryCode);
-    setMobileCountryIso(primaryPhoneDraft.countryIso);
-    setMobileGuardianCountryCode(nextValues.guardianCountryCode);
-    setMobileGuardianCountryIso(guardianPhoneDraft.countryIso);
-    setMobileProfileBaseline(nextValues);
-  }, [currentAccountName, session?.user, student]);
+    const guardianPhoneDraft = resolvePhoneDraft(student?.guardianPhone);
+    const studentValues = student ? {
+      birth: student.birthDate ? formatStudentBirthDate(student.birthDate) : "",
+      cpf: student.cpfMasked ?? "",
+      rg: student.rg ?? "",
+      address: student.address ?? "",
+      genderIdentity: student.genderIdentity ?? "",
+      guardianName: student.guardianName ?? "",
+      guardianPhone: guardianPhoneDraft.phone,
+      guardianRelation: student.guardianRelation ?? "",
+      guardianCountryCode: guardianPhoneDraft.countryCode,
+      guardianCountryIso: guardianPhoneDraft.countryIso,
+    } : undefined;
+    reconcileMobileProfile({ ...accountValues, ...studentValues }, ownerChanged);
+  }, [authenticatedPhone, currentAccountName, mobileProfileOwner, profileRoleLoading, profileUserId, reconcileMobileProfile, student]);
 
   useEffect(() => {
-    if (student || !session?.user?.id) return;
+    if (!professionalProfileOwner) return;
+    professionalProfileReadState.current = "loading";
     let active = true;
     void getMyProfessionalProfile()
       .then((profile) => {
         if (!active) return;
-        const authenticatedPhone = resolvePhoneDraft(getConfirmedPhone(session.user));
-        const nextValues = {
-          name: currentAccountName === PROFILE_NAME_FALLBACK ? "" : currentAccountName,
+        reconcileMobileProfile({
           birth: profile.birthDate ? formatStudentBirthDate(profile.birthDate) : "",
-          phone: authenticatedPhone.phone,
           cpf: profile.cpfMasked,
           rg: profile.rg,
           address: profile.address,
           genderIdentity: profile.genderIdentity,
-          guardianName: "",
-          guardianPhone: "",
-          guardianRelation: "",
-          countryCode: authenticatedPhone.countryCode,
-          guardianCountryCode: "+55",
-        };
-        setMobileNameDraft(nextValues.name);
-        setMobileBirthDraft(nextValues.birth);
-        setMobilePhoneDraft(nextValues.phone);
-        setMobileCpfDraft(nextValues.cpf);
-        setMobileRgDraft(nextValues.rg);
-        setMobileAddressDraft(nextValues.address);
-        setMobileGenderIdentityDraft(nextValues.genderIdentity);
-        setMobileCountryCode(nextValues.countryCode);
-        setMobileCountryIso(authenticatedPhone.countryIso);
-        setMobileProfileBaseline(nextValues);
+        });
+        professionalProfileReadState.current = "ready";
       })
-      .catch((error) => {
-        if (active) console.warn("Professional profile unavailable", getFriendlyErrorMessage(error));
+      .catch(() => {
+        if (active) professionalProfileReadState.current = "failed";
       });
     return () => { active = false; };
-  }, [currentAccountName, session?.user, student]);
+  }, [professionalProfileOwner, professionalProfileReadAttempt, reconcileMobileProfile]);
 
   useEffect(() => {
+    if (profileRoleLoading && !student && mobileProfileOwnerRef.current.startsWith(`${profileUserId}:`)) return;
     const nextValues = {
       position: student?.positionPrimary ?? "indefinido",
       secondaryPosition: student?.positionSecondary ?? "indefinido",
@@ -1515,8 +1533,9 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       medicationNotes: student?.medicationNotes ?? "",
       healthObservations: student?.healthObservations ?? "",
     };
-    // Reconcile the sports draft when a different athlete profile is loaded.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const source = JSON.stringify([mobileProfileOwner, nextValues]);
+    if (mobileSportsSource.current === source) return;
+    mobileSportsSource.current = source;
     setMobilePositionDraft(nextValues.position);
     setMobileSecondaryPositionDraft(nextValues.secondaryPosition);
     setMobileHealthIssueDraft(nextValues.healthIssue);
@@ -1525,7 +1544,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     setMobileMedicationNotesDraft(nextValues.medicationNotes);
     setMobileHealthObservationsDraft(nextValues.healthObservations);
     setMobileSportsBaseline(nextValues);
-  }, [student]);
+  }, [mobileProfileOwner, profileRoleLoading, profileUserId, student]);
 
   const profileDisplay = useMemo(() => {
     if (selectedProfilePreview === "professor") {
@@ -2152,7 +2171,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   const mobileGuardianPhoneE164 = mobileGuardianPhoneDraft.replace(/\D/g, "")
     ? `+${mobileGuardianCountryCode.replace(/\D/g, "")}${mobileGuardianPhoneDraft.replace(/\D/g, "")}`
     : "";
-  const verifiedPhoneE164 = getConfirmedPhone(session?.user);
+  const verifiedPhoneE164 = authenticatedPhone;
   const isDisplayedPhoneVerified = Boolean(
     mobilePhoneE164 && verifiedPhoneE164 && mobilePhoneE164 === verifiedPhoneE164,
   );
@@ -2186,22 +2205,23 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         ? null
         : "Confira o CPF informado.",
   };
-  const mobileProfileHasRequiredErrors = Object.values(mobileRequiredFieldErrors).some(Boolean);
   const mobileAddressHasChanges = mobileAddressDraft.trim() !== mobileProfileBaseline.address.trim();
-  const mobileProfileHasChanges = Boolean(
+  const mobilePhoneHasChanges = mobilePhoneDraft.trim() !== mobileProfileBaseline.phone.trim()
+    || mobileCountryCode !== mobileProfileBaseline.countryCode;
+  const mobileCpfHasChanges = mobileCpfDraft.trim() !== mobileProfileBaseline.cpf.trim();
+  const mobileGenderHasChanges = mobileGenderIdentityDraft.trim() !== mobileProfileBaseline.genderIdentity.trim();
+  const mobileOtherProfileHasChanges = Boolean(
     mobileNameDraft.trim() !== mobileProfileBaseline.name.trim()
       || mobileBirthDraft.trim() !== mobileProfileBaseline.birth.trim()
-      || mobilePhoneDraft.trim() !== mobileProfileBaseline.phone.trim()
-      || mobileCpfDraft.trim() !== mobileProfileBaseline.cpf.trim()
+      || mobilePhoneHasChanges
       || mobileRgDraft.trim() !== mobileProfileBaseline.rg.trim()
       || mobileAddressHasChanges
-      || mobileGenderIdentityDraft.trim() !== mobileProfileBaseline.genderIdentity.trim()
       || mobileGuardianNameDraft.trim() !== mobileProfileBaseline.guardianName.trim()
       || mobileGuardianPhoneDraft.trim() !== mobileProfileBaseline.guardianPhone.trim()
       || mobileGuardianRelationDraft.trim() !== mobileProfileBaseline.guardianRelation.trim()
-      || mobileCountryCode !== mobileProfileBaseline.countryCode
       || mobileGuardianCountryCode !== mobileProfileBaseline.guardianCountryCode,
   );
+  const mobileProfileHasChanges = mobileOtherProfileHasChanges || mobileCpfHasChanges || mobileGenderHasChanges;
   const mobileSportsHasChanges = Boolean(
     mobilePositionDraft !== mobileSportsBaseline.position
       || mobileSecondaryPositionDraft !== mobileSportsBaseline.secondaryPosition
@@ -2211,6 +2231,14 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       || mobileMedicationNotesDraft.trim() !== mobileSportsBaseline.medicationNotes.trim()
       || mobileHealthObservationsDraft.trim() !== mobileSportsBaseline.healthObservations.trim(),
   );
+  const savingMyStudentPersonalFields = isStudentMobileProfile
+    && Boolean(profileUserId && student?.studentUserId === profileUserId)
+    && (mobileCpfHasChanges || mobileGenderHasChanges);
+  const mobileOtherProfileHasRequiredErrors = Boolean(
+    mobileRequiredFieldErrors.name || mobileRequiredFieldErrors.birthDate || mobileRequiredFieldErrors.phone,
+  );
+  const mobileProfileHasRequiredErrors = (mobileCpfHasChanges && Boolean(mobileRequiredFieldErrors.cpf))
+    || (!savingMyStudentPersonalFields && mobileOtherProfileHasRequiredErrors);
   const mobileSecurityHasChanges = Boolean(
     securityContactDraft.trim() !== accountSecurity.securityContactEmail.trim()
         || newPassword
@@ -2243,7 +2271,16 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
   }, [mobileHasUnsavedChanges]);
 
   const saveMobileStudentProfile = async () => {
-    if (savingMobileProfile) return;
+    if (mobileProfileSaveInFlight.current) return false;
+    if (!student && (profileRoleLoading || professionalProfileReadState.current !== "ready")) {
+      const retrying = !profileRoleLoading && professionalProfileReadState.current === "failed";
+      if (retrying) setProfessionalProfileReadAttempt((attempt) => attempt + 1);
+      showSaveToast({
+        message: retrying ? "Buscando os dados do perfil novamente. Aguarde para salvar." : "Aguarde o carregamento do perfil para salvar.",
+        variant: "error",
+      });
+      return false;
+    }
     if (!student && (mobileSportsHasChanges || mobileGuardianNameDraft.trim() !== mobileProfileBaseline.guardianName.trim() || mobileGuardianPhoneDraft.trim() !== mobileProfileBaseline.guardianPhone.trim() || mobileGuardianRelationDraft.trim() !== mobileProfileBaseline.guardianRelation.trim())) {
       showSaveToast({
         message: "Vincule um cadastro de atleta antes de salvar responsável, posições ou saúde.",
@@ -2252,9 +2289,13 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       return false;
     }
     const normalizedName = mobileNameDraft.trim();
+    const submittedCpf = mobileCpfDraft.trim();
+    const submittedGenderIdentity = mobileGenderIdentityDraft.trim();
     const birthDate = parseStudentBirthDate(mobileBirthDraft);
     const phoneDigits = mobilePhoneDraft.replace(/\D/g, "");
     const guardianPhoneDigits = mobileGuardianPhoneDraft.replace(/\D/g, "");
+    const guardianPhoneHasError = guardianPhoneDigits.length > 0
+      && (guardianPhoneDigits.length < 6 || guardianPhoneDigits.length > 15);
     setMobileRequiredValidationAttempted(true);
     if (mobileProfileHasRequiredErrors) {
       setMobileExpandedSection("personal");
@@ -2265,23 +2306,64 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
       });
       return false;
     }
-    if (guardianPhoneDigits && (guardianPhoneDigits.length < 6 || guardianPhoneDigits.length > 15)) {
+    if (!savingMyStudentPersonalFields && guardianPhoneHasError) {
       showSaveToast({ message: "Confira o celular do responsável.", variant: "error" });
       return false;
     }
+    let personalProfileReceipt: Awaited<ReturnType<typeof saveMyStudentPersonalProfile>> | null = null;
+    const showPartialProfileSave = (message: string) => {
+      const savedFields = mobileCpfHasChanges && mobileGenderHasChanges ? "CPF e gênero salvos."
+        : mobileCpfHasChanges ? "CPF salvo." : "Gênero salvo.";
+      showSaveToast({ message: `${savedFields} Os outros dados continuam em edição. ${message}`, variant: "warning" });
+    };
+    mobileProfileSaveInFlight.current = true;
     setSavingMobileProfile(true);
     try {
+      if (student && savingMyStudentPersonalFields) {
+        const saved = await saveMyStudentPersonalProfile(student.id, {
+          cpfInput: mobileCpfHasChanges ? normalizeCpfDigits(submittedCpf) : null,
+          genderIdentity: mobileGenderHasChanges ? submittedGenderIdentity : null,
+        });
+        if (mobileProfileOwnerRef.current !== mobileProfileOwner) return false;
+        personalProfileReceipt = saved;
+
+        const confirmedValues: Partial<typeof EMPTY_MOBILE_PROFILE> = {};
+        if (mobileCpfHasChanges) {
+          confirmedValues.cpf = saved.cpfMasked;
+          setMobileCpfDraft((draft) => draft.trim() === submittedCpf ? saved.cpfMasked : draft);
+        }
+        if (mobileGenderHasChanges) {
+          confirmedValues.genderIdentity = saved.genderIdentity;
+          setMobileGenderIdentityDraft((draft) => draft.trim() === submittedGenderIdentity ? saved.genderIdentity : draft);
+        }
+        commitMobileProfileBaseline(confirmedValues);
+        if (!mobileOtherProfileHasChanges && !mobileSportsHasChanges) {
+          await refreshRole({ silent: true });
+          setMobileRequiredValidationAttempted(false);
+          return true;
+        }
+        if (mobileOtherProfileHasRequiredErrors || guardianPhoneHasError) {
+          setMobileExpandedSection(mobileOtherProfileHasRequiredErrors ? "personal" : "guardian");
+          showPartialProfileSave(mobileOtherProfileHasRequiredErrors
+            ? "Revise os campos destacados." : "Confira o celular do responsável.");
+          await refreshRole({ silent: true });
+          return false;
+        }
+      }
+      const cpfForStudentSave = personalProfileReceipt?.cpfMasked ?? submittedCpf;
+      const genderForStudentSave = personalProfileReceipt?.genderIdentity ?? submittedGenderIdentity;
       if (student) {
+        const editedPhone = phoneDigits ? `${mobileCountryCode.replace(/\D/g, "")}${phoneDigits}` : "";
         await updateStudent({
           ...student,
           name: normalizedName || student.name,
           birthDate: birthDate ?? "",
           age: birthDate ? ageFromBirthDate(birthDate) : student.age,
-          phone: phoneDigits ? `${mobileCountryCode.replace(/\D/g, "")}${phoneDigits}` : "",
-          cpfMasked: mobileCpfDraft.trim() || null,
+          phone: mobilePhoneHasChanges ? editedPhone : student.phone,
+          cpfMasked: cpfForStudentSave || null,
           rg: mobileRgDraft.trim() || null,
           address: mobileAddressDraft.trim(),
-          genderIdentity: mobileGenderIdentityDraft.trim(),
+          genderIdentity: genderForStudentSave,
           guardianName: mobileGuardianNameDraft.trim(),
           guardianPhone: mobileGuardianPhoneE164,
           guardianRelation: mobileGuardianRelationDraft.trim(),
@@ -2292,52 +2374,66 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
           medicationUse: mobileMedicationUseDraft,
           medicationNotes: mobileMedicationUseDraft ? mobileMedicationNotesDraft.trim() : "",
           healthObservations: mobileHealthObservationsDraft.trim(),
+        }, student, {
+          requireWriteConfirmation: true,
+          preserveCpfAndGender: personalProfileReceipt !== null,
         });
       } else {
-        const cpfWasPreserved = mobileCpfDraft === mobileProfileBaseline.cpf
+        const cpfWasPreserved = submittedCpf === mobileProfileBaseline.cpf
           && mobileProfileBaseline.cpf.includes("*");
         await saveMyProfessionalProfile({
           birthDate,
-          cpfInput: cpfWasPreserved ? null : mobileCpfDraft,
+          cpfInput: cpfWasPreserved ? null : submittedCpf,
           rg: mobileRgDraft.trim(),
           address: mobileAddressDraft.trim(),
-          genderIdentity: mobileGenderIdentityDraft.trim(),
+          genderIdentity: submittedGenderIdentity,
         });
       }
       if (normalizedName && normalizedName !== currentAccountName) await updateProfileName(normalizedName);
-      await refreshRole();
-      setMobileProfileBaseline({
+      await refreshRole({ silent: true });
+      const savedCpf = cpfForStudentSave.includes("*") ? cpfForStudentSave : maskCpfSafe(cpfForStudentSave);
+      setMobileCpfDraft((draft) => draft.trim() === submittedCpf ? savedCpf : draft);
+      commitMobileProfileBaseline({
         name: normalizedName,
         birth: mobileBirthDraft.trim(),
         phone: mobilePhoneDraft.trim(),
-        cpf: mobileCpfDraft.trim(),
+        cpf: savedCpf,
         rg: mobileRgDraft.trim(),
         address: mobileAddressDraft.trim(),
-        genderIdentity: mobileGenderIdentityDraft.trim(),
+        genderIdentity: genderForStudentSave,
         guardianName: mobileGuardianNameDraft.trim(),
         guardianPhone: mobileGuardianPhoneDraft.trim(),
         guardianRelation: mobileGuardianRelationDraft.trim(),
         countryCode: mobileCountryCode,
+        countryIso: mobileCountryIso,
         guardianCountryCode: mobileGuardianCountryCode,
+        guardianCountryIso: mobileGuardianCountryIso,
       });
       setMobileSportsBaseline({ position: mobilePositionDraft, secondaryPosition: mobileSecondaryPositionDraft, healthIssue: mobileHealthIssueDraft, healthIssueNotes: mobileHealthIssueDraft ? mobileHealthIssueNotesDraft.trim() : "", medicationUse: mobileMedicationUseDraft, medicationNotes: mobileMedicationUseDraft ? mobileMedicationNotesDraft.trim() : "", healthObservations: mobileHealthObservationsDraft.trim() });
       setMobileRequiredValidationAttempted(false);
       return true;
     } catch (error) {
-      showSaveToast({ error, variant: "error" });
+      if (personalProfileReceipt && mobileProfileOwnerRef.current === mobileProfileOwner) {
+        showPartialProfileSave(getFriendlyErrorMessage(error));
+        await refreshRole({ silent: true });
+      } else {
+        showSaveToast({ error, variant: "error" });
+      }
       return false;
     } finally {
+      mobileProfileSaveInFlight.current = false;
       setSavingMobileProfile(false);
     }
   };
 
   const requestMobilePhoneVerification = async () => {
     if (
-      requestingPhoneVerification
+      phoneVerificationInFlight.current
       || phoneVerificationRetrySeconds > 0
       || !mobilePhoneE164
     ) return;
 
+    phoneVerificationInFlight.current = true;
     setRequestingPhoneVerification(true);
     setPhoneVerificationError(null);
     try {
@@ -2351,68 +2447,27 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
     } catch (error) {
       setPhoneVerificationError(getFriendlyErrorMessage(error, "Não foi possível enviar o código."));
     } finally {
+      phoneVerificationInFlight.current = false;
       setRequestingPhoneVerification(false);
     }
   };
 
   const confirmMobilePhone = async (code = phoneVerificationCode) => {
-    if (phoneConfirmationInFlight.current || requestingPhoneVerification || code.length !== 6 || !pendingPhoneVerification) return;
-    phoneConfirmationInFlight.current = true;
-    const birthDate = parseStudentBirthDate(mobileBirthDraft);
+    if (phoneVerificationInFlight.current || !/^\d{6}$/.test(code) || !phoneVerificationRequested) return;
+    phoneVerificationInFlight.current = true;
     setVerifyingPhone(true);
     setPhoneVerificationError(null);
     try {
       await verifyPhoneChange(pendingPhoneVerification, code);
-      if (student) {
-        await updateStudent({
-          ...student,
-          name: mobileNameDraft.trim() || student.name,
-          birthDate: birthDate ?? "",
-          age: birthDate ? ageFromBirthDate(birthDate) : student.age,
-          phone: pendingPhoneVerification.replace(/\D/g, ""),
-          cpfMasked: mobileCpfDraft.trim() || null,
-          rg: mobileRgDraft.trim() || null,
-          address: mobileAddressDraft.trim(),
-          genderIdentity: mobileGenderIdentityDraft.trim(),
-          guardianName: mobileGuardianNameDraft.trim(),
-          guardianPhone: mobileGuardianPhoneE164,
-          guardianRelation: mobileGuardianRelationDraft.trim(),
-        });
-      } else {
-        const cpfWasPreserved = mobileCpfDraft === mobileProfileBaseline.cpf
-          && mobileProfileBaseline.cpf.includes("*");
-        await saveMyProfessionalProfile({
-          birthDate,
-          cpfInput: cpfWasPreserved ? null : mobileCpfDraft,
-          rg: mobileRgDraft.trim(),
-          address: mobileAddressDraft.trim(),
-          genderIdentity: mobileGenderIdentityDraft.trim(),
-        });
-      }
-      if (mobileNameDraft.trim() && mobileNameDraft.trim() !== currentAccountName) await updateProfileName(mobileNameDraft.trim());
-      await refreshRole();
-      setMobileProfileBaseline({
-        name: mobileNameDraft.trim(),
-        birth: mobileBirthDraft.trim(),
-        phone: mobilePhoneDraft.trim(),
-        cpf: mobileCpfDraft.trim(),
-        rg: mobileRgDraft.trim(),
-        address: mobileAddressDraft.trim(),
-        genderIdentity: mobileGenderIdentityDraft.trim(),
-        guardianName: mobileGuardianNameDraft.trim(),
-        guardianPhone: mobileGuardianPhoneDraft.trim(),
-        guardianRelation: mobileGuardianRelationDraft.trim(),
-        countryCode: mobileCountryCode,
-        guardianCountryCode: mobileGuardianCountryCode,
-      });
+      commitMobileProfileBaseline({ phone: mobilePhoneDraft, countryCode: mobileCountryCode, countryIso: mobileCountryIso });
       setPendingPhoneVerification("");
       setPhoneVerificationCode("");
       setShowPhoneVerificationModal(false);
-      showSaveToast({ message: "Celular verificado e perfil atualizado.", variant: "success" });
+      showSaveToast({ message: "Celular verificado.", variant: "success" });
     } catch (error) {
       setPhoneVerificationError(getFriendlyErrorMessage(error, "Código inválido ou expirado."));
     } finally {
-      phoneConfirmationInFlight.current = false;
+      phoneVerificationInFlight.current = false;
       setVerifyingPhone(false);
     }
   };
@@ -2432,7 +2487,7 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
           if (student) await updateStudent({ ...student, phone: "" });
           await refreshRole();
           setMobilePhoneDraft("");
-          setMobileProfileBaseline((current) => ({ ...current, phone: "" }));
+          commitMobileProfileBaseline({ phone: "" });
           showSaveToast({ message: "Celular removido.", variant: "success" });
         } catch (error) {
           showSaveToast({ error, variant: "error" });
@@ -2561,7 +2616,9 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
         setMobileGuardianPhoneDraft(mobileProfileBaseline.guardianPhone);
         setMobileGuardianRelationDraft(mobileProfileBaseline.guardianRelation);
         setMobileCountryCode(mobileProfileBaseline.countryCode);
+        setMobileCountryIso(mobileProfileBaseline.countryIso);
         setMobileGuardianCountryCode(mobileProfileBaseline.guardianCountryCode);
+        setMobileGuardianCountryIso(mobileProfileBaseline.guardianCountryIso);
         setMobilePositionDraft(mobileSportsBaseline.position);
         setMobileSecondaryPositionDraft(mobileSportsBaseline.secondaryPosition);
         setMobileHealthIssueDraft(mobileSportsBaseline.healthIssue);
@@ -4957,17 +5014,26 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
           </Pressable>
         </View>
         <Text style={{ color: colors.muted, fontSize: metrics.bodyFontSize }}>Digite o código recebido pelo WhatsApp.</Text>
-        <View style={{ minHeight: 74, justifyContent: "center", position: "relative", overflow: "visible" }}>
+        <KeyboardFieldBox style={{ position: "relative", alignSelf: "center", width: "100%", maxWidth: 352, marginVertical: 11, overflow: "visible" }}>
           <FloatingFieldError message={phoneVerificationError} />
+          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", gap: 8 }}>
+            {Array.from({ length: 6 }, (_, index) => (
+              <View key={index} style={{ flex: 1, minWidth: 0, height: 52, borderRadius: 12, borderWidth: 1, borderColor: phoneVerificationError ? colors.dangerBorder : phoneCodeFocused && index === Math.min(phoneVerificationCode.length, 5) ? colors.text : colors.border, backgroundColor: colors.inputBg, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: colors.text, fontSize: 24, fontWeight: "700", lineHeight: 26 }}>{phoneVerificationCode[index] ?? ""}</Text>
+              </View>
+            ))}
+          </View>
           <TextInput
-            ref={phoneCodeInputRef}
             autoFocus
             editable={!verifyingPhone && !requestingPhoneVerification}
             accessibilityLabel="Código de confirmação do celular"
             keyboardType="number-pad"
             autoComplete="one-time-code"
-            maxLength={6}
+            caretHidden
+            maxLength={32}
             value={phoneVerificationCode}
+            onFocus={() => setPhoneCodeFocused(true)}
+            onBlur={() => setPhoneCodeFocused(false)}
             onChangeText={(value) => {
               const nextCode = value.replace(/\D/g, "").slice(0, 6);
               setPhoneVerificationCode(nextCode);
@@ -4975,16 +5041,20 @@ export default function ProfileScreen({ settingsPage = false }: { settingsPage?:
               if (nextCode.length === 6 && nextCode !== phoneVerificationCode) void confirmMobilePhone(nextCode);
             }}
             onSubmitEditing={() => void confirmMobilePhone()}
-            style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: "100%",
+              height: 52,
+              color: "transparent",
+              backgroundColor: "transparent",
+              borderRadius: 0,
+              // Android can paint the input's text even when its color is transparent.
+              opacity: Platform.OS === "android" ? 0.01 : 1,
+            }}
           />
-          <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
-            {Array.from({ length: 6 }, (_, index) => (
-              <Pressable key={`phone-otp-${index}`} accessibilityLabel={`Dígito ${index + 1} do código`} onPress={() => phoneCodeInputRef.current?.focus()} suppressWebHoverFeedback style={({ hovered }: any) => ({ flex: 1, maxWidth: 52, height: 52, borderRadius: 12, borderWidth: 1, borderColor: phoneVerificationError ? colors.dangerBorder : phoneVerificationCode.length === index || hovered ? colors.text : colors.border, backgroundColor: hovered ? colors.inputBg : colors.card, alignItems: "center", justifyContent: "center" })}>
-                <Text style={{ color: colors.text, fontSize: 24, fontWeight: "700", lineHeight: 26 }}>{phoneVerificationCode[index] || " "}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+        </KeyboardFieldBox>
         <Pressable accessibilityRole="button" accessibilityLabel="Confirmar código do celular" onPress={() => void confirmMobilePhone()} disabled={phoneVerificationCode.length !== 6 || verifyingPhone || requestingPhoneVerification} style={{ minHeight: 50, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryBg, opacity: phoneVerificationCode.length !== 6 || verifyingPhone || requestingPhoneVerification ? 0.55 : 1 }}>
           <Text style={{ color: colors.primaryText, fontWeight: "800" }}>{verifyingPhone ? "Confirmando..." : "Confirmar"}</Text>
         </Pressable>

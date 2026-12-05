@@ -58,9 +58,11 @@ describe("profile unsaved feedback", () => {
     expect(source).toContain(': "Salvar alterações"}');
   });
 
-  it("keeps verified phone state tied to the visible value and removes it inside the field", () => {
-    expect(source).toContain("student?.phone || authenticatedPhone");
-    expect(source).toContain("const isDisplayedPhoneVerified = Boolean(");
+  it("prefers the confirmed account phone and marks it verified only when it matches the displayed number", () => {
+    expect(source).toContain("resolvePhoneDraft(authenticatedPhone || student?.phone)");
+    expect(source).toContain("const authenticatedPhone = getConfirmedPhone(session?.user);");
+    expect(source).toContain("const verifiedPhoneE164 = authenticatedPhone;");
+    expect(source).toContain("mobilePhoneE164 && verifiedPhoneE164 && mobilePhoneE164 === verifiedPhoneE164");
     expect(source).toContain('accessibilityLabel="Remover número de celular"');
     expect(source).toContain('<GoAtletaIcon name="trash"');
     expect(source).toContain('"O número atual será desvinculado da conta. Depois, você poderá cadastrar outro."');

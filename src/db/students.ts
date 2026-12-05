@@ -1784,17 +1784,28 @@ export async function saveStudent(student: Student) {
   }
 }
 
-export async function updateStudent(student: Student, healthBaseline?: Student) {
+export async function updateStudent(
+  student: Student,
+  healthBaseline?: Student,
+  {
+    requireWriteConfirmation = false,
+    preserveCpfAndGender = false,
+  }: { requireWriteConfirmation?: boolean; preserveCpfAndGender?: boolean } = {},
+) {
   const normalizedLoginEmail = student.loginEmail?.trim().toLowerCase() || null;
+  const writeContext = requireWriteConfirmation
+    ? await captureStudentReadContext(student.organizationId, "updateStudent")
+    : null;
+  if (requireWriteConfirmation && !writeContext) throw new Error("Selecione uma organização ativa.");
   const activeOrganizationId =
-    student.organizationId || (await getActiveOrganizationId());
+    writeContext?.organizationId ?? (student.organizationId || (await getActiveOrganizationId()));
   const rgRaw = student.rg?.trim() || null;
   const rgNormalized = rgRaw ? normalizeRg(rgRaw) : null;
   const raDigits = normalizeRaDigits(student.ra);
   const raStartYear = deriveRaStartYear(raDigits);
   const cpfCandidate = String(student.cpfMasked ?? "").trim();
   const cpfDigits = normalizeCpfDigits(cpfCandidate);
-  const shouldProcessCpf = Boolean(cpfCandidate) && !cpfCandidate.includes("*");
+  const shouldProcessCpf = !preserveCpfAndGender && Boolean(cpfCandidate) && !cpfCandidate.includes("*");
   if (shouldProcessCpf && cpfDigits && !validateCpf(cpfDigits)) {
     throw new Error("CPF inválido.");
   }
@@ -1822,7 +1833,7 @@ export async function updateStudent(student: Student, healthBaseline?: Student) 
     guardian_phone: student.guardianPhone?.trim() || null,
     guardian_relation: student.guardianRelation?.trim() || null,
     address: student.address?.trim() || null,
-    gender_identity: student.genderIdentity?.trim() || null,
+    ...(!preserveCpfAndGender ? { gender_identity: student.genderIdentity?.trim() || null } : {}),
     position_primary: student.positionPrimary ?? "indefinido",
     position_secondary: student.positionSecondary ?? "indefinido",
     athlete_objective: student.athleteObjective ?? "base",
@@ -1850,41 +1861,43 @@ export async function updateStudent(student: Student, healthBaseline?: Student) 
   if (!healthBaseline || healthObservations !== (healthBaseline.healthObservations?.trim() || null)) {
     payload.health_observations = healthObservations;
   }
-  if (cpfCandidate) {
-    if (shouldProcessCpf) {
-      payload.cpf_input = cpfDigits;
-    }
-  } else {
+  if (shouldProcessCpf) {
+    payload.cpf_input = cpfDigits;
+  } else if (!preserveCpfAndGender && !cpfCandidate) {
     payload.cpf_input = "";
   }
   if (activeOrganizationId) {
     payload.organization_id = activeOrganizationId;
   }
-  try {
-    await supabasePatch(
-      activeOrganizationId
-        ? "/students?id=eq." +
-            encodeURIComponent(student.id) +
-            "&organization_id=eq." +
-            encodeURIComponent(activeOrganizationId)
-        : "/students?id=eq." + encodeURIComponent(student.id),
-      payload
+  const path = `/students?id=eq.${encodeURIComponent(student.id)}${activeOrganizationId
+    ? `&organization_id=eq.${encodeURIComponent(activeOrganizationId)}`
+    : ""}`;
+  const writeProfile = async (changes: Record<string, unknown>) => {
+    if (!writeContext) {
+      await supabasePatch(path, changes);
+      return;
+    }
+    await writeContext.assertCurrent();
+    const rows = await supabasePatch<{ id: string }[]>(
+      `${path}&select=id`,
+      changes,
+      { Prefer: "return=representation" },
+      writeContext.identity,
     );
+    await writeContext.assertCurrent();
+    if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.id !== student.id) {
+      throw new Error("Não foi possível confirmar o salvamento da ficha. A coordenação pode atualizar esses dados.");
+    }
+  };
+  try {
+    await writeProfile(payload);
     await invalidateStudentDirectoryReads(activeOrganizationId, [student.id]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (isMissingColumnInSchemaCache(error, "college_course")) {
       const fallbackPayload = { ...payload };
       delete fallbackPayload.college_course;
-      await supabasePatch(
-        activeOrganizationId
-          ? "/students?id=eq." +
-              encodeURIComponent(student.id) +
-              "&organization_id=eq." +
-              encodeURIComponent(activeOrganizationId)
-          : "/students?id=eq." + encodeURIComponent(student.id),
-        fallbackPayload
-      );
+      await writeProfile(fallbackPayload);
       await invalidateStudentDirectoryReads(activeOrganizationId, [student.id]);
       return;
     }

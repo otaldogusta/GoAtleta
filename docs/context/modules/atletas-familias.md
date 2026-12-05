@@ -62,6 +62,13 @@ Na aba **Turmas**, professor e coordenação consultam as matrículas do atleta 
 - Tocar no avatar próprio abre câmera e galeria quando ainda não há foto. Com foto,
   abre a visualização. O lápis dá acesso às mesmas opções com recorte ajustável
   antes de salvar. A lixeira pede confirmação para remover.
+- Confirmar o celular atualiza o contato da conta e mantém o rascunho. O atleta
+  grava CPF e gênero na própria ficha ao tocar em **Salvar**. O CPF volta
+  mascarado. Outros campos da ficha seguem as permissões institucionais e
+  continuam em edição quando o servidor recusa a gravação.
+  A [migração da atualização do titular](../../../supabase/migrations/20261205015839_student_self_personal_profile.sql)
+  foi aplicada ao Supabase de produção em 04/12/2026.
+  [Padrão do editor](../../ui/FORM_SETTINGS_PATTERNS.md).
 - Na edição institucional, os campos de saúde são comparados com a ficha carregada.
   Alterar o nome não reenvia campos de saúde que ficaram iguais.
 - Em Gestão, o diálogo Convidar pessoa usa o gerenciamento de foco do ModalSheet.

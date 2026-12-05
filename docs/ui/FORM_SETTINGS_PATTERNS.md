@@ -108,6 +108,11 @@ escopo solicitado, não uma preferência visual do agente.
   continuam aceitos como entradas diretas da mesma composição, com Configurações
   selecionada. A aba e Editar perfil não navegam para essas rotas.
   Verificação de contato e senha mantêm ações independentes.
+  O código do celular usa um campo que cobre as seis casas e aceita toque,
+  digitação e colagem. Após confirmar o número, CPF, gênero e os demais dados
+  continuam no rascunho. No perfil do atleta, **Salvar** grava CPF e gênero na
+  ficha vinculada à conta. O editor exibe o CPF mascarado após a confirmação
+  do servidor e mantém em edição os demais campos recusados.
 - O cabeçalho dos perfis próprios oferece troca de workspace quando a conta possui
   mais de uma organização autorizada. Reutiliza o handler existente e protege
   rascunhos; a instituição do atleta continua determinada pelo vínculo dele.

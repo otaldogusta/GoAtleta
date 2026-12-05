@@ -34,6 +34,9 @@ credenciais definitivas estiverem disponíveis.
 - `whatsapp-auth-hook` autentica o evento pela assinatura Standard Webhooks.
 - A Edge Function envia o OTP com um template Meta da categoria `AUTHENTICATION`.
 - O cliente confirma o código no endpoint canônico `type=phone_change`; a função nunca marca telefone como verificado.
+- Em **Editar perfil**, a linha inteira aceita digitação e colagem do código.
+  A confirmação atualiza o contato da conta e mantém os dados pessoais em
+  edição até **Salvar**.
 
 ## Configuração operacional
 
